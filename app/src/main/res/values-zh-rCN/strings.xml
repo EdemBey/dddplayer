@@ -101,6 +101,7 @@
     <string name="error_hint_content_source">打开此文件的应用（文件管理器、SMB 客户端）无法提供文件数据。此类应用经常以不可跳转的方式提供文件，而索引位于末尾的 MP4 无法这样打开。请尝试其他文件管理器，或使用 faststart 重新封装文件。</string>
     <string name="playback_error">播放错误</string>
     <string name="error_video_decoder">视频解码器错误。\n仅播放音频。</string>
+    <string name="quality_switch_failed">无法播放 %1$s，已恢复为 %2$s</string>
     <string name="error_audio_disabled">音频错误。声音已禁用。\n%s</string>
     <string name="error_audio_disabled_hint">音频错误。声音已禁用。\n请尝试其他音轨。\n%s</string>
     <string name="pip_unavailable">无法打开画中画。请先播放视频，并在系统设置中允许使用画中画模式。</string>

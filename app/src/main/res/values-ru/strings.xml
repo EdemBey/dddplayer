@@ -109,6 +109,7 @@
     <string name="error_hint_content_source">Приложение, через которое открыт файл (файловый менеджер, SMB-клиент), не смогло отдать данные. Такие приложения часто отдают файл без перемотки, а MP4 с индексом в конце так не открыть. Попробуйте другой файловый менеджер или перепакуйте файл с faststart.</string>
     <string name="playback_error">Ошибка воспроизведения</string>
     <string name="error_video_decoder">Ошибка видео декодера.\nВоспроизводится только звук.</string>
+    <string name="quality_switch_failed">Качество %1$s не запустилось, вернулось %2$s</string>
     <string name="error_audio_disabled">Ошибка аудио. Звук отключен.\n%s</string>
     <string name="error_audio_disabled_hint">Ошибка аудио. Звук отключен.\nПопробуйте другую дорожку.\n%s</string>
     <string name="pip_unavailable">Не удалось открыть PiP. Запустите видео и разрешите режим «Картинка в картинке» в настройках системы.</string>

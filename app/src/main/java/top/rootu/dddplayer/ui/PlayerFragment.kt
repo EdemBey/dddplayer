@@ -21,6 +21,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.Surface
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -328,6 +329,33 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             // Плеер обновился. Нужно привязать Surface.
             attachSurfaceToPlayer(newPlayer)
         }
+        viewModel.resetVideoSurface.observe(viewLifecycleOwner) { event ->
+            event.getContentIfNotHandled()?.let { recreateVideoSurface() }
+        }
+    }
+
+    /**
+     * Новый Surface вместо занятого dav1d: плеер сразу отпускает старый (до него декодер идет на заглушку),
+     * SurfaceView в GONE его уничтожает, а после VISIBLE создает новый, и плеер берет его через holder.
+     */
+    private fun recreateVideoSurface() {
+        val player = viewModel.player ?: return
+        val view = ui.standardSurfaceView
+        // shortcut: 3D-режим (GL Surface) не пересоздаем, dav1d там на практике не встречался
+        if (viewModel.inputType.value != StereoInputType.NONE || !view.holder.surface.isValid) return
+        player.clearVideoSurfaceView(view)
+        view.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                holder.removeCallback(this)
+                view.post {
+                    view.visibility = View.VISIBLE
+                    viewModel.player?.setVideoSurfaceView(view)
+                }
+            }
+        })
+        view.visibility = View.GONE
     }
 
     private fun attachSurfaceToPlayer(player: Player) {

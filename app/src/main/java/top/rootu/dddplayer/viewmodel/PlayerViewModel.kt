@@ -396,6 +396,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _playerRecreatedEvent = MutableLiveData<ExoPlayer>()
     val playerRecreatedEvent: LiveData<ExoPlayer> = _playerRecreatedEvent
+    // Экран отдает плееру новый Surface вместо занятого dav1d (см. PlayerManager.surfaceHeldBySoftwareDecoder)
+    private val _resetVideoSurface = MutableLiveData<Event<Unit>>()
+    val resetVideoSurface: LiveData<Event<Unit>> = _resetVideoSurface
+    // Качество до переключения, пока новое не показало первый кадр: к нему возвращаемся, если новое не запустилось
+    private var urlQualityBeforeSwitch: UrlQuality? = null
 
     // Флаг для однократного срабатывания Resume при открытии плеера
     private var isFirstItemLoaded = false
@@ -596,7 +601,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (tryRecoverFromError(error)) {
+            if (tryRecoverFromError(error) || revertUrlQuality()) {
                 return
             }
             _fatalError.postValue(error)
@@ -616,6 +621,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             ioRetryCount = 0 // Сброс счетчика при смене видео
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markFinished(activeSettingsKey)
             handleMediaItemTransition(mediaItem)
+        }
+
+        override fun onRenderedFirstFrame() {
+            urlQualityBeforeSwitch = null
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -854,16 +863,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             when (trackType) {
                 C.TRACK_TYPE_VIDEO -> {
-                    _videoDisabledError.postValue(error)
-                    _toastMessage.postValue(getString(R.string.error_video_decoder))
+                    if (playerManager.surfaceHeldBySoftwareDecoder) {
+                        // Один раз с новым Surface: экран меняет его синхронно, до prepare ниже
+                        playerManager.surfaceHeldBySoftwareDecoder = false
+                        Log.w(TAG, "Video decoder failed after dav1d. Retrying with a new surface...")
+                        _resetVideoSurface.value = Event(Unit)
+                    } else if (revertUrlQuality()) {
+                        return true
+                    } else {
+                        _videoDisabledError.postValue(error)
+                        _toastMessage.postValue(getString(R.string.error_video_decoder))
 
-                    // Отключаем проблемный трек
-                    val parameters = p.trackSelectionParameters
-                        .buildUpon()
-                        .setTrackTypeDisabled(trackType, true)
-                        .build()
-                    p.trackSelectionParameters = parameters
-
+                        // Отключаем проблемный трек
+                        val parameters = p.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(trackType, true)
+                            .build()
+                        p.trackSelectionParameters = parameters
+                    }
                 }
                 C.TRACK_TYPE_AUDIO -> {
                     val hint = if (audioOptions.size > 2) getString(R.string.error_audio_disabled_hint, "${error.errorCodeName}: ${error.message}")
@@ -889,6 +906,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // playlist reload used for a host switch keeps its failed-host set.
         val newUri = mediaItem?.localConfiguration?.uri?.toString()
         if (newUri != currentUri) {
+            urlQualityBeforeSwitch = null
             failedCdnHosts.clear()
             cdnFailoverCount = 0
         }
@@ -2435,6 +2453,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * Позиция сохраняется, дорожки/субтитры не сбрасываются.
      */
     fun setUrlQuality(option: UrlQuality) {
+        val item = _currentPlaylist.value?.firstOrNull { it.uuid == player?.currentMediaItem?.mediaId }
+        urlQualityBeforeSwitch = item?.urlQualities?.firstOrNull { it.url == item.uri.toString() }
+        switchUrlQuality(option)
+    }
+
+    /** Новое качество не запустилось: прежнее с той же позиции вместо экрана ошибки. */
+    private fun revertUrlQuality(): Boolean {
+        val previous = urlQualityBeforeSwitch ?: return false
+        urlQualityBeforeSwitch = null
+        _toastMessage.postValue(getString(R.string.quality_switch_failed, _currentQualityName.value ?: "", previous.name))
+        switchUrlQuality(previous)
+        return true
+    }
+
+    private fun switchUrlQuality(option: UrlQuality) {
         val p = player ?: return
         val playlist = _currentPlaylist.value ?: return
         val playingId = p.currentMediaItem?.mediaId ?: return

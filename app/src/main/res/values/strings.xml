@@ -116,6 +116,7 @@
     <string name="error_hint_content_source">The file could not be read from the app that opened it (file manager, SMB client). Such apps often serve a file without seeking, and an MP4 with its index at the end can\'t be opened that way. Try another file manager or remux the file with faststart.</string>
     <string name="playback_error">Playback Error</string>
     <string name="error_video_decoder">Video decoder error.\nPlaying audio only.</string>
+    <string name="quality_switch_failed">Could not play %1$s, back to %2$s</string>
     <string name="error_audio_disabled">Audio error. Sound is disabled.\n%s</string>
     <string name="error_audio_disabled_hint">Audio error. Sound is disabled.\nTry another track.\n%s</string>
     <string name="pip_unavailable">Cannot open picture-in-picture. Start a video and allow picture-in-picture in system settings.</string>

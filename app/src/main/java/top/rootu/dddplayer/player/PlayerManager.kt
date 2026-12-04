@@ -305,6 +305,12 @@ class PlayerManager(
         override fun getMinimumLoadableRetryCount(dataType: Int): Int = 5
     }
 
+    /**
+     * dav1d рисует в Surface сам (ANativeWindow, подключение CPU) и не отключается от него, пока жив этот Surface:
+     * MediaCodec к нему уже не подключится (SurfaceUtils err -22). Сбрасывает тот, кто выдал Surface заново.
+     */
+    var surfaceHeldBySoftwareDecoder = false
+
     fun initializePlayer() {
         if (exoPlayer != null) {
             releasePlayer(isFinalRelease = false, saveState = true)
@@ -583,6 +589,15 @@ class PlayerManager(
         }
 
         player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                if (decoderName.contains("dav1d")) surfaceHeldBySoftwareDecoder = true
+            }
+
             override fun onVideoInputFormatChanged(
                 eventTime: AnalyticsListener.EventTime,
                 format: Format,

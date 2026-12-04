@@ -99,6 +99,7 @@
     <string name="error_copied">Падрабязнасці памылкі скапіяваны</string>
     <string name="error_hint_content_source">Праграма, праз якую адкрыты файл (файлавы менеджар, SMB-кліент), не змагла аддаць даныя. Такія праграмы часта аддаюць файл без перамоткі, а MP4 з індэксам у канцы так не адкрыць. Паспрабуйце іншы файлавы менеджар або перапакуйце файл з faststart.</string>
     <string name="error_video_decoder">Памылка відэадэкодэра.\nПрайграваецца толькі аўдыя.</string>
+    <string name="quality_switch_failed">Якасць %1$s не запусцілася, вярнулася %2$s</string>
     <string name="error_audio_disabled">Памылка аўдыя. Гук адключаны.\n%s</string>
     <string name="error_audio_disabled_hint">Памылка аўдыя. Гук адключаны.\nПаспрабуйце іншую дарожку.\n%s</string>
     <string name="pip_unavailable">Не ўдалося адкрыць PiP. Запусціце відэа і дазвольце рэжым «Відарыс у відарысе» ў наладах сістэмы.</string>
