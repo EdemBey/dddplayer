@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
   # Ручной запуск доступен только для workflow из main, поэтому сборка идет и на push правок av1/
   push:
+    # Только ветки: на теге коммитить некуда
+    branches: ["**"]
     paths:
       - "av1/**"
       - ".github/workflows/build-av1.yml"
@@ -47,4 +49,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/libs/lib-decoder-av1-release.aar
           git commit -m "build(av1): rebuild libdav1dJNI with 10-bit output" || exit 0
+          # Ветка могла уйти вперед (параллельная сборка другого декодера)
+          git pull --rebase
           git push
