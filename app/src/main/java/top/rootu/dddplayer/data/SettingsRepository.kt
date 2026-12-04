@@ -15,6 +15,7 @@ import top.rootu.dddplayer.model.AnaglyphCalibration
 import top.rootu.dddplayer.model.AudioTrackStat
 import top.rootu.dddplayer.model.HistoryEntry
 import top.rootu.dddplayer.model.SavedPlaylist
+import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.model.SmbServer
 import top.rootu.dddplayer.model.StereoOutputMode
 import top.rootu.dddplayer.model.SubtitleStyle
@@ -120,7 +121,7 @@ class SettingsRepository private constructor(context: Context) {
         const val SMB_PREFS = "smb_prefs"
 
         val USER_DATA_KEYS = setOf(
-            "watch_history", "saved_playlists", "startup_playlist_uri", "last_channel_uri",
+            "watch_history", "torrent_history", "saved_playlists", "startup_playlist_uri", "last_channel_uri",
             "last_update_check", "last_update_info_json"
         )
         const val RENDER_API_GLES2 = 1
@@ -309,6 +310,32 @@ class SettingsRepository private constructor(context: Context) {
     fun recordWatchHistory(entry: HistoryEntry) = saveWatchHistory(HomeLogic.upsertHistory(getWatchHistory(), entry))
 
     fun removeWatchHistory(key: String) = saveWatchHistory(getWatchHistory().filter { it.key != key })
+
+    /** История торрентов, новые сверху: одна запись на раздачу. */
+    fun getTorrentHistory(): List<TorrentHistoryEntry> {
+        val json = prefs.getString("torrent_history", null) ?: return emptyList()
+        return try {
+            val array = JSONArray(json)
+            (0 until array.length()).map { i ->
+                val obj = array.getJSONObject(i)
+                TorrentHistoryEntry(obj.getString("hash"), obj.optString("name"), obj.getString("uri"))
+            }
+        } catch (e: JSONException) {
+            emptyList()
+        }
+    }
+
+    private fun saveTorrentHistory(history: List<TorrentHistoryEntry>) {
+        val array = JSONArray()
+        history.forEach { array.put(JSONObject().put("hash", it.hash).put("name", it.name).put("uri", it.uri)) }
+        prefs.edit { putString("torrent_history", array.toString()) }
+    }
+
+    /** Добавляет раздачу наверх (уже открытая поднимается). */
+    fun recordTorrentHistory(entry: TorrentHistoryEntry) =
+        saveTorrentHistory((listOf(entry) + getTorrentHistory().filter { it.hash != entry.hash }).take(HomeLogic.MAX_HISTORY))
+
+    fun removeTorrentHistory(hash: String) = saveTorrentHistory(getTorrentHistory().filter { it.hash != hash })
 
     // Последний канал M3U плейлиста (восстанавливается только по точному URI)
     fun getLastPlayedChannelUri(): String? = prefs.getString("last_channel_uri", null)

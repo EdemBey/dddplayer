@@ -108,6 +108,10 @@ android {
             // BouncyCastle (зависимость smbj) - multi-release jar с манифестами OSGi
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
+        jniLibs {
+            // Нативные библиотеки сжаты в APK: libtorrent4j ~16 МБ на ABI, без сжатия APK вырос бы на ~60 МБ
+            useLegacyPackaging = true
+        }
     }
     lint {
         disable.add("MissingTranslation")
@@ -130,6 +134,11 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.okhttp)
     implementation(libs.smbj)
+    implementation(libs.libtorrent4j)
+    implementation(libs.libtorrent4j.android.arm)
+    implementation(libs.libtorrent4j.android.arm64)
+    implementation(libs.libtorrent4j.android.x86)
+    implementation(libs.libtorrent4j.android.x64)
 
     // Media3 dependencies
     implementation(libs.media3.exoplayer)

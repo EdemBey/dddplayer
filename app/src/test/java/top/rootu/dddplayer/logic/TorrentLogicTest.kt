@@ -1,0 +1,151 @@
+package top.rootu.dddplayer.logic
+
+import android.net.Uri
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class TorrentLogicTest {
+
+    @Test
+    fun `magnet and torrent files are recognized`() {
+        assertTrue(TorrentLogic.isTorrentLink(Uri.parse("magnet:?xt=urn:btih:abc")))
+        assertTrue(TorrentLogic.isTorrentLink(Uri.parse("https://site/get/Show.S01.TORRENT")))
+        assertTrue(TorrentLogic.isTorrentLink(Uri.parse("content://docs/document/42"), name = "show.torrent"))
+        assertTrue(TorrentLogic.isTorrentLink(Uri.parse("content://docs/document/42"), mimeType = "application/x-bittorrent"))
+        assertFalse(TorrentLogic.isTorrentLink(Uri.parse("https://site/video.mkv")))
+        assertFalse(TorrentLogic.isTorrentLink(Uri.parse("content://docs/document/42"), name = "video.mp4"))
+    }
+
+    @Test
+    fun `file address round trip keeps the extension`() {
+        val uri = TorrentLogic.buildUri("ABCDEF0123", 3, "Серия 1 [1080p].mkv")
+        assertEquals("torrent", uri.scheme)
+        assertTrue(uri.path!!.endsWith(".mkv"))
+        assertEquals(TorrentLogic.FileRef("abcdef0123", 3), TorrentLogic.parseUri(Uri.parse(uri.toString())))
+    }
+
+    @Test
+    fun `bad file addresses`() {
+        assertNull(TorrentLogic.parseUri(Uri.parse("https://abc/1/a.mkv")))
+        assertNull(TorrentLogic.parseUri(Uri.parse("torrent://abc/x/a.mkv")))
+        assertNull(TorrentLogic.parseUri(Uri.parse("torrent://abc")))
+    }
+
+    @Test
+    fun `only video files in natural order`() {
+        val paths = listOf("Show/E10.mkv", "Show/sample.txt", "Show/E2.mkv", "Show/Subs/E2.srt", "Show/E1.MP4")
+        assertEquals(listOf(4, 2, 0), TorrentLogic.videoFileIndices(paths))
+    }
+
+    @Test
+    fun `piece math across file boundaries`() {
+        // Файл начинается с середины куска 2 (кусок 1000 байт)
+        assertEquals(2, TorrentLogic.pieceAt(2500, 0, 1000))
+        assertEquals(500, TorrentLogic.bytesLeftInPiece(2500, 0, 1000))
+        assertEquals(3, TorrentLogic.pieceAt(2500, 500, 1000))
+        assertEquals(1000, TorrentLogic.bytesLeftInPiece(2500, 500, 1000))
+        assertEquals(1, TorrentLogic.bytesLeftInPiece(2500, 1499, 1000))
+    }
+
+    @Test
+    fun `readahead is limited`() {
+        assertEquals(16, TorrentLogic.readaheadPieces(1024 * 1024))
+        assertEquals(2, TorrentLogic.readaheadPieces(16 * 1024 * 1024))
+        assertEquals(64, TorrentLogic.readaheadPieces(16 * 1024))
+    }
+
+    @Test
+    fun `stats line`() {
+        val units = listOf("B", "KB", "MB", "GB", "TB")
+        assertEquals(
+            "↓ 1.5 MB/s · 84.0 KB of 22.7 GB · peers: 3",
+            TorrentLogic.formatStats("↓ %1\$s/s · %2\$s of %3\$s · peers: %4\$d", units, 1572864, 86016, 24382322105, 3)
+        )
+    }
+
+    @Test
+    fun `download window and file edges`() {
+        assertEquals(16, TorrentLogic.windowPieces(4 * 1024 * 1024))
+        assertEquals(2, TorrentLogic.windowPieces(64 * 1024 * 1024))
+        // Объем буфера из настроек
+        assertEquals(64, TorrentLogic.windowPieces(4 * 1024 * 1024, 256L * 1024 * 1024))
+        // Файл 100 МБ со смещения 4 МБ, кусок 4 МБ: начало и конец по 8 МБ - по 2 куска
+        val mb = 1024L * 1024
+        assertEquals(
+            listOf(1..2, 24..25),
+            TorrentLogic.edgeRanges(4 * mb, 100 * mb, (4 * mb).toInt())
+        )
+        // Кусок больше 8 МБ: концы - по одному куску
+        assertEquals(listOf(0..0, 3..3), TorrentLogic.edgeRanges(0, 64 * mb, (16 * mb).toInt()))
+        assertEquals(emptyList<IntRange>(), TorrentLogic.edgeRanges(0, 0, 1024))
+    }
+
+    @Test
+    fun `tracker list keeps only announce urls`() {
+        assertEquals(
+            listOf("udp://a:1/announce", "https://b/announce"),
+            TorrentLogic.parseTrackerList("udp://a:1/announce\n\n# x\nhttps://b/announce\nwss://c\n")
+        )
+    }
+
+    @Test
+    fun `preload before start by bitrate and speed`() {
+        val mb = 1024L * 1024
+        // 100 МБ на 10 минут: битрейт ~170 КБ/с; интернет 3 МБ/с - только 10 с видео (~1.7 МБ)
+        // Интернет быстрее видео - ждать нечего, хватает буфера плеера
+        assertEquals(0L, TorrentLogic.preloadBytes(100 * mb, 600_000, 100 * mb, 3 * mb))
+        // Тот же интернет при просмотре в 2x: видео 2*B, загрузка не успевает - ждем
+        val doubled = 2 * 100.0 * mb * 1000 / 600_000
+        assertEquals(
+            (100 * mb * (1 - 0.8 * (doubled / 2).toLong() / doubled) + doubled * 10).toLong(),
+            TorrentLogic.preloadBytes(100 * mb, 600_000, 100 * mb, (doubled / 2).toLong(), 2f)
+        )
+        // Интернет вдвое медленнее видео (с запасом 80%): заранее R*(1 - 0.8*S/B) + 10 с
+        val bitrate = 100.0 * mb * 1000 / 600_000
+        val slow = TorrentLogic.preloadBytes(100 * mb, 600_000, 100 * mb, (bitrate / 2).toLong())
+        assertEquals((100 * mb * (1 - 0.8 * (bitrate / 2).toLong() / bitrate) + bitrate * 10).toLong(), slow)
+        // Скорость 0 - качать все, но не больше остатка
+        assertEquals(40 * mb, TorrentLogic.preloadBytes(100 * mb, 600_000, 40 * mb, 0))
+        // Длительность неизвестна
+        assertEquals(0L, TorrentLogic.preloadBytes(100 * mb, 0, 100 * mb, mb))
+    }
+
+    @Test
+    fun `ready bytes include downloaded blocks of an unfinished piece`() {
+        // Кусок 1000 из блоков по 100, файл с 2500: кусок 2 целый (500 байт файла), в куске 3 есть блоки 0-2
+        val blocks = setOf(3 to 0, 3 to 1, 3 to 2, 3 to 5)
+        val ready = TorrentLogic.readyFrom(2500, 0, 10_000, 1000, { it == 2 }, 100) { p, b -> (p to b) in blocks }
+        // 500 + 300, блок 5 после дыры не считается
+        assertEquals(800L, ready)
+        // С середины блока - до конца подряд скачанных
+        assertEquals(250L, TorrentLogic.readyFrom(0, 3050, 10_000, 1000, { false }, 100) { p, b -> (p to b) in blocks })
+        // Не дальше конца файла
+        assertEquals(300L, TorrentLogic.readyFrom(0, 9_700, 10_000, 1000, { true }))
+    }
+
+    @Test
+    fun `ready bytes counted from playhead, not from file end`() {
+        // Кусок 1000, файл с 0 размером 10 000: скачаны куски 0, 1 и последний (хвост с индексом MKV)
+        val have = setOf(0, 1, 9)
+        // От начала - два куска
+        assertEquals(2000L, TorrentLogic.readyFrom(0, 0, 10_000, 1000, have::contains))
+        // Место просмотра в середине - там ничего нет, хоть хвост и скачан
+        assertEquals(0L, TorrentLogic.readyFrom(0, 5000, 10_000, 1000, have::contains))
+        // В последнем куске - до конца файла
+        assertEquals(500L, TorrentLogic.readyFrom(0, 9500, 10_000, 1000, have::contains))
+        assertEquals(0L, TorrentLogic.readyFrom(0, 10_000, 10_000, 1000, have::contains))
+    }
+
+    @Test
+    fun `playhead byte from position and duration`() {
+        assertEquals(5000L, TorrentLogic.byteAt(30_000, 60_000, 10_000))
+        assertEquals(0L, TorrentLogic.byteAt(30_000, 0, 10_000))
+        assertEquals(9999L, TorrentLogic.byteAt(70_000, 60_000, 10_000))
+    }
+}

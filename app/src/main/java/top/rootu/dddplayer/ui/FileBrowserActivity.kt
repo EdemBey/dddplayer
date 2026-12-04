@@ -48,6 +48,7 @@ import top.rootu.dddplayer.model.HistoryEntry
 import top.rootu.dddplayer.model.HistorySource
 import top.rootu.dddplayer.model.SavedPlaylist
 import top.rootu.dddplayer.model.SmbServer
+import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.player.DlnaClient
 import top.rootu.dddplayer.player.SmbConnections
 import top.rootu.dddplayer.utils.IntentUtils
@@ -65,7 +66,7 @@ import java.util.UUID
 class FileBrowserActivity : AppCompatActivity() {
 
     private enum class RowType {
-        HEADER, HISTORY, HISTORY_TOGGLE, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
+        HEADER, HISTORY, HISTORY_TOGGLE, TORRENT, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
         DLNA_SERVER, DLNA_SEARCH, SMB_SERVER, ADD_SMB, PARENT, DIR, VIDEO, PLAYLIST, DLNA_FOLDER, DLNA_VIDEO,
         SMB_DIR, SMB_VIDEO
     }
@@ -317,6 +318,12 @@ class FileBrowserActivity : AppCompatActivity() {
             }
         }
 
+        val torrents = repository.getTorrentHistory()
+        if (torrents.isNotEmpty()) {
+            result.add(Row(RowType.HEADER, getString(R.string.home_torrents), "", ""))
+            torrents.forEach { result.add(Row(RowType.TORRENT, it.name.ifEmpty { it.hash }, it.uri, "torrent:${it.hash}", it)) }
+        }
+
         result.add(Row(RowType.HEADER, getString(R.string.home_playlists), "", ""))
         repository.getSavedPlaylists().forEach { playlist ->
             result.add(Row(RowType.SAVED_PLAYLIST, playlist.name, playlist.url, "playlist:${playlist.id}", playlist))
@@ -444,6 +451,9 @@ class FileBrowserActivity : AppCompatActivity() {
             RowType.SAVED_PLAYLIST -> (row.data as SavedPlaylist).let {
                 playUrl(it.url, HistorySource(HistoryEntry.KIND_PLAYLIST, it.url, it.name))
             }
+            RowType.TORRENT -> (row.data as TorrentHistoryEntry).let {
+                play(listOf(Uri.parse(it.uri)), listOf(it.name), 0, HistorySource(HistoryEntry.KIND_PLAYLIST, it.uri, it.name))
+            }
             RowType.ADD_PLAYLIST -> showPlaylistDialog(null)
             RowType.ACCESS -> requestAllFilesAccess()
             RowType.STORAGE, RowType.DIR -> open(Location.Local(row.path))
@@ -485,6 +495,13 @@ class FileBrowserActivity : AppCompatActivity() {
                 val entry = row.data as HistoryEntry
                 ChoiceDialog.show(this, entry.title, listOf(getString(R.string.home_history_remove)), -1) {
                     repository.removeWatchHistory(entry.key)
+                    open(Location.Home)
+                }
+            }
+            RowType.TORRENT -> {
+                val entry = row.data as TorrentHistoryEntry
+                ChoiceDialog.show(this, row.title, listOf(getString(R.string.home_history_remove)), -1) {
+                    repository.removeTorrentHistory(entry.hash)
                     open(Location.Home)
                 }
             }
@@ -779,7 +796,7 @@ class FileBrowserActivity : AppCompatActivity() {
             holder.icon.setImageResource(
                 when (row.type) {
                     RowType.HEADER, RowType.HISTORY -> R.drawable.ic_play_arrow
-                    RowType.HISTORY_TOGGLE, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
+                    RowType.HISTORY_TOGGLE, RowType.TORRENT, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
                     RowType.ADD_PLAYLIST -> R.drawable.ic_add
                     RowType.ACCESS -> R.drawable.ic_lock_open
                     RowType.STORAGE -> R.drawable.ic_storage

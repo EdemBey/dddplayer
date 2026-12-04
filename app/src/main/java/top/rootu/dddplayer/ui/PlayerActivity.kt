@@ -373,8 +373,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun checkPermissionsAndHandleIntent(intent: Intent) {
         val uri = intent.data
 
-        // Если URI нет или это http/https, разрешение на файлы не нужно
-        if (uri == null || uri.scheme == "http" || uri.scheme == "https") {
+        // Если URI нет или это http/https/magnet, разрешение на файлы не нужно
+        if (uri == null || uri.scheme == "http" || uri.scheme == "https" || uri.scheme == "magnet") {
             handleIntent(intent)
             return
         }

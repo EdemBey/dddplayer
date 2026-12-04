@@ -13,6 +13,7 @@ import com.hierynomus.mserref.NtStatus
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.msfscc.fileinformation.FileStandardInformation
 import com.hierynomus.smbj.share.File
+import top.rootu.dddplayer.logic.TorrentLogic
 import java.io.IOException
 import kotlin.math.min
 
@@ -92,21 +93,29 @@ class SmbDataSource : BaseDataSource(/* isNetwork= */ true) {
 }
 
 /**
- * Источник, который отдает smb:// в [SmbDataSource], а остальное - обычной фабрике (file, content, http).
+ * Источник, который отдает smb:// в [SmbDataSource], torrent:// в [TorrentDataSource],
+ * а остальное - обычной фабрике (file, content, http).
  */
 @UnstableApi
 class SmbRoutingDataSource(private val upstream: DataSource) : DataSource {
 
     private val smb = SmbDataSource()
+    private val torrent = TorrentDataSource()
     private var current: DataSource? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
         smb.addTransferListener(transferListener)
+        torrent.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source = if (dataSpec.uri.scheme.equals("smb", ignoreCase = true)) smb else upstream
+        val scheme = dataSpec.uri.scheme
+        val source = when {
+            scheme.equals("smb", ignoreCase = true) -> smb
+            scheme.equals(TorrentLogic.SCHEME, ignoreCase = true) -> torrent
+            else -> upstream
+        }
         current = source
         return source.open(dataSpec)
     }

@@ -249,6 +249,8 @@
     <string name="buffer_size_auto">自动</string>
     <string name="buffer_size_mb">%d MB</string>
     <string name="buffer_percentage">缓冲: %d%%</string>
+    <!-- Торрент: скорость, скачано, размер файла, пиры -->
+    <string name="torrent_stats">↓ %1$s/秒 · %2$s / %3$s · 节点: %4$d</string>
     <string name="select_group">选择分组</string>
     <string name="group_all">全部</string>
 
@@ -451,6 +453,7 @@
     <string name="files_permission_denied">没有存储访问权限，无法看到文件</string>
     <string name="files_folder">文件夹</string>
     <string name="home_continue">继续观看</string>
+    <string name="home_torrents">种子</string>
     <string name="home_playlists">播放列表</string>
     <string name="home_devices">设备</string>
     <string name="home_history_all">全部历史（%1$d）</string>

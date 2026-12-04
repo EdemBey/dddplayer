@@ -16,6 +16,7 @@ import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.model.AnaglyphCalibration
 import top.rootu.dddplayer.model.HistoryEntry
 import top.rootu.dddplayer.model.SavedPlaylist
+import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.model.SmbServer
 import top.rootu.dddplayer.model.StereoOutputMode
 import top.rootu.dddplayer.model.SubtitleStyle
@@ -398,5 +399,16 @@ class SettingsRepositoryTest {
         assertEquals(listOf("TV"), repo.getSavedPlaylists().map { it.name })
         // Плеер перечитает калибровку
         assertTrue(repo.getCalibrationVersion() > calibrationVersion)
+    }
+
+    @Test
+    fun `torrent history keeps one entry per torrent, newest first`() {
+        val repo = repo()
+        repo.recordTorrentHistory(TorrentHistoryEntry("aa", "A", "magnet:?xt=urn:btih:aa"))
+        repo.recordTorrentHistory(TorrentHistoryEntry("bb", "B", "magnet:?xt=urn:btih:bb"))
+        repo.recordTorrentHistory(TorrentHistoryEntry("aa", "A", "magnet:?xt=urn:btih:aa"))
+        assertEquals(listOf("aa", "bb"), repo.getTorrentHistory().map { it.hash })
+        repo.removeTorrentHistory("aa")
+        assertEquals(listOf("bb"), repo.getTorrentHistory().map { it.hash })
     }
 }

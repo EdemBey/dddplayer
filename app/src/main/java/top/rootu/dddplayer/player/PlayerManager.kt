@@ -62,11 +62,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.libtorrent4j.TorrentInfo
 import top.rootu.dddplayer.App.Companion.USER_AGENT
 import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.M3uParser
 import top.rootu.dddplayer.logic.StreamTypeLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.UnifiedMetadataReader
 import top.rootu.dddplayer.model.MediaItem
 import top.rootu.dddplayer.utils.MediaFormatHelper
@@ -98,6 +101,7 @@ class PlayerManager(
     init {
         // Учетные данные сетевых папок SMB берутся из настроек
         SmbConnections.init(appContext)
+        TorrentEngine.init(appContext)
     }
 
     var exoPlayer: ExoPlayer? = null
@@ -508,6 +512,8 @@ class PlayerManager(
         } else {
             C.LENGTH_UNSET
         }
+        // Окно загрузки торрента - тот же объем (на диске, поэтому без ограничения кучей)
+        TorrentEngine.windowBytes = if (networkBufferMB > 0) networkBufferMB * 1024L * 1024 else TorrentLogic.DEFAULT_WINDOW_BYTES
         val loadControl = NetworkBufferLoadControl.create(networkBufferMB)
         bufferAllocator = loadControl.bufferAllocator
 
@@ -803,6 +809,61 @@ class PlayerManager(
             Log.w("PlayerManager", "M3U probe failed: ${e.message}")
             null
         }
+    }
+
+    /** Одна ссылка magnet: или файл .torrent - ее нужно раскрыть в видео раздачи. */
+    fun isTorrentCandidate(items: List<MediaItem>): Boolean {
+        val item = items.singleOrNull() ?: return false
+        // content:// от файлового менеджера часто без имени .torrent в пути, тогда по MIME
+        val mime = if (item.uri.scheme == "content") {
+            runCatching { appContext.contentResolver.getType(item.uri) }.getOrNull()
+        } else null
+        return TorrentLogic.isTorrentLink(item.uri, item.filename ?: item.title, mime)
+    }
+
+    /**
+     * Раскрывает magnet/.torrent в плейлист видеофайлов раздачи (torrent://...).
+     * @return null - метаданные не получены или в раздаче нет видео.
+     */
+    suspend fun expandTorrent(item: MediaItem): List<MediaItem>? = withContext(Dispatchers.IO) {
+        try {
+            val (hash, info) = if (item.uri.scheme.equals("magnet", ignoreCase = true)) {
+                TorrentEngine.openMagnet(item.uri.toString())
+            } else {
+                val info = readTorrentFile(item)?.let { TorrentInfo(it) } ?: return@withContext null
+                TorrentEngine.openTorrent(info) to info
+            }
+            val storage = info.files()
+            val paths = (0 until storage.numFiles()).map { storage.filePath(it) }
+            // Файл .torrent из content:// после перезапуска не откроется: в историю - magnet по хешу
+            val scheme = item.uri.scheme?.lowercase()
+            val historyUri = if (scheme == "magnet" || scheme == "http" || scheme == "https") item.uri.toString()
+            else TorrentLogic.magnetForHash(hash)
+            settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
+            TorrentLogic.videoFileIndices(paths).map { index ->
+                val name = storage.fileName(index)
+                MediaItem(
+                    uri = TorrentLogic.buildUri(hash, index, name),
+                    title = name.substringBeforeLast('.'),
+                    filename = name
+                )
+            }.ifEmpty { null }
+        } catch (e: Exception) {
+            Log.w("PlayerManager", "Torrent open failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun readTorrentFile(item: MediaItem): ByteArray? {
+        val scheme = item.uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            val builder = Request.Builder().url(item.uri.toString())
+            requestHeaders(item.headers).forEach { (k, v) -> builder.header(k, v) }
+            return okHttpClient.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) readLimited(response.body.byteStream()) else null
+            }
+        }
+        return appContext.contentResolver.openInputStream(item.uri)?.use { readLimited(it) }
     }
 
     /** Одна ссылка на .m3u/.m3u8 - ее нужно проверить на плейлист M3U. */

@@ -67,6 +67,30 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   of the file, seeking), everything else goes to `DefaultDataSource`. `SmbConnections` finds the credentials by server and share
   among the saved folders; sessions and resources are reused. Subtitles next to the video (`SmbLogic.subtitlesFor`)
   are passed in `video_list.subtitles`. In the history the source is the folder link without credentials.
+- **Torrents** (`logic/TorrentLogic`, `player/TorrentEngine`, `player/TorrentDataSource`, the libtorrent4j library) — the built-in
+  client. A single `magnet:` link or `.torrent` file (by path, name or MIME `application/x-bittorrent`) is expanded by
+  `PlayerManager.expandTorrent` into a playlist of the torrent's video files (natural order) with `torrent://<infohash>/<file index>/<name>`
+  links; the name at the end lets the player detect the format by extension. `SmbRoutingDataSource` passes `torrent://` to
+  `TorrentDataSource`. Streaming works like TorrServer: only a window ahead of the read position
+  (the network buffer size from the settings, 64 MB in "Auto") plus the first and last 8 MB of the opened file
+  (container header and index; the head is urgent from its first piece, the tail from its last one, where the MKV index is) are downloaded, all other pieces have priority 0. Inside the window the piece being read is top priority, the next 16 MB are normal
+  (with deadlines spaced by the time one piece takes at 2 MB/s) and the rest is low. A read waits for its data without
+  a timeout, but not for the whole piece: 16 KB blocks already written to disk (`BlockFinishedAlert`) are served before
+  the piece is complete and hash-checked, like TorrServer's responsive reader. Until the piece under the reader is complete, only it
+  and the file edges are wanted (the window would take the peers). Reads go through a 256 KB chunk (the MKV extractor reads the index
+  a few bytes at a time). Session settings follow Stremio's libtorrent server: `whole_pieces_threshold = 1` (a piece is split among peers),
+  fast connects (`connection_speed`, `torrent_connect_boost`, short timeouts). The ngosang tracker list arrives asynchronously and is
+  added to the torrent that is already open.
+  Start: `PlayerViewModel.applyTorrentPreload` holds the pause until `TorrentLogic.preloadBytes` is downloaded ahead of the playhead:
+  with bitrate B = size / duration and speed S (smoothed, 80 %), it is R × (1 − S/B) for the remaining R bytes plus 10 s of video
+  (at 2x playback B doubles). A connection faster than the video does not wait at all: the player's own buffer is enough.
+  Ready bytes count whole pieces and the downloaded 16 KB blocks of an unfinished piece. The spinner shows the percent of that target. Extra trackers (TorrServer's list plus ngosang/trackerslist) are added to every torrent, the client presents itself as qBittorrent
+  and keeps connections to seeds while nothing is wanted (`close_redundant_connections = false`). Each player has its own torrent, players do not evict each other. The pieces are kept in the cache
+  (`cacheDir/torrents`, a separate folder per torrent instance) and deleted when the player that opened them closes or opens another torrent, when playback moves to another file of the torrent
+  (libtorrent cannot delete one file, so the torrent is re-added from the known metadata into a new empty folder, without rechecking, and the peers are reconnected) and on the next app start. A link from the history
+  (`torrent://...`) after a restart finds the metadata by the hash via DHT only. While a torrent video plays, `PlayerViewModel` asks
+  `TorrentEngine.stats` once a second (speed, downloaded / file size, peers); the line is shown in the info panel and under the buffering indicator.
+  Every opened torrent goes to the "Torrents" section of the start screen (`torrent_history`, the original magnet or `.torrent` link, a magnet by the hash for a local file).
 - **`VrConfigActivity`** accepts Cardboard links (QR codes of lens profiles) and saves the distortion parameters.
 - **`CrashHandler` / `CrashActivity`** catch unhandled exceptions and show the log. A device report
   (`DeviceInfoCollector`) is appended to the log; it is collected in the `:crash` process, not in the crashed one.

@@ -280,6 +280,8 @@
     <string name="buffer_size_auto">Auto</string>
     <string name="buffer_size_mb">%d MB</string>
     <string name="buffer_percentage">Buffer: %d%%</string>
+    <!-- Торрент: скорость, скачано, размер файла, пиры -->
+    <string name="torrent_stats">↓ %1$s/s · %2$s of %3$s · peers: %4$d</string>
     <string name="select_group">Select Group</string>
     <string name="group_all">All</string>
 
@@ -482,6 +484,7 @@
     <string name="files_permission_denied">Without storage access files are not visible</string>
     <string name="files_folder">Folder</string>
     <string name="home_continue">Continue watching</string>
+    <string name="home_torrents">Torrents</string>
     <string name="home_playlists">Playlists</string>
     <string name="home_devices">Devices</string>
     <string name="home_history_all">All history (%1$d)</string>

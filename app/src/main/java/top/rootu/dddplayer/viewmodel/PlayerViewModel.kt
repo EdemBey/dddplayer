@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlin.concurrent.thread
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +43,7 @@ import top.rootu.dddplayer.logic.SettingsMutator
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.StereoFormatLogic
 import top.rootu.dddplayer.logic.StreamTypeLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.logic.UrlQualityLoader
 import top.rootu.dddplayer.model.AspectRatioMode
@@ -61,6 +64,7 @@ import top.rootu.dddplayer.player.ChapterLoader
 import top.rootu.dddplayer.model.UrlQuality
 import top.rootu.dddplayer.model.Voiceover
 import top.rootu.dddplayer.player.PlayerManager
+import top.rootu.dddplayer.player.TorrentEngine
 import top.rootu.dddplayer.renderer.StereoRenderer
 import top.rootu.dddplayer.utils.MediaFormatHelper
 import top.rootu.dddplayer.utils.StereoTypeDetector
@@ -123,6 +127,11 @@ data class PlaylistUiState(
 const val SUBTITLE_MENU_LOAD_FILE = "load_file"
 // Пункт "Своя скорость" в меню скорости
 const val SPEED_MENU_CUSTOM = "custom_speed"
+
+// Как часто обновлять скорость и прогресс раздачи на экране
+private const val TORRENT_STATS_INTERVAL_MS = 1000L
+// Доля нового замера скорости в среднем (раз в секунду)
+private const val TORRENT_SPEED_SMOOTHING = 0.3
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -406,15 +415,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Храним хэш настроек при старте
     private var lastSettingsHash = repository.getHardSettingsSignature()
 
+    // Скорость и прогресс раздачи для экрана; null - видео не из торрента
+    private val _torrentStats = MutableLiveData<TorrentEngine.Stats?>()
+    val torrentStats: LiveData<TorrentEngine.Stats?> = _torrentStats
+    private var torrentStatsJob: Job? = null
+    // Видео, для которого предзагрузка уже пройдена, и держим ли сейчас паузу ради нее
+    private var torrentPreloadDoneUri: String? = null
+    private var torrentPreloadHolding = false
+    // Раздача, которую открыл этот плеер: ее и закрываем при выходе
+    // Раздача этого плеера: при открытии другой прошлая закрывается (с файлами)
+    private var torrentHash: String? = null
+        set(value) {
+            val old = field
+            field = value
+            if (old != null && old != value) thread(name = "TorrentClose") { TorrentEngine.close(old) }
+        }
+    // Сглаженная скорость для расчета старта: на разгоне она скачет в разы
+    private var torrentSpeedUri: String? = null
+    private var torrentSpeedAvg = 0.0
+    private var lastTorrentStatsMs = 0L
+
     private val progressUpdater = object : Runnable {
         override fun run() {
             val p = playerManager.exoPlayer ?: return
-            if (p.isPlaying || p.isLoading) {
+            if (p.isPlaying || p.isLoading || torrentPreloadHolding) {
                 if (!isUserInteracting) {
                     _currentPosition.value = p.currentPosition
                 }
                 updateActiveSkipSegment(p.currentPosition)
                 updateBufferInfo(p)
+                updateTorrentStats(p)
 
                 // Если AFR еще не сработал, проверяем формат
                 if (!afrAppliedForCurrentItem) {
@@ -426,6 +456,83 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             handler.postDelayed(this, 200)
         }
+    }
+
+    // Раз в секунду, на IO: статус раздачи - вызовы libtorrent
+    private fun updateTorrentStats(p: Player) {
+        val uri = p.currentMediaItem?.localConfiguration?.uri
+        val ref = uri?.let { TorrentLogic.parseUri(it) }
+        if (ref == null) {
+            if (_torrentStats.value != null) _torrentStats.value = null
+            releaseTorrentPreload(p)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTorrentStatsMs < TORRENT_STATS_INTERVAL_MS || torrentStatsJob?.isActive == true) return
+        lastTorrentStatsMs = now
+        torrentHash = ref.infoHash
+        val positionMs = p.currentPosition
+        val durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        torrentStatsJob = viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) { TorrentEngine.stats(ref.infoHash, ref.fileIndex, positionMs, durationMs) }
+            _torrentStats.value = stats
+            val current = playerManager.exoPlayer ?: return@launch
+            if (stats != null && current.currentMediaItem?.localConfiguration?.uri == uri) {
+                applyTorrentPreload(current, uri.toString(), stats)
+            }
+        }
+    }
+
+    /**
+     * Старт торрент-видео: держим паузу, пока не скачано столько, чтобы загрузка не отстала
+     * до конца файла (TorrentLogic.preloadBytes по битрейту и скорости). Один раз на видео.
+     */
+    private fun applyTorrentPreload(p: Player, uri: String, stats: TorrentEngine.Stats) {
+        if (torrentPreloadDoneUri == uri) return
+        val duration = p.duration
+        // Длительность появится, когда плеер прочитает заголовок: до этого он и так ждет
+        if (torrentSpeedUri != uri) {
+            torrentSpeedUri = uri
+            torrentSpeedAvg = 0.0
+        }
+        if (stats.downloadRate > 0) {
+            torrentSpeedAvg = if (torrentSpeedAvg == 0.0) stats.downloadRate.toDouble()
+            else torrentSpeedAvg + TORRENT_SPEED_SMOOTHING * (stats.downloadRate - torrentSpeedAvg)
+        }
+        val speed = torrentSpeedAvg.toLong()
+        if (duration == C.TIME_UNSET || duration <= 0 || stats.fileSize <= 0) return
+        val bytesPerMs = stats.fileSize.toDouble() / duration
+        val remaining = stats.fileSize - (p.currentPosition * bytesPerMs).toLong()
+        val bufferedBytes = ((p.bufferedPosition - p.currentPosition).coerceAtLeast(0) * bytesPerMs).toLong()
+        // Скачанное от места просмотра включает и то, что плеер уже взял в буфер
+        val ready = maxOf(bufferedBytes, stats.readyAhead)
+        val playbackSpeed = p.playbackParameters.speed
+        val target = TorrentLogic.preloadBytes(stats.fileSize, duration, remaining, speed, playbackSpeed)
+        // Скорость еще 0 - считать не по чему: ждем минимальный запас
+        val effectiveTarget = if (speed > 0) target
+        else (TorrentLogic.MIN_START_SECONDS * 1000 * bytesPerMs * playbackSpeed).toLong().coerceAtMost(remaining)
+        if (ready >= effectiveTarget) {
+            torrentPreloadDoneUri = uri
+            TorrentEngine.setPreload(0)
+            releaseTorrentPreload(p)
+            return
+        }
+        if (speed > 0) TorrentEngine.setPreload(target - bufferedBytes)
+        if (!torrentPreloadHolding) {
+            // Пользователь сам на паузе - не вмешиваемся
+            if (!p.playWhenReady) return
+            torrentPreloadHolding = true
+            p.playWhenReady = false
+        }
+        _isBuffering.value = true
+        _bufferedPercentage.value = (ready * 100 / effectiveTarget).toInt().coerceIn(0, 99)
+    }
+
+    private fun releaseTorrentPreload(p: Player) {
+        if (!torrentPreloadHolding) return
+        torrentPreloadHolding = false
+        p.playWhenReady = true
+        _isBuffering.value = p.playbackState == Player.STATE_BUFFERING
     }
 
     private fun updateBufferInfo(p: Player) {
@@ -441,10 +548,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val maxPercent = if (targetBuffer == 5_000L) 99 else 100
             ((bufferedDuration * 101) / targetBuffer).toInt().coerceIn(0, maxPercent)
         }
-        _bufferedPercentage.value = percent
+        // Во время предзагрузки торрента процент показывает ее, а не буфер плеера
+        if (!torrentPreloadHolding) _bufferedPercentage.value = percent
     }
 
     private val playerListener = object : Player.Listener {
+        // Пользователь сам запустил видео во время предзагрузки - больше не держим и потом не включаем сами
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!torrentPreloadHolding || !playWhenReady) return
+            torrentPreloadHolding = false
+            torrentPreloadDoneUri = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+            TorrentEngine.setPreload(0)
+            _isBuffering.value = player?.playbackState == Player.STATE_BUFFERING
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
             updateProgressUpdaterState()
@@ -456,7 +573,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            _isBuffering.value = (playbackState == Player.STATE_BUFFERING)
+            _isBuffering.value = (playbackState == Player.STATE_BUFFERING) || torrentPreloadHolding
             if (playbackState == Player.STATE_READY) {
                 ioRetryCount = 0 // Сброс счетчика, если видео успешно заиграло
                 cdnFailoverCount = 0
@@ -571,7 +688,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun updateProgressUpdaterState() {
         val p = playerManager.exoPlayer ?: return
-        val shouldRun = p.isPlaying || p.isLoading || p.playbackState == Player.STATE_BUFFERING
+        val shouldRun = p.isPlaying || p.isLoading || p.playbackState == Player.STATE_BUFFERING || torrentPreloadHolding
 
         handler.removeCallbacks(progressUpdater)
         if (shouldRun) {
@@ -1281,8 +1398,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
     fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false) {
-        android.util.Log.d("DDDPatch", "loadMedia startIndex=$startIndex size=${items.size} force=$forceM3uProbe")
         loadMediaJob?.cancel()
+        if (playerManager.isTorrentCandidate(items)) {
+            loadMediaJob = viewModelScope.launch {
+                // Не раскрылся (нет метаданных или видео) - отдаем ссылку плееру, он покажет ошибку
+                val expanded = playerManager.expandTorrent(items.single())
+                expanded?.firstOrNull()?.let { torrentHash = TorrentLogic.parseUri(it.uri)?.infoHash }
+                if (expanded != null) loadPlaylist(expanded, 0) else loadPlaylist(items, startIndex)
+            }
+            return
+        }
         if (items.size != 1 || (!forceM3uProbe && !playerManager.isM3uCandidate(items))) {
             loadPlaylist(items, startIndex)
             return
@@ -2590,5 +2715,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
         handler.removeCallbacks(progressUpdater)
         playerManager.releasePlayer(isFinalRelease = true, saveState = false)
+        // Скачанные куски раздачи не храним: закрыли плеер - удаляем
+        // viewModelScope здесь уже отменен, поэтому отдельный поток
+        torrentHash?.let { hash -> thread(name = "TorrentClose") { TorrentEngine.close(hash) } }
     }
 }

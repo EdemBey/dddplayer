@@ -16,6 +16,8 @@ media3 = "1.9.0"
 okhttp = "5.3.2"
 # SMB-клиент для сетевых папок на стартовом экране
 smbj = "0.15.0"
+# Встроенный торрент-клиент (libtorrent + нативные библиотеки под каждую ABI)
+libtorrent4j = "2.1.0-39"
 
 # Версия Room Database. Все модули должны быть одной версии.
 roomVersion = "2.8.4"
@@ -41,6 +43,11 @@ androidx-constraintlayout = { group = "androidx.constraintlayout", name = "const
 androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragmentKtx" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+libtorrent4j = { group = "org.libtorrent4j", name = "libtorrent4j", version.ref = "libtorrent4j" }
+libtorrent4j-android-arm = { group = "org.libtorrent4j", name = "libtorrent4j-android-arm", version.ref = "libtorrent4j" }
+libtorrent4j-android-arm64 = { group = "org.libtorrent4j", name = "libtorrent4j-android-arm64", version.ref = "libtorrent4j" }
+libtorrent4j-android-x86 = { group = "org.libtorrent4j", name = "libtorrent4j-android-x86", version.ref = "libtorrent4j" }
+libtorrent4j-android-x64 = { group = "org.libtorrent4j", name = "libtorrent4j-android-x86_64", version.ref = "libtorrent4j" }
 
 # Зависимости Media3
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }

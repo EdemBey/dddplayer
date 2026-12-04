@@ -36,6 +36,9 @@ and to force-check a playlist link for M3U.
 | `subs`, `subs.name`, `subs.filename` | Uri[] (or ArrayList), String[] | `subtitles`. If not passed, for `file://` files next to the video are searched (`SubtitleFinder`) |
 | `ddd_quality` / `quality` | String (JSON) or Bundle | Alternative URLs of one video: `[{"name":"1080p","url":"..."}]` or `{"1080p":"..."}`. The quality button is shown if there is more than one option |
 
+A single `magnet:` link or `.torrent` file (`http(s)`, `content`, `file`; MIME `application/x-bittorrent`) opens in the built-in
+torrent client as a playlist of the torrent's video files (see [architecture](architecture.md), "Torrents").
+
 ### Playlist
 
 | Key | Type | Note |

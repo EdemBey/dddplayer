@@ -47,6 +47,7 @@ import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.AnaglyphLogic
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.StereoFormatLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.model.AspectRatioMode
 import top.rootu.dddplayer.model.MenuItem
@@ -1279,6 +1280,15 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 ui.updateBufferingState(true, viewModel.outputMode.value, percent)
             }
             updateBufferDisplay(percent)
+        }
+
+        viewModel.torrentStats.observe(viewLifecycleOwner) { stats ->
+            ui.updateTorrentStats(stats?.let {
+                TorrentLogic.formatStats(
+                    getString(R.string.torrent_stats), resources.getStringArray(R.array.file_size_units).toList(),
+                    it.downloadRate, it.fileDone, it.fileSize, it.peers
+                )
+            })
         }
 
         viewModel.bufferedPosition.observe(viewLifecycleOwner) { bufferedPos ->

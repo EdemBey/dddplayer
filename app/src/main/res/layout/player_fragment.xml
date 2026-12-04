@@ -580,6 +580,21 @@
             tools:text="100%" />
     </FrameLayout>
 
+    <!-- Состояние раздачи торрента под индикатором буферизации -->
+    <TextView
+        android:id="@+id/buffering_torrent_stats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginTop="90dp"
+        android:textColor="@color/tv_white"
+        android:shadowColor="@color/bg_placeholder_card"
+        android:shadowRadius="2"
+        android:textSize="16sp"
+        android:visibility="gone"
+        tools:visibility="visible"
+        tools:text="↓ 1.2 MB/s · 84.0 KB of 22.7 GB · peers: 1" />
+
     <!-- Индикатор буферизации (Двойной - для Cardboard VR) -->
     <LinearLayout
         android:id="@+id/buffering_split_container"

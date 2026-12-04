@@ -26,6 +26,10 @@ object OpenSourceLicenses {
         Component("SMBJ", "Apache-2.0", "https://github.com/hierynomus/smbj", "SMB client, ASN-ONE"),
         Component("Bouncy Castle", "MIT", "https://www.bouncycastle.org", "bcprov (SMBJ dependency)"),
         Component("SLF4J", "MIT", "https://www.slf4j.org", "slf4j-api (SMBJ dependency)"),
+        Component("libtorrent4j", "MIT", "https://github.com/aldenml/libtorrent4j", "BitTorrent client (Java bindings and native libraries)"),
+        Component("libtorrent", "BSD-3-Clause", "https://www.libtorrent.org", "libtorrent-rasterbar (libtorrent4j native library)"),
+        Component("Boost", "BSL-1.0", "https://www.boost.org", "Asio and others (libtorrent4j native library)"),
+        Component("OpenSSL", "Apache-2.0", "https://www.openssl.org", "libcrypto, libssl (libtorrent4j native library)"),
         // Нативные декодеры из app/libs
         Component(
             "FFmpeg", "LGPL-2.1-or-later", "https://ffmpeg.org",

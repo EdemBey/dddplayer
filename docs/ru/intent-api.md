@@ -36,6 +36,9 @@ HLS (`application/vnd.apple.mpegurl`, `application/x-mpegURL`), `application/das
 | `subs`, `subs.name`, `subs.filename` | Uri[] (или ArrayList), String[] | `subtitles`. Если не переданы, для `file://` ищутся файлы рядом с видео (`SubtitleFinder`) |
 | `ddd_quality` / `quality` | String (JSON) или Bundle | Альтернативные URL одного видео: `[{"name":"1080p","url":"..."}]` или `{"1080p":"..."}`. Кнопка качества показывается, если вариантов больше одного |
 
+Одна ссылка `magnet:` или файл `.torrent` (`http(s)`, `content`, `file`; MIME `application/x-bittorrent`) открывается во встроенном
+торрент-клиенте как плейлист видеофайлов раздачи (см. [архитектуру](architecture.md), «Торренты»).
+
 ### Плейлист
 
 | Ключ | Тип | Примечание |

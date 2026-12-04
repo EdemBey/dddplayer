@@ -193,6 +193,22 @@
             android:ellipsize="end"
             tools:text="Rus" />
 
+        <!-- Раздача торрента: скорость, скачано из размера файла, пиры -->
+        <TextView
+            android:id="@+id/badge_torrent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_player_badge"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/tv_white"
+            android:textSize="12sp"
+            android:maxLines="1"
+            android:visibility="gone"
+            tools:visibility="visible"
+            tools:text="↓ 1.2 MB/s · 84.0 KB of 22.7 GB · peers: 1" />
+
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

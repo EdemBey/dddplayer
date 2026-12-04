@@ -17,6 +17,9 @@ data class SmbServer(
     val domain: String = ""
 )
 
+/** Раздача из истории торрентов: [uri] - magnet или ссылка на .torrent, по ней раздача открывается снова. */
+data class TorrentHistoryEntry(val hash: String, val name: String, val uri: String)
+
 /** Плейлист по ссылке на стартовом экране (M3U/IPTV). Имя задает пользователь. */
 data class SavedPlaylist(val id: String, val name: String, val url: String)
 

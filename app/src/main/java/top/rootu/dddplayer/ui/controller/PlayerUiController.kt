@@ -67,6 +67,7 @@ class PlayerUiController(private val rootView: View) {
     val bufferingPercentage: TextView = rootView.findViewById(R.id.buffering_percentage)
     val loaderLeft: ProgressBar = rootView.findViewById(R.id.loader_left)
     val loaderRight: ProgressBar = rootView.findViewById(R.id.loader_right)
+    val bufferingTorrentStats: TextView = rootView.findViewById(R.id.buffering_torrent_stats)
 
     // Panels
     val controlsView: View = rootView.findViewById(R.id.playback_controls)
@@ -84,6 +85,7 @@ class PlayerUiController(private val rootView: View) {
     val badgeResolution: TextView = topInfoPanel.findViewById(R.id.badge_resolution)
     val badgeAudio: TextView = topInfoPanel.findViewById(R.id.badge_audio)
     val badgeSubtitle: TextView = topInfoPanel.findViewById(R.id.badge_subtitle)
+    val badgeTorrent: TextView = topInfoPanel.findViewById(R.id.badge_torrent)
     val buttonBack: ImageButton = topInfoPanel.findViewById(R.id.button_back)
 
     // Controls
@@ -844,6 +846,15 @@ class PlayerUiController(private val rootView: View) {
             bufferingContainer.isVisible = false
             bufferingSplitContainer.isVisible = false
         }
+        bufferingTorrentStats.isVisible = bufferingContainer.isVisible && badgeTorrent.isVisible
+    }
+
+    /** Состояние раздачи (скорость, скачано, пиры) в инфопанели и под индикатором буферизации; null - скрыть. */
+    fun updateTorrentStats(text: String?) {
+        badgeTorrent.text = text.orEmpty()
+        badgeTorrent.isVisible = text != null
+        bufferingTorrentStats.text = text.orEmpty()
+        bufferingTorrentStats.isVisible = text != null && bufferingContainer.isVisible
     }
 
     /**

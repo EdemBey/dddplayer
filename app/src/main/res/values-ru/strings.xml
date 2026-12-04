@@ -270,6 +270,8 @@
     <string name="buffer_size_auto">Авто</string>
     <string name="buffer_size_mb">%d МБ</string>
     <string name="buffer_percentage">Буфер: %d%%</string>
+    <!-- Торрент: скорость, скачано, размер файла, пиры -->
+    <string name="torrent_stats">↓ %1$s/с · %2$s из %3$s · пиры: %4$d</string>
     <string name="select_group">Выберите группу</string>
     <string name="group_all">Все</string>
 
@@ -479,6 +481,7 @@
     <string name="files_permission_denied">Без доступа к хранилищу файлы не видны</string>
     <string name="files_folder">Папка</string>
     <string name="home_continue">Продолжить просмотр</string>
+    <string name="home_torrents">Торренты</string>
     <string name="home_playlists">Плейлисты</string>
     <string name="home_devices">Устройства</string>
     <string name="home_history_all">Вся история (%1$d)</string>

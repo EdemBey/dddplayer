@@ -184,7 +184,6 @@ object IntentUtils {
             )
         }
         startIndex = startIndex.coerceIn(0, (playlist.size - 1).coerceAtLeast(0))
-        android.util.Log.d("DDDPatch", "parseIntent startIndex=$startIndex size=${playlist.size} data=$dataUri")
 
         // Качества относятся к текущей серии, а не ко всему плейлисту.
         if (urlQualities.isNotEmpty() && playlist.isNotEmpty()) {
