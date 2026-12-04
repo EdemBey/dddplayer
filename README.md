@@ -1,13 +1,13 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" width="128" height="128" alt="DDD Player Logo"/>
-  <h1>DDD Video Player</h1>
+  <h1>DDD Player Plus</h1>
 
   <p>
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square" alt="License GPL v3"/>
     </a>
-    <a href="https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml">
-      <img src="https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml/badge.svg" alt="Android Build"/>
+    <a href="https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml">
+      <img src="https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml/badge.svg" alt="Android Build"/>
     </a>
     <a href="README_RU.md">
       <img src="https://img.shields.io/badge/Lang-Русский-red.svg?style=flat-square" alt="Читать на русском"/>
@@ -23,11 +23,22 @@
 
 ---
 
-**DDD Video Player** is an advanced video player for Android (TV and Mobile) that allows you to watch not only standard 2D videos but also stereoscopic video pairs, creating an immersive 3D effect.
+**DDD Player Plus** is an advanced video player for Android (TV and Mobile): torrent streaming, anime-friendly chapters and opening/ending skipping, voiceovers, quality switching, HDR / Dolby Vision, plus stereoscopic video pairs for an immersive 3D effect.
 
 To experience the 3D effect, you will need **anaglyph glasses** (e.g., Red-Cyan) or **Cardboard VR-compatible equipment**.
 
 ### Key Features
+
+*   **Torrents**:
+    *   Opens magnet links and `.torrent` files right away, without TorrServer or other apps: a built-in libtorrent engine streams the file while it downloads.
+    *   Multi-file torrents become a playlist of episodes; the next episode starts by itself.
+    *   Fast start: the file header and the container index are fetched first, a preload is waited for only when the connection is slower than the video (playback speed included).
+    *   "Torrents" screen with every opened torrent; the torrent being watched is in "Continue watching" and resumes from the same episode.
+*   **Chapters**: container chapters in the menu and on the seek bar, next/previous chapter buttons and hotkeys.
+*   **Opening / ending / recap skipping**: segments from the launching app (`X-DDD-Segments`), AniSkip, TheIntroDB / IntroDB; skip button, marks on the seek bar, optional auto-skip with a delay, per-type colours and settings.
+*   **Voiceovers and audio overlays** as separate audio streams (`X-DDD-Voiceover-Path`, `X-DDD-Audio-Overlay`).
+*   **Quality selection by URL** (`ddd_quality`, `X-DDD-Quality`, per-episode qualities) and CDN failover.
+*   **Seeking**: tap and hold to seek, a seek strip without the full HUD, configurable step.
 
 *   **Stereo Formats Support**:
     *   Side-by-Side: SBS and anamorphic HSBS (Half SBS)
@@ -72,8 +83,8 @@ To experience the 3D effect, you will need **anaglyph glasses** (e.g., Red-Cyan)
 | ![Anaglyph](screenshots/anaglyph.png) | ![Cardboard VR](screenshots/cardboard-vr.png) | ![Player](screenshots/player.png) |
 
 ### Last release links:
-- [Release page](https://github.com/usmanec/dddplayer/releases/latest)
-- [Direct apk download link](https://github.com/usmanec/dddplayer/releases/latest/download/app-release.apk)
+- [Release page](https://github.com/EdemBey/dddplayer/releases/latest)
+- [Direct apk download link](https://github.com/EdemBey/dddplayer/releases/latest/download/app-release.apk)
 
 ### Intent API (Integration)
 
@@ -201,7 +212,7 @@ When started with `startActivityForResult` and `return_result = true`, the playe
 *   Unit tests: `./gradlew testDebugUnitTest` (JUnit + Robolectric).
 *   Debug build: `./gradlew assembleDebug`. The APK is written to `app/build/outputs/apk/debug/`.
 *   The version is taken from git (`versionCode` = commit count, `versionName` = `git describe --tags`), so clone with full history.
-*   Every push and pull request to `main` is built by [GitHub Actions](https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml); the debug APK is attached to the run as an artifact.
+*   Every push and pull request to `main` is built by [GitHub Actions](https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml); the debug APK is attached to the run as an artifact.
 *   Releases are published by the [Release workflow](.github/workflows/release.yml) when a `vX.Y.Z` tag is pushed: it builds a signed `app-release.apk` and attaches it to a GitHub Release (used by the in-app updater). Signing reads `KEYSTORE_FILE` (relative to `app/`), `KEYSTORE_PASSWORD`, `RELEASE_SIGN_KEY_ALIAS` and `RELEASE_SIGN_KEY_PASSWORD` from the environment; without them the release build is unsigned.
 *   The FFmpeg and AV1 decoder AARs and the Dolby Vision conversion AAR (`lib-dovi-release.aar`, module `dovi`, built with `./gradlew -Pdovi=true :dovi:assembleRelease`) in `app/libs` are prebuilt; see [docs/en/native-libs.md](docs/en/native-libs.md) to rebuild them.
 *   Developer documentation: [AGENTS.md](AGENTS.md) and [docs/](docs/README.md).
@@ -210,7 +221,7 @@ When started with `startActivityForResult` and `return_result = true`, the playe
 
 We welcome contributions from the community! Don't be shy to improve the code, fix bugs, or suggest new features.
 
-*   **Bug Reports**: Found an issue? Please open a [GitHub Issue](https://github.com/usmanec/dddplayer/issues).
+*   **Bug Reports**: Found an issue? Please open a [GitHub Issue](https://github.com/EdemBey/dddplayer/issues).
 *   **Pull Requests**: Want to fix a bug or add a feature? Fork the repository, make your changes, and submit a Pull Request. We appreciate all improvements!
 *   **Ideas**: Have a suggestion? Let's discuss it in the Issues section.
 

@@ -1,13 +1,13 @@
 <div align="center">
   <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" width="128" height="128" alt="DDD Player Logo"/>
-  <h1>DDD Video Player</h1>
+  <h1>DDD Player Plus</h1>
 
   <p>
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square" alt="License GPL v3"/>
     </a>
-    <a href="https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml">
-      <img src="https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml/badge.svg" alt="Android Build"/>
+    <a href="https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml">
+      <img src="https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml/badge.svg" alt="Android Build"/>
     </a>
     <a href="README.md">
       <img src="https://img.shields.io/badge/Lang-English-red.svg?style=flat-square" alt="Read in English"/>
@@ -23,11 +23,22 @@
 
 ---
 
-**DDD Video Player** — это продвинутый видеоплеер для Android (TV и телефонов), позволяющий просматривать не только обычное видео, но и стереоскопические видеопары, создавая эффект 3D.
+**DDD Player Plus** — продвинутый видеоплеер для Android (TV и телефонов): торренты без сторонних программ, главы и пропуск опенингов/эндингов, озвучки, выбор качества, HDR / Dolby Vision, а также стереоскопические видеопары с эффектом 3D.
 
 Для получения 3D-эффекта потребуются **анаглиф-очки** (например, Красно-Синие) или оборудование типа **Cardboard VR**.
 
 ### Основные возможности
+
+*   **Торренты**:
+    *   Открывает magnet-ссылки и файлы `.torrent` сразу, без TorrServer и других программ: встроенный движок libtorrent показывает файл по мере загрузки.
+    *   Раздача из нескольких файлов становится плейлистом серий, следующая серия запускается сама.
+    *   Быстрый старт: сначала качаются заголовок файла и индекс контейнера, запас перед стартом ждем, только если интернет медленнее видео (с учетом скорости воспроизведения).
+    *   Экран "Торренты" со всеми открытыми раздачами; просматриваемая раздача есть в "Продолжить просмотр" и продолжается с той же серии.
+*   **Главы**: главы контейнера в меню и на полосе перемотки, кнопки и горячие клавиши следующей/предыдущей главы.
+*   **Пропуск опенинга, эндинга и рекапа**: отрезки от запускающего приложения (`X-DDD-Segments`), AniSkip, TheIntroDB / IntroDB; кнопка пропуска, метки на полосе перемотки, автопропуск с задержкой, цвета и настройки по типам.
+*   **Озвучки и наложение звука** отдельными аудиопотоками (`X-DDD-Voiceover-Path`, `X-DDD-Audio-Overlay`).
+*   **Выбор качества по ссылке** (`ddd_quality`, `X-DDD-Quality`, качества для каждой серии) и переключение на живой узел CDN.
+*   **Перемотка**: нажатием и удержанием, полоса перемотки без полного HUD, настраиваемый шаг.
 
 *   **Поддержка стереоформатов**:
     *   Горизонтальная стереопара: SBS и анаморфная HSBS (Half SBS)
@@ -72,8 +83,8 @@
 | ![Anaglyph](screenshots/anaglyph.png) | ![Cardboard VR](screenshots/cardboard-vr.png) | ![Player](screenshots/player.png) |
 
 ### Ссылки на последний релиз:
-- [Страница релиза](https://github.com/usmanec/dddplayer/releases/latest)
-- [Прямая ссылка на загрузку APK](https://github.com/usmanec/dddplayer/releases/latest/download/app-release.apk)
+- [Страница релиза](https://github.com/EdemBey/dddplayer/releases/latest)
+- [Прямая ссылка на загрузку APK](https://github.com/EdemBey/dddplayer/releases/latest/download/app-release.apk)
 
 ### Intent API (Интеграция)
 
@@ -201,7 +212,7 @@ intent.putParcelableArrayListExtra("video_list.subtitles", subsList)
 *   Юнит-тесты: `./gradlew testDebugUnitTest` (JUnit + Robolectric).
 *   Debug-сборка: `./gradlew assembleDebug`, APK появится в `app/build/outputs/apk/debug/`.
 *   Версия берется из git (`versionCode` — число коммитов, `versionName` — `git describe --tags`), поэтому клонируйте репозиторий с полной историей.
-*   Каждый push и pull request в `main` собирается в [GitHub Actions](https://github.com/usmanec/dddplayer/actions/workflows/android-build.yml), debug APK прикладывается к запуску как артефакт.
+*   Каждый push и pull request в `main` собирается в [GitHub Actions](https://github.com/EdemBey/dddplayer/actions/workflows/android-build.yml), debug APK прикладывается к запуску как артефакт.
 *   Релизы публикует [workflow Release](.github/workflows/release.yml) при пуше тега `vX.Y.Z`: он собирает подписанный `app-release.apk` и прикладывает его к GitHub Release (оттуда же обновляется приложение). Подпись берется из переменных окружения `KEYSTORE_FILE` (путь относительно `app/`), `KEYSTORE_PASSWORD`, `RELEASE_SIGN_KEY_ALIAS` и `RELEASE_SIGN_KEY_PASSWORD`; без них релиз собирается неподписанным.
 *   AAR декодеров FFmpeg и AV1 и AAR конвертации Dolby Vision (`lib-dovi-release.aar`, модуль `dovi`, сборка `./gradlew -Pdovi=true :dovi:assembleRelease`) в `app/libs` уже собраны; как пересобрать — в [docs/ru/native-libs.md](docs/ru/native-libs.md).
 *   Документация для разработчиков: [docs/ru/contributing.md](docs/ru/contributing.md) и [docs/](docs/README.md).
@@ -210,7 +221,7 @@ intent.putParcelableArrayListExtra("video_list.subtitles", subsList)
 
 Мы приветствуем участие сообщества в развитии проекта! Не стесняйтесь вносить изменения, исправлять ошибки или предлагать новые функции.
 
-*   **Сообщения об ошибках**: Нашли баг? Пожалуйста, создайте [Issue](https://github.com/usmanec/dddplayer/issues) на GitHub.
+*   **Сообщения об ошибках**: Нашли баг? Пожалуйста, создайте [Issue](https://github.com/EdemBey/dddplayer/issues) на GitHub.
 *   **Pull Requests**: Хотите улучшить код? Форкните репозиторий, внесите изменения и отправьте Pull Request. Мы рады любым улучшениям!
 *   **Идеи**: Есть предложения? Давайте обсудим их в разделе Issues.
 
