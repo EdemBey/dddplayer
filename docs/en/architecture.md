@@ -90,7 +90,7 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   (libtorrent cannot delete one file, so the torrent is re-added from the known metadata into a new empty folder, without rechecking, and the peers are reconnected) and on the next app start. A link from the history
   (`torrent://...`) after a restart finds the metadata by the hash via DHT only. While a torrent video plays, `PlayerViewModel` asks
   `TorrentEngine.stats` once a second (speed, downloaded / file size, peers); the line is shown in the info panel and under the buffering indicator.
-  Every opened torrent goes to the "Torrents" section of the start screen (`torrent_history`, the original magnet or `.torrent` link, a magnet by the hash for a local file).
+  Every opened torrent goes to the "All torrents" screen (one item on the start screen, up to 100 torrents; the torrent being watched is also in "Continue watching" and resumes from the same episode; `torrent_history`, the original magnet or `.torrent` link, a magnet by the hash for a local file).
 - **`VrConfigActivity`** accepts Cardboard links (QR codes of lens profiles) and saves the distortion parameters.
 - **`CrashHandler` / `CrashActivity`** catch unhandled exceptions and show the log. A device report
   (`DeviceInfoCollector`) is appended to the log; it is collected in the `:crash` process, not in the crashed one.

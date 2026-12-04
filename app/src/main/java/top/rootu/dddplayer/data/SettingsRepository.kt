@@ -119,6 +119,8 @@ class SettingsRepository private constructor(context: Context) {
 
         // Не настройки, а данные пользователя: сброс настроек их сохраняет
         const val SMB_PREFS = "smb_prefs"
+        // Раздач за неделю - до сотни
+        const val MAX_TORRENT_HISTORY = 100
 
         val USER_DATA_KEYS = setOf(
             "watch_history", "torrent_history", "saved_playlists", "startup_playlist_uri", "last_channel_uri",
@@ -333,7 +335,7 @@ class SettingsRepository private constructor(context: Context) {
 
     /** Добавляет раздачу наверх (уже открытая поднимается). */
     fun recordTorrentHistory(entry: TorrentHistoryEntry) =
-        saveTorrentHistory((listOf(entry) + getTorrentHistory().filter { it.hash != entry.hash }).take(HomeLogic.MAX_HISTORY))
+        saveTorrentHistory((listOf(entry) + getTorrentHistory().filter { it.hash != entry.hash }).take(MAX_TORRENT_HISTORY))
 
     fun removeTorrentHistory(hash: String) = saveTorrentHistory(getTorrentHistory().filter { it.hash != hash })
 

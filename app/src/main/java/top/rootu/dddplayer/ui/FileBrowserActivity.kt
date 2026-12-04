@@ -66,7 +66,7 @@ import java.util.UUID
 class FileBrowserActivity : AppCompatActivity() {
 
     private enum class RowType {
-        HEADER, HISTORY, HISTORY_TOGGLE, TORRENT, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
+        HEADER, HISTORY, HISTORY_TOGGLE, TORRENT, TORRENTS_ALL, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
         DLNA_SERVER, DLNA_SEARCH, SMB_SERVER, ADD_SMB, PARENT, DIR, VIDEO, PLAYLIST, DLNA_FOLDER, DLNA_VIDEO,
         SMB_DIR, SMB_VIDEO
     }
@@ -80,8 +80,13 @@ class FileBrowserActivity : AppCompatActivity() {
     )
 
     /** Где мы: главный экран, локальная папка или папка медиасервера. */
+    private companion object {
+        const val TORRENTS_ALL_KEY = "torrents_all"
+    }
+
     private sealed class Location {
         object Home : Location()
+        object Torrents : Location()
         data class Local(val path: String) : Location()
         data class Dlna(val server: DlnaServer, val objectId: String, val title: String, val parent: Dlna?) : Location()
         data class Smb(val server: SmbServer, val address: SmbAddress) : Location()
@@ -152,6 +157,7 @@ class FileBrowserActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) {
             when (val current = location) {
                 Location.Home -> finish()
+                Location.Torrents -> open(Location.Home, focusPath = TORRENTS_ALL_KEY)
                 is Location.Local -> open(parentOf(current.path), focusPath = current.path)
                 is Location.Dlna -> open(current.parent ?: Location.Home, focusPath = dlnaKey(current))
                 is Location.Smb -> open(smbParent(current), focusPath = smbKey(current))
@@ -262,17 +268,18 @@ class FileBrowserActivity : AppCompatActivity() {
         if (target == Location.Home) roots = StorageRoots.list(this)
         header.text = when (target) {
             Location.Home -> getString(R.string.app_name)
+            Location.Torrents -> getString(R.string.home_torrents)
             is Location.Local -> roots.firstOrNull { it.path == target.path }?.title ?: File(target.path).name
             is Location.Dlna -> target.title
             is Location.Smb -> target.address.path.substringAfterLast('/').ifEmpty { target.server.name }
         }
         pathView.text = when (target) {
-            Location.Home -> ""
+            Location.Home, Location.Torrents -> ""
             is Location.Local -> target.path
             is Location.Dlna -> target.server.name
             is Location.Smb -> SmbLogic.format(target.address)
         }
-        pathView.isVisible = target != Location.Home
+        pathView.isVisible = target != Location.Home && target != Location.Torrents
         appIcon.isVisible = target == Location.Home
         progress.isVisible = true
         emptyView.isVisible = false
@@ -281,6 +288,7 @@ class FileBrowserActivity : AppCompatActivity() {
         loadJob = lifecycleScope.launch {
             val newRows = when (target) {
                 Location.Home -> withContext(Dispatchers.IO) { rootRows() }
+                Location.Torrents -> withContext(Dispatchers.IO) { torrentRows() }
                 is Location.Local -> withContext(Dispatchers.IO) { dirRows(target.path) }
                 is Location.Dlna -> dlnaRows(target)
                 is Location.Smb -> withContext(Dispatchers.IO) { smbRows(target) }
@@ -297,6 +305,12 @@ class FileBrowserActivity : AppCompatActivity() {
                 ?: rows.indexOfFirst { it.type != RowType.PARENT && it.type != RowType.HEADER }.takeIf { it >= 0 } ?: 0)
         }
     }
+
+    private fun torrentRow(entry: TorrentHistoryEntry) =
+        Row(RowType.TORRENT, entry.name.ifEmpty { entry.hash }, entry.uri, "torrent:${entry.hash}", entry)
+
+    private fun torrentRows(): List<Row> =
+        listOf(Row(RowType.PARENT, "..", getString(R.string.app_name), "")) + repository.getTorrentHistory().map(::torrentRow)
 
     /** Главный экран: продолжить просмотр, плейлисты по ссылке, устройства, сеть. */
     private fun rootRows(): List<Row> {
@@ -318,10 +332,12 @@ class FileBrowserActivity : AppCompatActivity() {
             }
         }
 
+        // Торрентов за неделю - десятки: на главном один пункт, список - отдельным экраном,
+        // а последние просмотренные - в "Продолжить просмотр"
         val torrents = repository.getTorrentHistory()
         if (torrents.isNotEmpty()) {
             result.add(Row(RowType.HEADER, getString(R.string.home_torrents), "", ""))
-            torrents.forEach { result.add(Row(RowType.TORRENT, it.name.ifEmpty { it.hash }, it.uri, "torrent:${it.hash}", it)) }
+            result.add(Row(RowType.TORRENTS_ALL, getString(R.string.home_torrents_all, torrents.size), "", TORRENTS_ALL_KEY))
         }
 
         result.add(Row(RowType.HEADER, getString(R.string.home_playlists), "", ""))
@@ -452,8 +468,9 @@ class FileBrowserActivity : AppCompatActivity() {
                 playUrl(it.url, HistorySource(HistoryEntry.KIND_PLAYLIST, it.url, it.name))
             }
             RowType.TORRENT -> (row.data as TorrentHistoryEntry).let {
-                play(listOf(Uri.parse(it.uri)), listOf(it.name), 0, HistorySource(HistoryEntry.KIND_PLAYLIST, it.uri, it.name))
+                play(listOf(Uri.parse(it.uri)), listOf(it.name), 0, HistorySource(HistoryEntry.KIND_TORRENT, it.uri, it.name))
             }
+            RowType.TORRENTS_ALL -> open(Location.Torrents)
             RowType.ADD_PLAYLIST -> showPlaylistDialog(null)
             RowType.ACCESS -> requestAllFilesAccess()
             RowType.STORAGE, RowType.DIR -> open(Location.Local(row.path))
@@ -471,6 +488,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 is Location.Local -> open(parentOf(current.path), focusPath = current.path)
                 is Location.Dlna -> open(current.parent ?: Location.Home, focusPath = dlnaKey(current))
                 is Location.Smb -> open(smbParent(current), focusPath = smbKey(current))
+                Location.Torrents -> open(Location.Home, focusPath = TORRENTS_ALL_KEY)
                 Location.Home -> Unit
             }
             RowType.DLNA_FOLDER -> (location as? Location.Dlna)?.let { current ->
@@ -502,7 +520,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 val entry = row.data as TorrentHistoryEntry
                 ChoiceDialog.show(this, row.title, listOf(getString(R.string.home_history_remove)), -1) {
                     repository.removeTorrentHistory(entry.hash)
-                    open(Location.Home)
+                    open(location)
                 }
             }
             else -> return false
@@ -613,6 +631,11 @@ class FileBrowserActivity : AppCompatActivity() {
             }
             HistoryEntry.KIND_DLNA -> resumeDlna(entry)
             HistoryEntry.KIND_SMB -> resumeSmb(entry)
+            // Раздача открывается заново по ссылке, с той же серии
+            HistoryEntry.KIND_TORRENT -> startActivity(
+                playerIntent(listOf(Uri.parse(entry.source)), listOf(entry.sourceName), 0, source, titlesAreNames = true)
+                    .putExtra(IntentUtils.EXTRA_START_URI, entry.uri)
+            )
             else -> playUrl(entry.source, source)
         }
     }
@@ -796,7 +819,7 @@ class FileBrowserActivity : AppCompatActivity() {
             holder.icon.setImageResource(
                 when (row.type) {
                     RowType.HEADER, RowType.HISTORY -> R.drawable.ic_play_arrow
-                    RowType.HISTORY_TOGGLE, RowType.TORRENT, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
+                    RowType.HISTORY_TOGGLE, RowType.TORRENT, RowType.TORRENTS_ALL, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
                     RowType.ADD_PLAYLIST -> R.drawable.ic_add
                     RowType.ACCESS -> R.drawable.ic_lock_open
                     RowType.STORAGE -> R.drawable.ic_storage

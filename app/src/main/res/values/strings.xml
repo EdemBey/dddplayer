@@ -485,6 +485,7 @@
     <string name="files_folder">Folder</string>
     <string name="home_continue">Continue watching</string>
     <string name="home_torrents">Torrents</string>
+    <string name="home_torrents_all">All torrents (%1$d)</string>
     <string name="home_playlists">Playlists</string>
     <string name="home_devices">Devices</string>
     <string name="home_history_all">All history (%1$d)</string>

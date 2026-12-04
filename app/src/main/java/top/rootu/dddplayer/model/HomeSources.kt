@@ -51,5 +51,7 @@ data class HistoryEntry(
         const val KIND_PLAYLIST = "playlist"
         const val KIND_DLNA = "dlna"
         const val KIND_SMB = "smb"
+        // Раздача: source - ссылка magnet/.torrent, uri - серия (torrent://)
+        const val KIND_TORRENT = "torrent"
     }
 }

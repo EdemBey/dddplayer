@@ -440,6 +440,7 @@
     <string name="files_folder">Тека</string>
     <string name="home_continue">Продовжити перегляд</string>
     <string name="home_torrents">Торренти</string>
+    <string name="home_torrents_all">Усі торренти (%1$d)</string>
     <string name="home_playlists">Плейлисти</string>
     <string name="home_devices">Пристрої</string>
     <string name="home_history_all">Уся історія (%1$d)</string>

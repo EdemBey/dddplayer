@@ -482,6 +482,7 @@
     <string name="files_folder">Папка</string>
     <string name="home_continue">Продолжить просмотр</string>
     <string name="home_torrents">Торренты</string>
+    <string name="home_torrents_all">Все торренты (%1$d)</string>
     <string name="home_playlists">Плейлисты</string>
     <string name="home_devices">Устройства</string>
     <string name="home_history_all">Вся история (%1$d)</string>

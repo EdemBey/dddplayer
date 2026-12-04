@@ -35,6 +35,8 @@ object IntentUtils {
     const val EXTRA_HISTORY_NAME = "top.rootu.dddplayer.history_name"
     // Ссылка может быть плейлистом без расширения .m3u (например, get.php?...): проверить содержимое
     const val EXTRA_FORCE_M3U = "top.rootu.dddplayer.force_m3u"
+    // Внутренний: серия раздачи (torrent://), с которой продолжить
+    const val EXTRA_START_URI = "top.rootu.dddplayer.start_uri"
 
     /** Источник для истории "Продолжить просмотр" или null, если видео открыто не со стартового экрана. */
     fun parseHistorySource(intent: Intent): HistorySource? {
@@ -44,6 +46,8 @@ object IntentUtils {
     }
 
     fun isForceM3u(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_FORCE_M3U, false)
+
+    fun startUri(intent: Intent): String? = intent.getStringExtra(EXTRA_START_URI)
 
     /**
      * Парсит Intent и возвращает список медиа-элементов и стартовую позицию.

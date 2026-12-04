@@ -440,6 +440,7 @@
     <string name="files_folder">Папка</string>
     <string name="home_continue">Працягнуць прагляд</string>
     <string name="home_torrents">Торэнты</string>
+    <string name="home_torrents_all">Усе торэнты (%1$d)</string>
     <string name="home_playlists">Плэйлісты</string>
     <string name="home_devices">Прылады</string>
     <string name="home_history_all">Уся гісторыя (%1$d)</string>

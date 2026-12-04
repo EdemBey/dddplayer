@@ -1397,14 +1397,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * Загружает медиа из интента/настроек. Одна ссылка на .m3u/.m3u8 проверяется на плейлист M3U
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
-    fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false) {
+    fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false, startUri: String? = null) {
         loadMediaJob?.cancel()
         if (playerManager.isTorrentCandidate(items)) {
             loadMediaJob = viewModelScope.launch {
                 // Не раскрылся (нет метаданных или видео) - отдаем ссылку плееру, он покажет ошибку
                 val expanded = playerManager.expandTorrent(items.single())
                 expanded?.firstOrNull()?.let { torrentHash = TorrentLogic.parseUri(it.uri)?.infoHash }
-                if (expanded != null) loadPlaylist(expanded, 0) else loadPlaylist(items, startIndex)
+                // Раздача всегда в "Продолжить просмотр", откуда бы ни открыли (и из другого приложения)
+                torrentHash?.let { hash ->
+                    repository.getTorrentHistory().firstOrNull { it.hash == hash }?.let {
+                        historySource = HistorySource(HistoryEntry.KIND_TORRENT, it.uri, it.name)
+                    }
+                }
+                val start = expanded?.indexOfFirst { it.uri.toString() == startUri }?.coerceAtLeast(0) ?: 0
+                if (expanded != null) loadPlaylist(expanded, start) else loadPlaylist(items, startIndex)
             }
             return
         }
