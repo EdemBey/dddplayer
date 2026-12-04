@@ -86,6 +86,8 @@
 - [Страница релиза](https://github.com/EdemBey/dddplayer/releases/latest)
 - [Прямая ссылка на загрузку APK](https://github.com/EdemBey/dddplayer/releases/latest/download/app-release.apk)
 
+С v1.12.1 пакет приложения — `io.github.edembey.dddplayer`: оно ставится рядом с оригинальным DDD Video Player. Сборки форка до v1.12.0 были с пакетом оригинала `top.rootu.dddplayer`; встроенное обновление поставит v1.12.1 отдельным приложением, после этого старое удалите (настройки и история не переносятся).
+
 ### Intent API (Интеграция)
 
 Вы можете запускать DDD Player из сторонних приложений, используя `Intent.ACTION_VIEW`.
@@ -94,7 +96,7 @@
 ```kotlin
 val intent = Intent(Intent.ACTION_VIEW)
 intent.setDataAndType(Uri.parse("https://example.com/video.mp4"), "video/*")
-intent.setPackage("top.rootu.dddplayer") // необязательно: без выбора приложения
+intent.setPackage("io.github.edembey.dddplayer") // необязательно: без выбора приложения
 intent.putExtra("title", "Название фильма")
 intent.putExtra("thumbnail", "https://example.com/poster.jpg")
 intent.putExtra("position", 60_000L) // старт с 1:00

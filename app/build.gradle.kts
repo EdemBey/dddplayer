@@ -54,7 +54,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "top.rootu.dddplayer"
+        applicationId = "io.github.edembey.dddplayer"
         minSdk = 23
         targetSdk = 34
         versionCode = gitVersionCode

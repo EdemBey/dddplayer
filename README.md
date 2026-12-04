@@ -86,6 +86,8 @@ To experience the 3D effect, you will need **anaglyph glasses** (e.g., Red-Cyan)
 - [Release page](https://github.com/EdemBey/dddplayer/releases/latest)
 - [Direct apk download link](https://github.com/EdemBey/dddplayer/releases/latest/download/app-release.apk)
 
+Since v1.12.1 the package is `io.github.edembey.dddplayer`: the app installs next to the original DDD Video Player. Fork builds up to v1.12.0 used the original package `top.rootu.dddplayer`; the built-in update installs v1.12.1 as a separate app, then remove the old one (settings and history are not carried over).
+
 ### Intent API (Integration)
 
 You can launch DDD Player from external applications using `Intent.ACTION_VIEW`.
@@ -94,7 +96,7 @@ You can launch DDD Player from external applications using `Intent.ACTION_VIEW`.
 ```kotlin
 val intent = Intent(Intent.ACTION_VIEW)
 intent.setDataAndType(Uri.parse("https://example.com/video.mp4"), "video/*")
-intent.setPackage("top.rootu.dddplayer") // optional: skip the app chooser
+intent.setPackage("io.github.edembey.dddplayer") // optional: skip the app chooser
 intent.putExtra("title", "Big Buck Bunny")
 intent.putExtra("thumbnail", "https://example.com/poster.jpg")
 intent.putExtra("position", 60_000L) // start at 1:00

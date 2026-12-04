@@ -7,7 +7,7 @@ English version: [../en/contributing.md](../en/contributing.md)
 
 ## Что это за проект
 
-DDD Video Player (`top.rootu.dddplayer`) — видеоплеер для Android TV и телефонов (minSdk 23, targetSdk 34,
+DDD Player Plus (пакет `io.github.edembey.dddplayer`, код Kotlin в `top.rootu.dddplayer`) — видеоплеер для Android TV и телефонов (minSdk 23, targetSdk 34,
 compileSdk 36). Умеет обычное 2D/HDR видео и стереопары (SBS/HSBS, OU/HOU, Interlaced, 3D(z)Tiled).
 Стерео выводится в анаглиф (матрицы Дюбуа), Cardboard VR или моно (один глаз).
 Кроме того, плеер открывает плейлисты из Intent и M3U/IPTV (группы, эфирный режим, переключение каналов),
