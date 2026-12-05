@@ -101,7 +101,8 @@ class SettingsRepository private constructor(context: Context) {
         // Прозрачность часов: -1 = часы выключены, 0..80 = прозрачность в %
         const val CLOCK_OFF = -1
         const val SPEED_FPS_AUTO = 0
-        val SPEED_FPS_VALUES = listOf(SPEED_FPS_AUTO, 60, 45, 30, 24)
+        const val SPEED_FPS_OFF = -1
+        val SPEED_FPS_VALUES = listOf(SPEED_FPS_AUTO, 60, 45, 30, 24, SPEED_FPS_OFF)
 
         // Отображение процента буфера
         const val BUFFER_DISPLAY_OFF = 0
@@ -401,7 +402,7 @@ class SettingsRepository private constructor(context: Context) {
     private fun legacyDecoderPriority(default: Int): Int = prefs.getInt("decoder_priority", default)
 
     // AV1 по умолчанию HW+: аппаратный декодер устройства, программный dav1d - запасной (он тяжел для 4K)
-    /** Частота кадров на ускорении: [SPEED_FPS_AUTO] или фиксированный предел (60 - без ограничения). */
+    /** Частота кадров на ускорении: [SPEED_FPS_AUTO], [SPEED_FPS_OFF] или фиксированный предел. */
     fun getSpeedFps(): Int = prefs.getInt("speed_fps", SPEED_FPS_AUTO)
     fun setSpeedFps(fps: Int) = prefs.edit { putInt("speed_fps", fps) }
 

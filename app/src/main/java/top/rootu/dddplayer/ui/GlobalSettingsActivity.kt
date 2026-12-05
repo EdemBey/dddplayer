@@ -1107,7 +1107,11 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
         settingsViewModel.speedFps.observe(this) { fps ->
             findViewById<TextView>(R.id.text_speed_fps_value).text =
-                if (fps == SettingsRepository.SPEED_FPS_AUTO) getString(R.string.dv_mode_auto) else fps.toString()
+                when (fps) {
+                    SettingsRepository.SPEED_FPS_AUTO -> getString(R.string.dv_mode_auto)
+                    SettingsRepository.SPEED_FPS_OFF -> getString(R.string.track_off)
+                    else -> fps.toString()
+                }
         }
         settingsViewModel.pauseDimLevel.observe(this) { level ->
             textPauseDimValue.text = if (level == 0) getString(R.string.track_off) else "$level%"

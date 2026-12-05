@@ -10,8 +10,11 @@ import java.nio.ByteBuffer
  */
 object HighSpeedFrameLogic {
 
-    /** Ступени ограничения: 60 на S905X4 на 2x дергается, если не тянет и 45 - ниже. */
-    val CAP_LEVELS = floatArrayOf(45f, 30f, 24f)
+    /**
+     * Ступени ограничения. Экран 60 Гц больше 60 к/с не покажет, но без ограничения декодер на 2x разбирает
+     * все 120: на 60 у H.264 лишние кадры отбрасываются до декодера, нагрузка вдвое меньше, на экране то же.
+     */
+    val CAP_LEVELS = floatArrayOf(60f, 45f, 30f, 24f)
 
     /** Пропустить кадр на выходе: слишком близко к предыдущему показанному. 0.9 - запас на дрожание меток. */
     fun shouldSkipOutput(speed: Float, maxFps: Float, lastShownPtsUs: Long?, ptsUs: Long): Boolean {

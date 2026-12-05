@@ -220,7 +220,7 @@
     <string name="swipe_release_next">Відпустіть для перемикання</string>
     <string name="swipe_release_exit">Відпустіть для виходу</string>
     <string name="pref_speed_fps">Частота кадрів на прискоренні</string>
-    <string name="pref_speed_fps_desc">На швидкості вище 1x. Авто знижує її (45, 30, 24), лише коли пристрій починає втрачати кадри. Роздільна здатність не змінюється</string>
+    <string name="pref_speed_fps_desc">На швидкості вище 1x. Екран 60 Гц більше 60 к/с не покаже, а обмеження позбавляє декодер кадрів, які все одно викидаються. Авто знижує її (60, 45, 30, 24), лише коли пристрій починає втрачати кадри. Роздільна здатність не змінюється</string>
     <string name="pref_pause_dim">Затемнювати екран на паузі</string>
     <string name="pref_seek_step">Крок перемотування</string>
     <string name="pref_seek_step_desc">Наскільки зсуває одне натискання ←/→; при утриманні крок зростає</string>

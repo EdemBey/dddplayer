@@ -67,12 +67,13 @@ class HighSpeedFrameLogicTest {
         assertEquals(0f, detector.capFps(2f, 3000, 15))
         assertEquals(0f, detector.capFps(2f, 4500, 17))
         assertEquals(0f, detector.capFps(2f, 6000, 19))
-        // 10 сбросов за окно - 45, снова сбросы - 30, потом 24 и ниже не идем
-        assertEquals(45f, detector.capFps(2f, 6500, 29))
-        assertEquals(45f, detector.capFps(2f, 7000, 31))
-        assertEquals(30f, detector.capFps(2f, 7500, 39))
-        assertEquals(24f, detector.capFps(2f, 8000, 49))
-        assertEquals(24f, detector.capFps(2f, 8500, 100))
+        // 10 сбросов за окно - 60, дальше 45, 30, 24 и ниже не идем
+        assertEquals(60f, detector.capFps(2f, 6500, 29))
+        assertEquals(60f, detector.capFps(2f, 7000, 31))
+        assertEquals(45f, detector.capFps(2f, 7500, 39))
+        assertEquals(30f, detector.capFps(2f, 8000, 49))
+        assertEquals(24f, detector.capFps(2f, 8500, 59))
+        assertEquals(24f, detector.capFps(2f, 9000, 100))
         // Без сбросов держим ступень, перемотка ее не сбрасывает
         detector.onPositionReset(60_000)
         assertEquals(24f, detector.capFps(2f, 60_500, 200))
@@ -89,18 +90,18 @@ class HighSpeedFrameLogicTest {
         fun step(newDrops: Int = 0): Float { t += 500; drops += newDrops; return detector.capFps(2f, t, drops) }
         detector.capFps(2f, t, drops)
         repeat(6) { step() } // пауза после старта
+        assertEquals(60f, step(10))
         assertEquals(45f, step(10))
-        assertEquals(30f, step(10))
-        // Через 30 с проба на 45; сбросы - назад на 30
-        repeat(59) { assertEquals(30f, step()) }
-        assertEquals(45f, step())
-        assertEquals(30f, step(10))
-        // Следующая проба только через 60 с; продержались 10 с - остаемся на 45
-        repeat(119) { assertEquals(30f, step()) }
-        assertEquals(45f, step())
-        repeat(20) { assertEquals(45f, step()) }
-        // Задержка снова 30 с (от конца удачной пробы): проба на 60 (без ограничения) и удачная
+        // Через 30 с проба на 60; сбросы - назад на 45
         repeat(59) { assertEquals(45f, step()) }
+        assertEquals(60f, step())
+        assertEquals(45f, step(10))
+        // Следующая проба только через 60 с; продержались 10 с - остаемся на 60
+        repeat(119) { assertEquals(45f, step()) }
+        assertEquals(60f, step())
+        repeat(20) { assertEquals(60f, step()) }
+        // Задержка снова 30 с (от конца удачной пробы): проба без ограничения и удачная
+        repeat(59) { assertEquals(60f, step()) }
         assertEquals(0f, step())
         repeat(100) { assertEquals(0f, step()) }
     }

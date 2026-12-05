@@ -31,7 +31,7 @@ import java.nio.ByteBuffer
 class PlayerVideoRenderer(
     builder: MediaCodecVideoRenderer.Builder,
     private val mapDvToHevc: Boolean,
-    /** Частота кадров на ускорении из настроек: 0 - авто ([HighSpeedFrameLogic.DropDetector]), иначе фиксированный предел */
+    /** Частота кадров на ускорении из настроек: авто ([HighSpeedFrameLogic.DropDetector]), выкл или фиксированный предел */
     private val speedFps: Int
 ) : MediaCodecVideoRenderer(builder) {
 
@@ -115,8 +115,7 @@ class PlayerVideoRenderer(
     private fun capFps(): Float = when {
         speedFps == SettingsRepository.SPEED_FPS_AUTO ->
             dropDetector.capFps(playbackSpeed, SystemClock.elapsedRealtime(), decoderCounters.droppedBufferCount)
-        // 60 и выше - без ограничения
-        playbackSpeed > 1f && speedFps < 60 -> speedFps.toFloat()
+        playbackSpeed > 1f && speedFps > 0 -> speedFps.toFloat()
         else -> 0f
     }
 
