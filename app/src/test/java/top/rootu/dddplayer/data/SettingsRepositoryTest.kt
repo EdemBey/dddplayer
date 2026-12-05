@@ -470,4 +470,22 @@ class SettingsRepositoryTest {
         repo.removeTorrentHistory("aa")
         assertEquals(listOf("bb"), repo.getTorrentHistory().map { it.hash })
     }
+
+    @Test
+    fun `remote keys default to the old key behaviour`() {
+        assertEquals("page_up", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.NEXT_SEGMENT))
+        assertEquals("page_down", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.PREV_SEGMENT))
+        assertEquals("media_next", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.NEXT_MEDIA))
+        assertEquals("media_previous", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.PREV_MEDIA))
+    }
+
+    @Test
+    fun `old page actions migrate to segment keys`() {
+        // Следующая глава остаётся на Page Up, перемотка на Page Down больше не предлагается
+        prefs.edit { putInt("page_up_action", 1); putInt("page_down_action", 5) }
+        val r = repo()
+        assertEquals("page_up", r.getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.NEXT_SEGMENT))
+        assertEquals("none", r.getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.PREV_SEGMENT))
+        assertFalse(prefs.contains("page_up_action"))
+    }
 }

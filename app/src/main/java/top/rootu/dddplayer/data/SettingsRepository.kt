@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import top.rootu.dddplayer.logic.RemoteKeyLogic
 import top.rootu.dddplayer.logic.AnaglyphLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
@@ -39,6 +40,28 @@ class SettingsRepository private constructor(context: Context) {
     init {
         // До любого чтения или сброса настроек: сброс иначе сотрет серверы, еще лежащие в global_prefs
         migrateSmbServers()
+        migrateChapterKeys()
+    }
+
+    /**
+     * page_up_action / page_down_action заменены на next_segment_key / prev_segment_key.
+     * Переход по главам остаётся на Page Up/CH+ и Page Down/CH-, любое другое действие
+     * (следующее видео, перемотка) на этих кнопках больше не предлагается и становится «Нет».
+     */
+    private fun migrateChapterKeys() {
+        if (!prefs.contains("page_up_action") && !prefs.contains("page_down_action")) return
+        val up = prefs.getInt("page_up_action", 1)
+        val down = prefs.getInt("page_down_action", 2)
+        prefs.edit {
+            if (prefs.contains("page_up_action") && !prefs.contains(RemoteKeyLogic.Slot.NEXT_SEGMENT.prefKey)) {
+                putString(RemoteKeyLogic.Slot.NEXT_SEGMENT.prefKey, RemoteKeyLogic.migratedId(up, 1, "page_up"))
+            }
+            if (prefs.contains("page_down_action") && !prefs.contains(RemoteKeyLogic.Slot.PREV_SEGMENT.prefKey)) {
+                putString(RemoteKeyLogic.Slot.PREV_SEGMENT.prefKey, RemoteKeyLogic.migratedId(down, 2, "page_down"))
+            }
+            remove("page_up_action")
+            remove("page_down_action")
+        }
     }
 
     companion object {
@@ -68,15 +91,6 @@ class SettingsRepository private constructor(context: Context) {
         const val OK_ACTION_PAUSE = 0
         const val OK_ACTION_PAUSE_PANEL = 1
         const val OK_ACTION_PANEL = 2
-
-        // Действие кнопки Page Up / Next Channel (PAGE_ACTION_*)
-        const val PAGE_ACTION_NONE = 0
-        const val PAGE_ACTION_NEXT_CHAPTER = 1
-        const val PAGE_ACTION_PREV_CHAPTER = 2
-        const val PAGE_ACTION_NEXT_VIDEO = 3
-        const val PAGE_ACTION_PREV_VIDEO = 4
-        const val PAGE_ACTION_SEEK_FORWARD = 5
-        const val PAGE_ACTION_SEEK_BACK = 6
 
         // Горизонтальный свайп
         const val SWIPE_NONE = 0
@@ -794,12 +808,9 @@ class SettingsRepository private constructor(context: Context) {
     fun getOkButtonAction(): Int = prefs.getInt("ok_button_action", OK_ACTION_PAUSE_PANEL)
     fun setOkButtonAction(action: Int) = prefs.edit { putInt("ok_button_action", action) }
 
-    // Действие кнопок Page Up / Next Channel и Page Down / Previous Channel (PAGE_ACTION_*)
-    fun getPageUpAction(): Int = prefs.getInt("page_up_action", PAGE_ACTION_NEXT_CHAPTER)
-    fun setPageUpAction(action: Int) = prefs.edit { putInt("page_up_action", action) }
-
-    fun getPageDownAction(): Int = prefs.getInt("page_down_action", PAGE_ACTION_PREV_CHAPTER)
-    fun setPageDownAction(action: Int) = prefs.edit { putInt("page_down_action", action) }
+    // Кнопки пульта для переходов: id варианта из RemoteKeyLogic
+    fun getRemoteKeyId(slot: RemoteKeyLogic.Slot): String = prefs.getString(slot.prefKey, null) ?: slot.defaultId
+    fun setRemoteKeyId(slot: RemoteKeyLogic.Slot, id: String) = prefs.edit { putString(slot.prefKey, id) }
     // Горизонтальный свайп ( 0 = None, 1 = Seek, 2 = Playlist)
     // Линзы анаглиф-очков переставлены (например, голубая слева): матрицы глаз меняются местами
     fun isAnaglyphLensSwapped(): Boolean = prefs.getBoolean("anaglyph_lens_swap", false)

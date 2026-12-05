@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.viewmodel
 
+import top.rootu.dddplayer.logic.RemoteKeyLogic
 import android.app.Application
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -177,11 +178,8 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _okButtonAction = MutableLiveData(repository.getOkButtonAction())
     val okButtonAction: LiveData<Int> = _okButtonAction
 
-    private val _pageUpAction = MutableLiveData(repository.getPageUpAction())
-    val pageUpAction: LiveData<Int> = _pageUpAction
-
-    private val _pageDownAction = MutableLiveData(repository.getPageDownAction())
-    val pageDownAction: LiveData<Int> = _pageDownAction
+    private val _remoteKeys = RemoteKeyLogic.Slot.entries.associateWith { MutableLiveData(repository.getRemoteKeyId(it)) }
+    fun remoteKey(slot: RemoteKeyLogic.Slot): LiveData<String> = _remoteKeys.getValue(slot)
 
     private val _defaultPlaybackSpeed = MutableLiveData(repository.getDefaultPlaybackSpeed())
     val defaultPlaybackSpeed: LiveData<Float> = _defaultPlaybackSpeed
@@ -522,14 +520,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
         _okButtonAction.value = action
     }
 
-    fun setPageUpAction(action: Int) {
-        repository.setPageUpAction(action)
-        _pageUpAction.value = action
-    }
-
-    fun setPageDownAction(action: Int) {
-        repository.setPageDownAction(action)
-        _pageDownAction.value = action
+    fun setRemoteKey(slot: RemoteKeyLogic.Slot, id: String) {
+        repository.setRemoteKeyId(slot, id)
+        _remoteKeys.getValue(slot).value = id
     }
 
     private val _isVolumeBrightnessGestures = MutableLiveData(repository.isVolumeBrightnessGesturesEnabled())
