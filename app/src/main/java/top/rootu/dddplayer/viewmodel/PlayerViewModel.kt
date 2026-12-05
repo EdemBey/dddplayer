@@ -131,6 +131,7 @@ data class PlaylistUiState(
 const val SUBTITLE_MENU_LOAD_FILE = "load_file"
 // Пункт "Своя скорость" в меню скорости
 const val SPEED_MENU_CUSTOM = "custom_speed"
+const val DELAY_MENU_ITEM = "delay"
 
 // Как часто обновлять скорость и прогресс раздачи на экране
 private const val TORRENT_STATS_INTERVAL_MS = 1000L
@@ -2625,12 +2626,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var backupAudioDelayMs = 0
     private var backupSubtitleDelayMs = 0
 
-    private fun setAudioDelay(ms: Int) {
+    fun setAudioDelay(ms: Int) {
         _audioDelayMs.value = ms
         playerManager.audioDelayMs = ms
     }
 
-    private fun setSubtitleDelay(ms: Int) {
+    fun setSubtitleDelay(ms: Int) {
         _subtitleDelayMs.value = ms
         playerManager.subtitleDelayMs = ms
     }

@@ -77,6 +77,7 @@ import top.rootu.dddplayer.utils.afr.DisplaySyncHelper
 import top.rootu.dddplayer.utils.afr.TvQuickActions
 import top.rootu.dddplayer.viewmodel.PlayerViewModel
 import top.rootu.dddplayer.viewmodel.SPEED_MENU_CUSTOM
+import top.rootu.dddplayer.viewmodel.DELAY_MENU_ITEM
 import top.rootu.dddplayer.viewmodel.SessionPrompt
 import top.rootu.dddplayer.viewmodel.SUBTITLE_MENU_LOAD_FILE
 import top.rootu.dddplayer.viewmodel.PlaylistUiState
@@ -786,7 +787,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         startActivity(intent)
     }
 
-    private fun showAudioTrackMenu() {
+    private fun showAudioTrackMenu(initialFocusId: String? = null) {
         // Озвучки отдельными потоками (X-DDD-Voiceover-Path) заменяют список дорожек,
         // как URL-качества заменяют список видеодорожек
         val voiceovers = viewModel.voiceoverOptions.value.orEmpty()
@@ -807,10 +808,15 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         showSideMenu(
             getString(R.string.menu_audio_title, trackCount),
-            menuItems
+            menuItems + delayMenuItem(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0),
+            initialFocusId
         ) { selected ->
             if (selected == null) {
                 showMainMenu("audio")
+            } else if (selected.id == DELAY_MENU_ITEM) {
+                showDelayDialog(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0, viewModel::setAudioDelay) {
+                    showAudioTrackMenu(DELAY_MENU_ITEM)
+                }
             } else {
                 selected.id.toIntOrNull()?.let { viewModel.selectTrackByIndex(C.TRACK_TYPE_AUDIO, it, fromUser = true) }
                 sideMenuDialog?.dismiss()
@@ -834,7 +840,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
 
-    private fun showSubtitlesMenu() {
+    private fun showSubtitlesMenu(initialFocusId: String? = null) {
         val menuItems = viewModel.getSubtitleMenuItems(requireContext())
         if (menuItems.isEmpty()) return
         // -1, потому что первый элемент - "Off"
@@ -843,10 +849,15 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         showSideMenu(
             getString(R.string.menu_subtitle_title, trackCount),
-            menuItems
+            menuItems + delayMenuItem(R.string.setting_subtitle_delay, viewModel.subtitleDelayMs.value ?: 0),
+            initialFocusId
         ) { selected ->
             if (selected == null) {
                 showMainMenu("subtitles")
+            } else if (selected.id == DELAY_MENU_ITEM) {
+                showDelayDialog(R.string.setting_subtitle_delay, viewModel.subtitleDelayMs.value ?: 0, viewModel::setSubtitleDelay) {
+                    showSubtitlesMenu(DELAY_MENU_ITEM)
+                }
             } else if (selected.id == SUBTITLE_MENU_LOAD_FILE) {
                 sideMenuDialog?.dismiss()
                 openSubtitleFile()
@@ -962,6 +973,25 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 updateSideMenuItems(viewModel.getResizeModeMenuItems(requireContext()))
             }
         }
+    }
+
+    private fun formatDelay(ms: Int) =
+        DelayLogic.format(ms, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
+
+    /** Пункт задержки в конце меню дорожек: значение в описании, по OK - ползунок. */
+    private fun delayMenuItem(titleRes: Int, ms: Int) =
+        MenuItem(DELAY_MENU_ITEM, getString(titleRes), description = formatDelay(ms))
+
+    /** Ползунок задержки, как у своей скорости: шаг 50 мс, ±10 с; после него - снова меню дорожек. */
+    private fun showDelayDialog(titleRes: Int, currentMs: Int, onChange: (Int) -> Unit, onDismiss: () -> Unit) {
+        fun msAt(progress: Int) = progress * DelayLogic.STEP_MS - DelayLogic.MAX_MS
+        showLevelDialog(
+            max = 2 * DelayLogic.MAX_MS / DelayLogic.STEP_MS,
+            progress = (currentMs + DelayLogic.MAX_MS) / DelayLogic.STEP_MS,
+            title = { getString(titleRes) + ": " + formatDelay(msAt(it)) },
+            onChange = { onChange(msAt(it)) },
+            onDismiss = onDismiss
+        )
     }
 
     private fun showZoomLevelDialog() {
