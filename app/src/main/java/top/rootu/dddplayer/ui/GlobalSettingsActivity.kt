@@ -899,6 +899,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
 
         itemPauseDim.setOnClickListener { settingsViewModel.cyclePauseDimLevel() }
+        findViewById<View>(R.id.item_speed_fps).setOnClickListener { settingsViewModel.cycleSpeedFps() }
     }
 
     private fun observeViewModel() {
@@ -1103,6 +1104,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
         settingsViewModel.isConfirmExitEnabled.observe(this) { switchConfirmExit.isChecked = it }
         settingsViewModel.clockTransparency.observe(this) { transparency ->
             textShowClockValue.text = if (transparency == SettingsRepository.CLOCK_OFF) getString(R.string.track_off) else getString(R.string.percentage_int_format, transparency)
+        }
+        settingsViewModel.speedFps.observe(this) { fps ->
+            findViewById<TextView>(R.id.text_speed_fps_value).text =
+                if (fps == SettingsRepository.SPEED_FPS_AUTO) getString(R.string.dv_mode_auto) else fps.toString()
         }
         settingsViewModel.pauseDimLevel.observe(this) { level ->
             textPauseDimValue.text = if (level == 0) getString(R.string.track_off) else "$level%"

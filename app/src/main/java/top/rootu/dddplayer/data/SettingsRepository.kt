@@ -100,6 +100,8 @@ class SettingsRepository private constructor(context: Context) {
 
         // Прозрачность часов: -1 = часы выключены, 0..80 = прозрачность в %
         const val CLOCK_OFF = -1
+        const val SPEED_FPS_AUTO = 0
+        val SPEED_FPS_VALUES = listOf(SPEED_FPS_AUTO, 60, 45, 30, 24)
 
         // Отображение процента буфера
         const val BUFFER_DISPLAY_OFF = 0
@@ -399,6 +401,10 @@ class SettingsRepository private constructor(context: Context) {
     private fun legacyDecoderPriority(default: Int): Int = prefs.getInt("decoder_priority", default)
 
     // AV1 по умолчанию HW+: аппаратный декодер устройства, программный dav1d - запасной (он тяжел для 4K)
+    /** Частота кадров на ускорении: [SPEED_FPS_AUTO] или фиксированный предел (60 - без ограничения). */
+    fun getSpeedFps(): Int = prefs.getInt("speed_fps", SPEED_FPS_AUTO)
+    fun setSpeedFps(fps: Int) = prefs.edit { putInt("speed_fps", fps) }
+
     fun getVideoDecoderPriority(): Int =
         prefs.getInt("video_decoder_priority", legacyDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
     fun setVideoDecoderPriority(mode: Int) = prefs.edit { putInt("video_decoder_priority", mode) }
@@ -940,7 +946,7 @@ class SettingsRepository private constructor(context: Context) {
 
     // Сигнатура настроек, требующих полного перезапуска плеера
     fun getHardSettingsSignature(): String {
-        val videoParams = "${getVideoDecoderPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}"
+        val videoParams = "${getVideoDecoderPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}_${getSpeedFps()}"
         val audioMix = "${getAudioOutputChannels()}_${isAudioUpmixEnabled()}_${isAudioGenerateLfeEnabled()}_${getMixPreset()}_${getMixFront()}_${getMixCenter()}_${getMixRear()}_${getMixMiddle()}_${getMixLfe()}"
         val audioOutput = "${isAudioPassthroughEnabled()}_${getAudioPassthroughFormats().sorted()}_${getAudioTranscode()}" +
             "_${isAudioExpertMode()}_${getAudioSystem()}_${getVoiceBoostDb()}"

@@ -390,6 +390,29 @@
                         tools:text="HW+SW" />
                 </LinearLayout>
 
+                <!-- Частота кадров на ускорении -->
+                <LinearLayout
+                    android:id="@+id/item_speed_fps"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_speed_fps" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_speed_fps_desc" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/text_speed_fps_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="Auto" />
+                </LinearLayout>
+
                 <!-- Dolby Vision -->
                 <LinearLayout
                     android:id="@+id/item_dv"

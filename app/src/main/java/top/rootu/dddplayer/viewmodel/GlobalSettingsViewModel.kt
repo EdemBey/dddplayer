@@ -144,6 +144,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     val appLanguage: LiveData<String> = _appLanguage
 
     // --- UI Settings ---
+    private val _speedFps = MutableLiveData(repository.getSpeedFps())
+    val speedFps: LiveData<Int> = _speedFps
+
     private val _pauseDimLevel = MutableLiveData(repository.getPauseDimLevel())
     val pauseDimLevel: LiveData<Int> = _pauseDimLevel
 
@@ -460,6 +463,13 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun setSeekStepMs(ms: Int) {
         repository.setSeekStepMs(ms)
         _seekStepMs.value = ms
+    }
+
+    fun cycleSpeedFps() {
+        val values = SettingsRepository.SPEED_FPS_VALUES
+        val next = values[(values.indexOf(_speedFps.value) + 1) % values.size]
+        repository.setSpeedFps(next)
+        _speedFps.value = next
     }
 
     fun cyclePauseDimLevel() {

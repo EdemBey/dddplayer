@@ -465,7 +465,8 @@ class PlayerManager(
                         .setEventHandler(eventHandler)
                         .setEventListener(eventListener)
                         .setMaxDroppedFramesToNotify(DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY),
-                    mapDvToHevc
+                    mapDvToHevc,
+                    settingsRepo.getSpeedFps()
                 )
             }
 
