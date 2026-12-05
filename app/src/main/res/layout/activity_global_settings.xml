@@ -1391,9 +1391,9 @@
                         tools:text="Pause + Panel" />
                 </LinearLayout>
 
-                <!-- Page Up / Next Channel -->
+                <!-- Remote key: next_segment -->
                 <LinearLayout
-                    android:id="@+id/item_page_up_action"
+                    android:id="@+id/item_next_segment_key"
                     style="@style/SettingsItemContainer">
                     <LinearLayout
                         android:layout_width="0dp"
@@ -1403,20 +1403,20 @@
                         android:orientation="vertical">
                         <TextView
                             style="@style/SettingsItemTitle"
-                            android:text="@string/pref_page_up_action" />
+                            android:text="@string/pref_next_segment_key" />
                         <TextView
                             style="@style/SettingsItemDesc"
-                            android:text="@string/pref_page_up_action_desc" />
+                            android:text="@string/pref_remote_key_desc" />
                     </LinearLayout>
                     <TextView
-                        android:id="@+id/text_page_up_action_value"
+                        android:id="@+id/text_next_segment_key_value"
                         style="@style/SettingsItemValue"
-                        tools:text="Next chapter" />
+                        tools:text="Page Up / CH+" />
                 </LinearLayout>
 
-                <!-- Page Down / Previous Channel -->
+                <!-- Remote key: prev_segment -->
                 <LinearLayout
-                    android:id="@+id/item_page_down_action"
+                    android:id="@+id/item_prev_segment_key"
                     style="@style/SettingsItemContainer">
                     <LinearLayout
                         android:layout_width="0dp"
@@ -1426,15 +1426,61 @@
                         android:orientation="vertical">
                         <TextView
                             style="@style/SettingsItemTitle"
-                            android:text="@string/pref_page_down_action" />
+                            android:text="@string/pref_prev_segment_key" />
                         <TextView
                             style="@style/SettingsItemDesc"
-                            android:text="@string/pref_page_down_action_desc" />
+                            android:text="@string/pref_remote_key_desc" />
                     </LinearLayout>
                     <TextView
-                        android:id="@+id/text_page_down_action_value"
+                        android:id="@+id/text_prev_segment_key_value"
                         style="@style/SettingsItemValue"
-                        tools:text="Previous chapter" />
+                        tools:text="Page Up / CH+" />
+                </LinearLayout>
+
+                <!-- Remote key: next_media -->
+                <LinearLayout
+                    android:id="@+id/item_next_media_key"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_next_media_key" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_remote_key_desc" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/text_next_media_key_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="Page Up / CH+" />
+                </LinearLayout>
+
+                <!-- Remote key: prev_media -->
+                <LinearLayout
+                    android:id="@+id/item_prev_media_key"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_prev_media_key" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_remote_key_desc" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/text_prev_media_key_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="Page Up / CH+" />
                 </LinearLayout>
 
                 <!-- Confirm exit -->

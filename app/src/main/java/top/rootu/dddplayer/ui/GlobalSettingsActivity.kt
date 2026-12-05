@@ -34,6 +34,7 @@ import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.AudioMixerLogic
+import top.rootu.dddplayer.logic.RemoteKeyLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
 import top.rootu.dddplayer.logic.AudioProfileLogic
 import top.rootu.dddplayer.logic.OpenSourceLicenses
@@ -183,10 +184,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var textUpActionValue: TextView
     private lateinit var itemOkAction: LinearLayout
     private lateinit var textOkActionValue: TextView
-    private lateinit var itemPageUpAction: LinearLayout
-    private lateinit var textPageUpActionValue: TextView
-    private lateinit var itemPageDownAction: LinearLayout
-    private lateinit var textPageDownActionValue: TextView
+    private val remoteKeyItems = mutableMapOf<RemoteKeyLogic.Slot, LinearLayout>()
+    private val remoteKeyValues = mutableMapOf<RemoteKeyLogic.Slot, TextView>()
     private lateinit var itemDefaultSpeed: LinearLayout
     private lateinit var textDefaultSpeedValue: TextView
     private lateinit var itemResumeAction: LinearLayout
@@ -487,10 +486,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
         textUpActionValue = findViewById(R.id.text_up_action_value)
         itemOkAction = findViewById(R.id.item_ok_action)
         textOkActionValue = findViewById(R.id.text_ok_action_value)
-        itemPageUpAction = findViewById(R.id.item_page_up_action)
-        textPageUpActionValue = findViewById(R.id.text_page_up_action_value)
-        itemPageDownAction = findViewById(R.id.item_page_down_action)
-        textPageDownActionValue = findViewById(R.id.text_page_down_action_value)
+        RemoteKeyLogic.Slot.entries.forEach {
+            remoteKeyItems[it] = findViewById(remoteKeyViewIds.getValue(it).first)
+            remoteKeyValues[it] = findViewById(remoteKeyViewIds.getValue(it).second)
+        }
         itemDefaultSpeed = findViewById(R.id.item_default_speed)
         textDefaultSpeedValue = findViewById(R.id.text_default_speed_value)
         itemResumeAction = findViewById(R.id.item_resume_mode)
@@ -784,17 +783,15 @@ class GlobalSettingsActivity : AppCompatActivity() {
             }
         }
 
-        itemPageUpAction.setOnClickListener {
-            showPageActionDialog(
-                R.string.pref_page_up_action,
-                settingsViewModel.pageUpAction.value ?: SettingsRepository.PAGE_ACTION_NEXT_CHAPTER
-            ) { settingsViewModel.setPageUpAction(it) }
-        }
-        itemPageDownAction.setOnClickListener {
-            showPageActionDialog(
-                R.string.pref_page_down_action,
-                settingsViewModel.pageDownAction.value ?: SettingsRepository.PAGE_ACTION_PREV_CHAPTER
-            ) { settingsViewModel.setPageDownAction(it) }
+        RemoteKeyLogic.Slot.entries.forEach { slot ->
+            remoteKeyItems.getValue(slot).setOnClickListener {
+                val ids = RemoteKeyLogic.options.map { it.id }
+                showSingleChoiceDialog(
+                    getString(remoteKeyViewIds.getValue(slot).third),
+                    ids.map { remoteKeyLabel(it) },
+                    ids.indexOf(settingsViewModel.remoteKey(slot).value).coerceAtLeast(0)
+                ) { settingsViewModel.setRemoteKey(slot, ids[it]) }
+            }
         }
         itemGestureVolume.setOnClickListener {
             settingsViewModel.toggleVolumeBrightnessGestures(!switchGestureVolume.isChecked)
@@ -1075,11 +1072,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
             }
         }
 
-        settingsViewModel.pageUpAction.observe(this) { action ->
-            textPageUpActionValue.text = pageActionLabel(action)
-        }
-        settingsViewModel.pageDownAction.observe(this) { action ->
-            textPageDownActionValue.text = pageActionLabel(action)
+        RemoteKeyLogic.Slot.entries.forEach { slot ->
+            settingsViewModel.remoteKey(slot).observe(this) { remoteKeyValues.getValue(slot).text = remoteKeyLabel(it) }
         }
 
         settingsViewModel.isVolumeBrightnessGestures.observe(this) { switchGestureVolume.isChecked = it }
@@ -1273,35 +1267,40 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
     )
 
-    private fun showPageActionDialog(titleRes: Int, current: Int, onSelected: (Int) -> Unit) {
-        val actions = listOf(
-            SettingsRepository.PAGE_ACTION_NONE,
-            SettingsRepository.PAGE_ACTION_NEXT_CHAPTER,
-            SettingsRepository.PAGE_ACTION_PREV_CHAPTER,
-            SettingsRepository.PAGE_ACTION_NEXT_VIDEO,
-            SettingsRepository.PAGE_ACTION_PREV_VIDEO,
-            SettingsRepository.PAGE_ACTION_SEEK_FORWARD,
-            SettingsRepository.PAGE_ACTION_SEEK_BACK
-        )
-        val index = actions.indexOf(current).coerceAtLeast(0)
-        showSingleChoiceDialog(
-            getString(titleRes),
-            actions.map { pageActionLabel(it) },
-            index
-        ) {
-            onSelected(actions[it])
-        }
-    }
+    // Слот -> (пункт, значение, заголовок)
+    private val remoteKeyViewIds = mapOf(
+        RemoteKeyLogic.Slot.NEXT_SEGMENT to Triple(R.id.item_next_segment_key, R.id.text_next_segment_key_value, R.string.pref_next_segment_key),
+        RemoteKeyLogic.Slot.PREV_SEGMENT to Triple(R.id.item_prev_segment_key, R.id.text_prev_segment_key_value, R.string.pref_prev_segment_key),
+        RemoteKeyLogic.Slot.NEXT_MEDIA to Triple(R.id.item_next_media_key, R.id.text_next_media_key_value, R.string.pref_next_media_key),
+        RemoteKeyLogic.Slot.PREV_MEDIA to Triple(R.id.item_prev_media_key, R.id.text_prev_media_key_value, R.string.pref_prev_media_key)
+    )
 
-    private fun pageActionLabel(action: Int): String = when (action) {
-        SettingsRepository.PAGE_ACTION_NEXT_CHAPTER -> getString(R.string.page_action_next_chapter)
-        SettingsRepository.PAGE_ACTION_PREV_CHAPTER -> getString(R.string.page_action_prev_chapter)
-        SettingsRepository.PAGE_ACTION_NEXT_VIDEO -> getString(R.string.page_action_next_video)
-        SettingsRepository.PAGE_ACTION_PREV_VIDEO -> getString(R.string.page_action_prev_video)
-        SettingsRepository.PAGE_ACTION_SEEK_FORWARD -> getString(R.string.page_action_seek_forward)
-        SettingsRepository.PAGE_ACTION_SEEK_BACK -> getString(R.string.page_action_seek_back)
-        else -> getString(R.string.page_action_none)
-    }
+    private fun remoteKeyLabel(id: String): String = getString(
+        when (id) {
+            "page_up" -> R.string.remote_key_page_up
+            "page_down" -> R.string.remote_key_page_down
+            "media_next" -> R.string.remote_key_media_next
+            "media_previous" -> R.string.remote_key_media_previous
+            "fast_forward" -> R.string.remote_key_fast_forward
+            "rewind" -> R.string.remote_key_rewind
+            "skip_forward" -> R.string.remote_key_skip_forward
+            "skip_backward" -> R.string.remote_key_skip_backward
+            "step_forward" -> R.string.remote_key_step_forward
+            "step_backward" -> R.string.remote_key_step_backward
+            "red" -> R.string.remote_key_red
+            "green" -> R.string.remote_key_green
+            "yellow" -> R.string.remote_key_yellow
+            "blue" -> R.string.remote_key_blue
+            "info" -> R.string.remote_key_info
+            "guide" -> R.string.remote_key_guide
+            "bookmark" -> R.string.remote_key_bookmark
+            "captions" -> R.string.remote_key_captions
+            "last_channel" -> R.string.remote_key_last_channel
+            "tv" -> R.string.remote_key_tv
+            "menu" -> R.string.remote_key_menu
+            else -> R.string.remote_key_none
+        }
+    )
 
     private fun getControlButtonLabel(key: String): String = when (key) {
         SettingsRepository.BUTTON_SPEED -> getString(R.string.playback_speed)

@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import androidx.core.view.isVisible
+import top.rootu.dddplayer.logic.RemoteKeyLogic
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.SeekStepLogic
@@ -76,14 +77,16 @@ class PlayerInputHandler(
         // 2. Навигация в плеере
         if (ui.controlsView.isVisible) onResetHideTimer()
 
-        // Настраиваемые кнопки Page Up / Next Channel и Page Down / Previous Channel
-        if (event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
-            event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
-            if (handlePageAction(repo.getPageUpAction())) return true
-        }
-        if (event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN ||
-            event.keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
-            if (handlePageAction(repo.getPageDownAction())) return true
+        // Назначенные в настройках кнопки пульта: сегмент и медиа вперёд/назад
+        RemoteKeyLogic.slotFor(event.keyCode, repo::getRemoteKeyId)?.let { slot ->
+            when (slot) {
+                RemoteKeyLogic.Slot.NEXT_SEGMENT -> viewModel.nextChapter()
+                RemoteKeyLogic.Slot.PREV_SEGMENT -> viewModel.previousChapter()
+                RemoteKeyLogic.Slot.NEXT_MEDIA -> viewModel.nextTrack()
+                RemoteKeyLogic.Slot.PREV_MEDIA -> viewModel.prevTrack()
+            }
+            onShowControls()
+            return true
         }
 
         // Эфирный режим: OK - плейлист, Влево/Вправо - каналы, Вверх - инфопанель
@@ -191,34 +194,8 @@ class PlayerInputHandler(
                 return true
             }
 
-            KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                viewModel.nextTrack()
-                onShowControls()
-                return true
-            }
-
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                viewModel.prevTrack()
-                onShowControls()
-                return true
-            }
         }
         return false
-    }
-
-    /** Runs the action assigned to a Page Up/Down key; false lets the key fall through. */
-    private fun handlePageAction(action: Int): Boolean {
-        when (action) {
-            SettingsRepository.PAGE_ACTION_NEXT_CHAPTER -> viewModel.nextChapter()
-            SettingsRepository.PAGE_ACTION_PREV_CHAPTER -> viewModel.previousChapter()
-            SettingsRepository.PAGE_ACTION_NEXT_VIDEO -> viewModel.nextTrack()
-            SettingsRepository.PAGE_ACTION_PREV_VIDEO -> viewModel.prevTrack()
-            SettingsRepository.PAGE_ACTION_SEEK_FORWARD -> viewModel.seekForward()
-            SettingsRepository.PAGE_ACTION_SEEK_BACK -> viewModel.seekBack()
-            else -> return false
-        }
-        onShowControls()
-        return true
     }
 
     private fun handleSeekBarSeek(event: KeyEvent): Boolean {
