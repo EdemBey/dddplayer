@@ -100,7 +100,8 @@ signature with the previous one. If it changed, the player is recreated keeping 
 
 The panel at the top (the Up button in OSD mode or a menu item) shows the settings of the current video
 (`SettingType`): stereo pair type, output, glasses, render API, filter, Custom parameters, swap, depth,
-screen separation, VR distortion and zoom, tracks. The list of available items depends on the mode
+screen separation, VR distortion and zoom, tracks, audio delay and subtitle delay (`DelayLogic`: step 50 ms,
+±10 s, kept for the player session, applied by `DelayedAudioSink` and `DelayedTextRenderer`). The list of available items depends on the mode
 (`updateAvailableSettings`). Left/Right change the value (`changeSettingValue`), OK saves
 to Room (`saveCurrentSettings`), Back rolls the changes back (`restoreSettings`).
 

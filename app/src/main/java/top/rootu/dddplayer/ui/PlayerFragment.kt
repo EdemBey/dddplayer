@@ -80,6 +80,7 @@ import top.rootu.dddplayer.viewmodel.SPEED_MENU_CUSTOM
 import top.rootu.dddplayer.viewmodel.SessionPrompt
 import top.rootu.dddplayer.viewmodel.SUBTITLE_MENU_LOAD_FILE
 import top.rootu.dddplayer.viewmodel.PlaylistUiState
+import top.rootu.dddplayer.logic.DelayLogic
 import top.rootu.dddplayer.viewmodel.SettingType
 import top.rootu.dddplayer.viewmodel.SettingsViewModel
 import top.rootu.dddplayer.viewmodel.UpdateViewModel
@@ -1482,6 +1483,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         viewModel.anaglyphType.observe(viewLifecycleOwner, updateTextObserver)
         viewModel.swapEyes.observe(viewLifecycleOwner, updateTextObserver)
         viewModel.depth.observe(viewLifecycleOwner, updateTextObserver)
+        viewModel.audioDelayMs.observe(viewLifecycleOwner, updateTextObserver)
+        viewModel.subtitleDelayMs.observe(viewLifecycleOwner, updateTextObserver)
         viewModel.screenSeparation.observe(viewLifecycleOwner, updateTextObserver)
 
         viewModel.anaglyphDelegate.customHueOffsetL.observe(viewLifecycleOwner, updateTextObserver)
@@ -1742,6 +1745,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 val track = viewModel.currentSubtitleTrack.value
                 track?.let { TrackLogic.buildTrackLabel(it, context) } ?: ""
             }
+            SettingType.AUDIO_DELAY -> DelayLogic.format(viewModel.audioDelayMs.value ?: 0, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
+            SettingType.SUBTITLE_DELAY -> DelayLogic.format(viewModel.subtitleDelayMs.value ?: 0, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
         }
 
         val color = when(type) {

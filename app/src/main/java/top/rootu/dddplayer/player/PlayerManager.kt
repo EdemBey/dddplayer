@@ -6,6 +6,7 @@ import android.hardware.display.DisplayManager
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.CaptioningManager
@@ -28,6 +29,7 @@ import androidx.media3.decoder.av1.Libdav1dVideoRenderer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
@@ -124,6 +126,14 @@ class PlayerManager(
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var iecSink: IecCarrierSink? = null
     private var transcodingSink: TranscodingAudioSink? = null
+
+    // Задержки звука и субтитров (мс) живут в менеджере, чтобы переживать пересоздание плеера
+    private val audioSinks = mutableListOf<DelayedAudioSink>()
+    private val textRenderers = mutableListOf<DelayedTextRenderer>()
+    var audioDelayMs: Int = 0
+        set(v) { field = v; audioSinks.forEach { it.delayUs = v * 1000L } }
+    var subtitleDelayMs: Int = 0
+        set(v) { field = v; textRenderers.forEach { it.delayUs = v * 1000L } }
 
     /**
      * Проброс и перекодирование выключены до конца сеанса плеера: битстрим нельзя ускорить,
@@ -470,6 +480,23 @@ class PlayerManager(
                 )
             }
 
+            override fun buildTextRenderers(
+                context: Context,
+                output: TextOutput,
+                outputLooper: Looper,
+                extensionRendererMode: Int,
+                out: ArrayList<Renderer>
+            ) {
+                val start = out.size
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, out)
+                for (i in start until out.size) {
+                    out[i] = DelayedTextRenderer(out[i]).also {
+                        it.delayUs = subtitleDelayMs * 1000L
+                        textRenderers.add(it)
+                    }
+                }
+            }
+
             override fun buildAudioRenderers(
                 context: Context,
                 extensionRendererMode: Int,
@@ -579,8 +606,13 @@ class PlayerManager(
                 } else null
                 transcodingSink = transcoder
                 // Снаружи всего - выбор, какой сжатый звук пробрасывать; остальное декодируется
-                val finalSink = PassthroughPolicySink(transcoder ?: iec ?: baseSink) { format ->
+                // Один общий sink на все аудиорендереры (проброс, MediaCodec, FFmpeg); снаружи него - задержка звука
+                val policySink = PassthroughPolicySink(transcoder ?: iec ?: baseSink) { format ->
                     AudioPassthroughLogic.isAllowed(format.sampleMimeType, passthrough, passthroughFormats)
+                }
+                val finalSink = DelayedAudioSink(policySink).also {
+                    it.delayUs = audioDelayMs * 1000L
+                    audioSinks.add(it)
                 }
 
                 // Проброс не зависит от приоритета декодеров: первым стоит рендерер без декодеров,
@@ -1182,6 +1214,8 @@ class PlayerManager(
         loudnessEnhancer?.release()
         loudnessEnhancer = null
         exoPlayer = null
+        audioSinks.clear()
+        textRenderers.clear()
 
         // Зануляем коллбеки ТОЛЬКО если это полное уничтожение плеера (выход из приложения),
         // чтобы не сломать "горячую перезагрузку" при смене настроек.

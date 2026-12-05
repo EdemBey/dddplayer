@@ -67,6 +67,7 @@ import top.rootu.dddplayer.player.PlayerManager
 import top.rootu.dddplayer.player.TorrentEngine
 import top.rootu.dddplayer.renderer.StereoRenderer
 import top.rootu.dddplayer.utils.MediaFormatHelper
+import top.rootu.dddplayer.logic.DelayLogic
 import top.rootu.dddplayer.utils.StereoTypeDetector
 import top.rootu.dddplayer.utils.afr.RuntimeFpsDetector
 import top.rootu.dddplayer.utils.getString
@@ -76,7 +77,7 @@ import androidx.media3.common.MediaItem as Media3MediaItem
 enum class SettingType {
     VIDEO_TYPE, OUTPUT_FORMAT, GLASSES_TYPE, RENDER_API, FILTER_MODE,
     CUSTOM_HUE_L, CUSTOM_HUE_R, CUSTOM_LEAK_L, CUSTOM_LEAK_R, CUSTOM_SPACE,
-    SWAP_EYES, DEPTH_3D, SCREEN_SEPARATION, VR_DISTORTION, VR_ZOOM, AUDIO_TRACK, SUBTITLES
+    SWAP_EYES, DEPTH_3D, SCREEN_SEPARATION, VR_DISTORTION, VR_ZOOM, AUDIO_TRACK, AUDIO_DELAY, SUBTITLES, SUBTITLE_DELAY
 }
 
 enum class GlassesGroup { RED_CYAN, YELLOW_BLUE, GREEN_MAGENTA, RED_BLUE }
@@ -1852,10 +1853,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             "", 0, _inputType.value!!, _outputMode.value!!,
             _anaglyphType.value!!, _swapEyes.value!!, _depth.value!!
         )
+        backupAudioDelayMs = _audioDelayMs.value!!
+        backupSubtitleDelayMs = _subtitleDelayMs.value!!
         updateAvailableSettings()
     }
 
     fun restoreSettings() {
+        setAudioDelay(backupAudioDelayMs)
+        setSubtitleDelay(backupSubtitleDelayMs)
         backupSettings?.let { applySettings(it) }
         anaglyphDelegate.loadGlobalVrParams()
     }
@@ -2528,6 +2533,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     selectTrackByIndex(C.TRACK_TYPE_TEXT, nextIndex, fromUser = true)
                 }
             }
+            SettingType.AUDIO_DELAY -> setAudioDelay(DelayLogic.step(_audioDelayMs.value!!, direction))
+            SettingType.SUBTITLE_DELAY -> setSubtitleDelay(DelayLogic.step(_subtitleDelayMs.value!!, direction))
         }
     }
 
@@ -2608,6 +2615,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             else -> null
         }
+    }
+
+    // Задержки звука и субтитров (мс): на сеанс плеера, в Room не сохраняются
+    private val _audioDelayMs = MutableLiveData(0)
+    val audioDelayMs: LiveData<Int> = _audioDelayMs
+    private val _subtitleDelayMs = MutableLiveData(0)
+    val subtitleDelayMs: LiveData<Int> = _subtitleDelayMs
+    private var backupAudioDelayMs = 0
+    private var backupSubtitleDelayMs = 0
+
+    private fun setAudioDelay(ms: Int) {
+        _audioDelayMs.value = ms
+        playerManager.audioDelayMs = ms
+    }
+
+    private fun setSubtitleDelay(ms: Int) {
+        _subtitleDelayMs.value = ms
+        playerManager.subtitleDelayMs = ms
     }
 
     fun setInputType(inputType: StereoInputType) {
@@ -2849,7 +2874,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         if (audioOptions.size > 1) list.add(SettingType.AUDIO_TRACK)
-        if (subtitleOptions.size > 1) list.add(SettingType.SUBTITLES)
+        list.add(SettingType.AUDIO_DELAY)
+        if (subtitleOptions.size > 1) {
+            list.add(SettingType.SUBTITLES)
+            list.add(SettingType.SUBTITLE_DELAY)
+        }
 
         _availableSettings.value = list
     }
