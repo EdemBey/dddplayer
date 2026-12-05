@@ -47,6 +47,24 @@ class HighSpeedFrameLogicTest {
     }
 
     @Test
+    fun `show grid keeps evenly spaced frames`() {
+        fun onGrid(fps: Float, speed: Float, cap: Float): List<Int> =
+            (0 until 1200).filter { HighSpeedFrameLogic.isOnShowGrid((it * 1_000_000L / fps).toLong(), speed, cap, fps) }
+        // 60 к/с на 2x, предел 60: каждый второй кадр
+        val at60 = onGrid(60f, 2f, 60f)
+        assertEquals(600, at60.size)
+        assertTrue(at60.zipWithNext().all { (a, b) -> b - a == 2 })
+        // Предел 45: около 45 из 120, шаг 2-3 кадра
+        val at45 = onGrid(60f, 2f, 45f)
+        assertEquals(450f, at45.size.toFloat(), 5f)
+        assertTrue(at45.zipWithNext().all { (a, b) -> b - a in 2..3 })
+        // 30 к/с на 2x (60 на экране) и 1x - не режем
+        assertEquals(1200, onGrid(30f, 2f, 60f).size)
+        // Частота неизвестна - не режем
+        assertTrue(HighSpeedFrameLogic.isOnShowGrid(12_345, 2f, 60f, 0f))
+    }
+
+    @Test
     fun `frame rate estimated from decode order timestamps`() {
         val estimator = HighSpeedFrameLogic.FrameRateEstimator()
         // 60 к/с, пары кадров переставлены как при B-кадрах
@@ -58,52 +76,59 @@ class HighSpeedFrameLogicTest {
     }
 
     @Test
-    fun `cap steps down on drops and resets on speed change`() {
+    fun `cap starts at 60 and steps down on drops`() {
         val detector = HighSpeedFrameLogic.DropDetector()
-        // Сбросы на старте (первые 3 с) не считаются
-        assertEquals(0f, detector.capFps(2f, 0, 0))
-        assertEquals(0f, detector.capFps(2f, 1000, 15))
-        // Редкие сбросы (2 за окно) - без ограничения
-        assertEquals(0f, detector.capFps(2f, 3000, 15))
-        assertEquals(0f, detector.capFps(2f, 4500, 17))
-        assertEquals(0f, detector.capFps(2f, 6000, 19))
-        // 10 сбросов за окно - 60, дальше 45, 30, 24 и ниже не идем
-        assertEquals(60f, detector.capFps(2f, 6500, 29))
-        assertEquals(60f, detector.capFps(2f, 7000, 31))
-        assertEquals(45f, detector.capFps(2f, 7500, 39))
-        assertEquals(30f, detector.capFps(2f, 8000, 49))
-        assertEquals(24f, detector.capFps(2f, 8500, 59))
-        assertEquals(24f, detector.capFps(2f, 9000, 100))
-        // Без сбросов держим ступень, перемотка ее не сбрасывает
-        detector.onPositionReset(60_000)
-        assertEquals(24f, detector.capFps(2f, 60_500, 200))
-        // Смена скорости - заново ждем сбросов
-        assertEquals(0f, detector.capFps(1.5f, 61_000, 200))
-        assertEquals(0f, detector.capFps(1f, 62_000, 300))
+        // На 1x без ограничения
+        assertEquals(0f, detector.capFps(1f, 0, 0))
+        // На ускорении сразу 60; сбросы на старте (первые 5 с) не считаются
+        assertEquals(60f, detector.capFps(2f, 0, 0))
+        assertEquals(60f, detector.capFps(2f, 4000, 15))
+        // Редкие сбросы (2 за окно) - остаемся на 60
+        assertEquals(60f, detector.capFps(2f, 5000, 15))
+        assertEquals(60f, detector.capFps(2f, 5500, 17))
+        assertEquals(60f, detector.capFps(2f, 6000, 19))
+        // 10 сбросов за окно - 45
+        assertEquals(45f, detector.capFps(2f, 6500, 29))
+        // 2 с после смены ступени сбросы (хвост старой очереди) не считаются
+        assertEquals(45f, detector.capFps(2f, 7500, 60))
+        // Дальше снова сбросы - 30, 24 и ниже не идем
+        assertEquals(45f, detector.capFps(2f, 8600, 60))
+        assertEquals(30f, detector.capFps(2f, 9000, 70))
+        assertEquals(30f, detector.capFps(2f, 11_500, 80))
+        assertEquals(24f, detector.capFps(2f, 12_000, 90))
+        assertEquals(24f, detector.capFps(2f, 14_500, 90))
+        assertEquals(24f, detector.capFps(2f, 15_000, 100))
+        // Перемотка ступень не сбрасывает
+        detector.onPositionReset(20_000)
+        assertEquals(24f, detector.capFps(2f, 20_500, 200))
+        // Смена скорости - снова 60
+        assertEquals(60f, detector.capFps(1.5f, 21_000, 200))
+        assertEquals(0f, detector.capFps(1f, 22_000, 300))
     }
 
     @Test
-    fun `probe goes back up and backs off after failure`() {
+    fun `probe goes back up to 60 and backs off after failure`() {
         val detector = HighSpeedFrameLogic.DropDetector()
         var t = 0L
         var drops = 0
         fun step(newDrops: Int = 0): Float { t += 500; drops += newDrops; return detector.capFps(2f, t, drops) }
         detector.capFps(2f, t, drops)
-        repeat(6) { step() } // пауза после старта
-        assertEquals(60f, step(10))
+        repeat(10) { assertEquals(60f, step()) } // пауза после старта
         assertEquals(45f, step(10))
-        // Через 30 с проба на 60; сбросы - назад на 45
+        repeat(4) { assertEquals(45f, step()) } // пауза после смены ступени
+        assertEquals(30f, step(10))
+        // Через 30 с проба на 45; сбросы - назад на 30
+        repeat(59) { assertEquals(30f, step()) }
+        assertEquals(45f, step())
+        assertEquals(30f, step(10))
+        // Следующая проба только через 60 с; продержались 10 с - остаемся на 45
+        repeat(119) { assertEquals(30f, step()) }
+        assertEquals(45f, step())
+        repeat(20) { assertEquals(45f, step()) }
+        // Через 30 с проба на 60 и удачная; выше 60 не пробуем
         repeat(59) { assertEquals(45f, step()) }
         assertEquals(60f, step())
-        assertEquals(45f, step(10))
-        // Следующая проба только через 60 с; продержались 10 с - остаемся на 60
-        repeat(119) { assertEquals(45f, step()) }
-        assertEquals(60f, step())
-        repeat(20) { assertEquals(60f, step()) }
-        // Задержка снова 30 с (от конца удачной пробы): проба без ограничения и удачная
-        repeat(59) { assertEquals(60f, step()) }
-        assertEquals(0f, step())
-        repeat(100) { assertEquals(0f, step()) }
+        repeat(300) { assertEquals(60f, step()) }
     }
 
     @Test

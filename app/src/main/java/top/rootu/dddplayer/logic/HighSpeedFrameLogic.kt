@@ -25,7 +25,8 @@ object HighSpeedFrameLogic {
 
     /**
      * Бюджет декодирования: доля кадров, которую успеваем декодировать, копится покадрово
-     * (в порядке декодирования). Сверх бюджета выкидываются только неопорные кадры.
+     * (в порядке декодирования). Сверх бюджета выкидываются только неопорные кадры. Для AV1: там по сетке
+     * [isOnShowGrid] декодеру оставалось больше работы (4K на 2x: 30-37 к/с против 60).
      */
     class DecodeBudget {
         private var budget = 0f
@@ -47,16 +48,33 @@ object HighSpeedFrameLogic {
     }
 
     /**
-     * Ступень ограничения из [CAP_LEVELS]: каждый раз, когда за окно [WINDOW_MS] выброшено [DROPS] кадров
-     * и больше, опускается на следующую. С ограничением сбросов нет, поэтому вверх (до 60 - без ограничения)
-     * поднимаемся пробой: через [PROBE_MIN_MS] на ступень выше. Пошли сбросы - сразу назад, а следующая
-     * проба вдвое позже (до [PROBE_MAX_MS]); продержались [PROBE_OK_MS] - ступень остается.
+     * Кадр ближайший к ровной сетке показа ([maxFps] на экране): такие кадры декодируем, остальные неопорные
+     * пропускаем. Для H.264 и HEVC: [DecodeBudget] выкидывал соседние с опорными кадры подряд, и показ шел
+     * неровно (H.264 на 60: 40 к/с вместо 60, HEVC 4K на 45: 23 к/с).
+     * Частота кадров неизвестна - true (ничего не пропускаем).
+     */
+    fun isOnShowGrid(ptsUs: Long, speed: Float, maxFps: Float, frameRate: Float): Boolean {
+        if (frameRate <= 0f) return true
+        val slotUs = (1_000_000 * speed / maxFps).toLong()
+        val frameUs = (1_000_000 / frameRate).toLong()
+        if (slotUs <= frameUs) return true
+        val phase = Math.floorMod(ptsUs, slotUs)
+        return minOf(phase, slotUs - phase) * 2 < frameUs
+    }
+
+    /**
+     * Ступень ограничения из [CAP_LEVELS]. На ускорении сразу 60: экран 60 Гц больше не покажет, а декодеру
+     * легче. Каждый раз, когда за окно [WINDOW_MS] выброшено [DROPS] кадров и больше, опускается на следующую.
+     * С ограничением сбросов нет, поэтому обратно (до 60) поднимаемся пробой: через [PROBE_MIN_MS] на ступень
+     * выше. Пошли сбросы - сразу назад, а следующая проба вдвое позже (до [PROBE_MAX_MS]); продержались
+     * [PROBE_OK_MS] - ступень остается.
      * Первые [GRACE_MS] после старта, перемотки или смены скорости сбросы не считаются: там они бывают
-     * и на легких файлах.
+     * и на легких файлах. После смены ступени - [SETTLE_MS]: декодер еще дорабатывает старую очередь,
+     * и без паузы ступени проскакивались бы.
      */
     class DropDetector {
         private var speed = 1f
-        private var level = -1
+        private var level = 0
         private var windowStartMs = -1L
         private var windowStartDrops = 0
         private var graceUntilMs = -1L
@@ -74,13 +92,14 @@ object HighSpeedFrameLogic {
         fun capFps(speed: Float, nowMs: Long, droppedTotal: Int): Float {
             if (speed != this.speed) {
                 this.speed = speed
-                level = -1
+                level = 0
                 probeDelayMs = PROBE_MIN_MS
                 nextProbeMs = Long.MAX_VALUE
                 probeStartMs = -1
                 onPositionReset(nowMs)
             }
-            if (speed <= 1f || nowMs < graceUntilMs) return currentCap()
+            if (speed <= 1f) return 0f
+            if (nowMs < graceUntilMs) return currentCap()
             if (windowStartMs < 0 || nowMs - windowStartMs > WINDOW_MS) startWindow(nowMs, droppedTotal)
 
             if (droppedTotal - windowStartDrops >= DROPS) {
@@ -91,13 +110,14 @@ object HighSpeedFrameLogic {
                 }
                 if (level < CAP_LEVELS.size - 1) level++
                 nextProbeMs = nowMs + probeDelayMs
-                // Новая ступень оценивается с чистого окна
-                startWindow(nowMs, droppedTotal)
+                // Новая ступень оценивается с чистого окна после паузы
+                windowStartMs = -1
+                graceUntilMs = nowMs + SETTLE_MS
             } else if (probeStartMs >= 0 && nowMs - probeStartMs >= PROBE_OK_MS) {
                 probeStartMs = -1
                 probeDelayMs = PROBE_MIN_MS
-                nextProbeMs = if (level < 0) Long.MAX_VALUE else nowMs + probeDelayMs
-            } else if (level >= 0 && probeStartMs < 0 && nowMs >= nextProbeMs) {
+                nextProbeMs = if (level == 0) Long.MAX_VALUE else nowMs + probeDelayMs
+            } else if (level > 0 && probeStartMs < 0 && nowMs >= nextProbeMs) {
                 level--
                 probeStartMs = nowMs
                 startWindow(nowMs, droppedTotal)
@@ -110,10 +130,11 @@ object HighSpeedFrameLogic {
             windowStartDrops = droppedTotal
         }
 
-        private fun currentCap(): Float = if (level < 0) 0f else CAP_LEVELS[level]
+        private fun currentCap(): Float = CAP_LEVELS[level]
 
         private companion object {
-            const val GRACE_MS = 3000L
+            const val GRACE_MS = 5000L
+            const val SETTLE_MS = 2000L
             const val WINDOW_MS = 2000L
             const val DROPS = 10
             const val PROBE_MIN_MS = 30_000L

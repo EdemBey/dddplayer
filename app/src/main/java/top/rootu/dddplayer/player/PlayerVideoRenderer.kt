@@ -62,6 +62,7 @@ class PlayerVideoRenderer(
     private var lastShownPtsUs: Long? = null
     private var hevcMaxTemporalId = 0
     private val av1Parser = Av1SampleDependencyParser()
+    private var av1KeepBytes = 0
 
     // Media3 в видеорендерере вызывает только этот хук (shouldSkipDecoderInputBuffer не используется)
     override fun shouldDiscardDecoderInputBuffer(buffer: DecoderInputBuffer): Boolean {
@@ -77,28 +78,50 @@ class PlayerVideoRenderer(
             }
         } else -1
         val capFps = capFps()
+        av1KeepBytes = 0
         if (capFps > 0 && format != null && !buffer.isEncrypted && data != null &&
-            decodeBudget.shouldSkip(playbackSpeed, frameRate, capFps, buffer.isKeyFrame) {
-                isNonReference(format, data, hevcHeader)
-            }
+            shouldSkipFrame(buffer, format, data, hevcHeader, capFps, frameRate)
         ) {
-            buffer.clear()
+            // AV1: опорную часть сэмпла оставляем в буфере, следующий сэмпл допишется за ней (как в Media3)
+            if (av1KeepBytes > 0) data.position(av1KeepBytes) else buffer.clear()
             decoderCounters.skippedInputBufferCount++
             return true
         }
         return super.shouldDiscardDecoderInputBuffer(buffer)
     }
 
+    /** H.264 и HEVC - кадры по ровной сетке показа, AV1 - по бюджету (так ровнее по замерам, см. [HighSpeedFrameLogic]). */
+    private fun shouldSkipFrame(
+        buffer: DecoderInputBuffer, format: Format, data: ByteBuffer, hevcHeader: Int, capFps: Float, frameRate: Float
+    ): Boolean =
+        if (format.sampleMimeType != MimeTypes.VIDEO_AV1) {
+            !buffer.isKeyFrame && !HighSpeedFrameLogic.isOnShowGrid(buffer.timeUs, playbackSpeed, capFps, frameRate) &&
+                isNonReference(format, data, hevcHeader)
+        } else {
+            decodeBudget.shouldSkip(playbackSpeed, frameRate, capFps, buffer.isKeyFrame) {
+                isNonReference(format, data, hevcHeader)
+            }
+        }
+
     private fun isNonReference(format: Format, data: ByteBuffer, hevcHeader: Int): Boolean = when (format.sampleMimeType) {
         MimeTypes.VIDEO_H264 -> HighSpeedFrameLogic.isNonReferenceAvcFrame(data, data.position())
         MimeTypes.VIDEO_H265 -> hevcHeader >= 0 && HighSpeedFrameLogic.isNonReferenceHevc(
             hevcHeader, if (format.maxSubLayers > 0) format.maxSubLayers - 1 else hevcMaxTemporalId
         )
-        // Весь сэмпл (temporal unit) из неопорных кадров - так же решает Media3 для опоздавших кадров AV1
-        MimeTypes.VIDEO_AV1 -> av1Parser.sampleLimitAfterSkippingNonReferenceFrame(
-            data.asReadOnlyBuffer().flip() as ByteBuffer, false
-        ) == 0
+        // Сэмпл AV1 (temporal unit) часто несет и опорный кадр, и неопорный показываемый. Парсер Media3 дает
+        // длину без неопорной части: 0 - выкидываем весь сэмпл, иначе обрезаем, если следующий сэмпл поместится
+        MimeTypes.VIDEO_AV1 -> {
+            val limit = av1Parser.sampleLimitAfterSkippingNonReferenceFrame(data.asReadOnlyBuffer().flip() as ByteBuffer, false)
+            av1KeepBytes = limit
+            limit == 0 || (limit < data.position() && limit.toLong() + maxInputSize(format) < data.capacity())
+        }
         else -> false
+    }
+
+    /** Наибольший размер сэмпла, как codecMaxValues.inputSize в Media3; неизвестен - Int.MAX_VALUE (не обрезаем). */
+    private fun maxInputSize(format: Format): Long {
+        val size = if (format.maxInputSize > 0) format.maxInputSize else codecInfo?.let { getMaxInputSize(it, format) } ?: -1
+        return if (size > 0) size.toLong() else Int.MAX_VALUE.toLong()
     }
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
