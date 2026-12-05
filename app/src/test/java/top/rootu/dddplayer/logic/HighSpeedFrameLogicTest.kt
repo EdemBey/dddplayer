@@ -105,4 +105,25 @@ class HighSpeedFrameLogicTest {
         assertEquals(0f, step())
         repeat(100) { assertEquals(0f, step()) }
     }
+
+    @Test
+    fun `hevc non reference slice on top temporal layer`() {
+        // AUD (35), затем TRAIL_N (0), TemporalId 0
+        val trailN = avc(0, 0, 0, 1, 0x46, 0x01, 0x50, 0, 0, 1, 0x00, 0x01, 0xAF)
+        val header = HighSpeedFrameLogic.hevcSliceHeader(trailN, trailN.limit())
+        assertEquals(0 shl 8, header)
+        assertTrue(HighSpeedFrameLogic.isNonReferenceHevc(header, 0))
+        // Тот же кадр, но в потоке есть слой выше: на него могут ссылаться
+        assertFalse(HighSpeedFrameLogic.isNonReferenceHevc(header, 1))
+        // TRAIL_R (1) и IDR_W_RADL (19) - опорные
+        val trailR = avc(0, 0, 1, 0x02, 0x01, 0xAF)
+        val idr = avc(0, 0, 1, 0x26, 0x01, 0xAF)
+        assertFalse(HighSpeedFrameLogic.isNonReferenceHevc(HighSpeedFrameLogic.hevcSliceHeader(trailR, trailR.limit()), 0))
+        assertFalse(HighSpeedFrameLogic.isNonReferenceHevc(HighSpeedFrameLogic.hevcSliceHeader(idr, idr.limit()), 0))
+        // TemporalId 1 (nuh_temporal_id_plus1 = 2)
+        val tsaN = avc(0, 0, 1, 0x04, 0x02, 0xAF)
+        val tsaHeader = HighSpeedFrameLogic.hevcSliceHeader(tsaN, tsaN.limit())
+        assertEquals((2 shl 8) or 1, tsaHeader)
+        assertTrue(HighSpeedFrameLogic.isNonReferenceHevc(tsaHeader, 1))
+    }
 }

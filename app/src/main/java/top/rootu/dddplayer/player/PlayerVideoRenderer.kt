@@ -8,6 +8,7 @@ import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.video.Av1SampleDependencyParser
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.DolbyVisionLogic
@@ -25,7 +26,8 @@ import java.nio.ByteBuffer
  *   оверлей оставался зеленым. Для них декодер пересоздается при смене поверхности (штатный обход Media3);
  * - на ускорении частота на экране ограничена: в авто - ступенями [HighSpeedFrameLogic.CAP_LEVELS], когда плеер
  *   начал терять кадры, или фиксированным пределом из настроек;
- *   у H.264 лишние неопорные кадры не декодируются (60 к/с на 2x лагало на слабых боксах), см. [HighSpeedFrameLogic].
+ *   у H.264, HEVC и AV1 лишние неопорные кадры не декодируются (60 к/с на 2x лагало на слабых боксах),
+ *   см. [HighSpeedFrameLogic].
  */
 @UnstableApi
 class PlayerVideoRenderer(
@@ -58,6 +60,8 @@ class PlayerVideoRenderer(
     private val decodeBudget = HighSpeedFrameLogic.DecodeBudget()
     private val frameRateEstimator = HighSpeedFrameLogic.FrameRateEstimator()
     private var lastShownPtsUs: Long? = null
+    private var hevcMaxTemporalId = 0
+    private val av1Parser = Av1SampleDependencyParser()
 
     // Media3 в видеорендерере вызывает только этот хук (shouldSkipDecoderInputBuffer не используется)
     override fun shouldDiscardDecoderInputBuffer(buffer: DecoderInputBuffer): Boolean {
@@ -66,10 +70,16 @@ class PlayerVideoRenderer(
         frameRateEstimator.onInput(buffer.timeUs)
         // В MKV частота кадров часто не указана
         val frameRate = format?.frameRate?.takeIf { it > 0 } ?: frameRateEstimator.fps
+        // Слои HEVC отслеживаем по всем кадрам: кадр "_N" неопорный только на верхнем слое
+        val hevcHeader = if (format?.sampleMimeType == MimeTypes.VIDEO_H265 && data != null) {
+            HighSpeedFrameLogic.hevcSliceHeader(data, data.position()).also {
+                if (it >= 0) hevcMaxTemporalId = maxOf(hevcMaxTemporalId, it and 0xFF)
+            }
+        } else -1
         val capFps = capFps()
-        if (capFps > 0 && format?.sampleMimeType == MimeTypes.VIDEO_H264 && !buffer.isEncrypted && data != null &&
+        if (capFps > 0 && format != null && !buffer.isEncrypted && data != null &&
             decodeBudget.shouldSkip(playbackSpeed, frameRate, capFps, buffer.isKeyFrame) {
-                HighSpeedFrameLogic.isNonReferenceAvcFrame(data, data.position())
+                isNonReference(format, data, hevcHeader)
             }
         ) {
             buffer.clear()
@@ -77,6 +87,27 @@ class PlayerVideoRenderer(
             return true
         }
         return super.shouldDiscardDecoderInputBuffer(buffer)
+    }
+
+    private fun isNonReference(format: Format, data: ByteBuffer, hevcHeader: Int): Boolean = when (format.sampleMimeType) {
+        MimeTypes.VIDEO_H264 -> HighSpeedFrameLogic.isNonReferenceAvcFrame(data, data.position())
+        MimeTypes.VIDEO_H265 -> hevcHeader >= 0 && HighSpeedFrameLogic.isNonReferenceHevc(
+            hevcHeader, if (format.maxSubLayers > 0) format.maxSubLayers - 1 else hevcMaxTemporalId
+        )
+        // Весь сэмпл (temporal unit) из неопорных кадров - так же решает Media3 для опоздавших кадров AV1
+        MimeTypes.VIDEO_AV1 -> av1Parser.sampleLimitAfterSkippingNonReferenceFrame(
+            data.asReadOnlyBuffer().flip() as ByteBuffer, false
+        ) == 0
+        else -> false
+    }
+
+    override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
+        // Парсеру AV1 нужны заголовки последовательности, они в ключевых кадрах
+        val data = buffer.data
+        if (codecInputFormat?.sampleMimeType == MimeTypes.VIDEO_AV1 && buffer.isKeyFrame && data != null) {
+            av1Parser.queueInputBuffer(data)
+        }
+        super.onQueueInputBuffer(buffer)
     }
 
     override fun processOutputBuffer(
@@ -110,6 +141,7 @@ class PlayerVideoRenderer(
     override fun onPositionReset(positionUs: Long, joining: Boolean, sampleStreamWasReset: Boolean) {
         super.onPositionReset(positionUs, joining, sampleStreamWasReset)
         dropDetector.onPositionReset(SystemClock.elapsedRealtime())
+        av1Parser.reset()
     }
 
     private fun capFps(): Float = when {

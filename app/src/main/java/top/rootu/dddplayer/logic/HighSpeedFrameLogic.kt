@@ -24,8 +24,8 @@ object HighSpeedFrameLogic {
     }
 
     /**
-     * Бюджет декодирования H.264: доля кадров, которую успеваем декодировать, копится покадрово
-     * (в порядке декодирования). Сверх бюджета выкидываются только неопорные кадры (nal_ref_idc == 0).
+     * Бюджет декодирования: доля кадров, которую успеваем декодировать, копится покадрово
+     * (в порядке декодирования). Сверх бюджета выкидываются только неопорные кадры.
      */
     class DecodeBudget {
         private var budget = 0f
@@ -153,6 +153,30 @@ object HighSpeedFrameLogic {
 
     /** Данные сэмпла в Annex-B (стартовые коды, экстракторы Media3 переводят в него). Смотрим первый слайс (тип 1 или 5). */
     fun isNonReferenceAvcFrame(data: ByteBuffer, end: Int): Boolean {
+        val i = firstNal(data, end) { val type = it and 0x1F; type == 1 || type == 5 }
+        return i >= 0 && (data.get(i).toInt() and 0x60) == 0
+    }
+
+    /** Первый слайс HEVC (VCL, тип до 31): (тип NAL shl 8) or TemporalId, -1 - не найден. */
+    fun hevcSliceHeader(data: ByteBuffer, end: Int): Int {
+        val i = firstNal(data, end) { (it shr 1) and 0x3F < 32 }
+        if (i < 0 || i + 1 >= end) return -1
+        val type = (data.get(i).toInt() shr 1) and 0x3F
+        val temporalId = (data.get(i + 1).toInt() and 0x07) - 1
+        return (type shl 8) or (temporalId and 0xFF)
+    }
+
+    /**
+     * Неопорный кадр HEVC (как NalUnitUtil в Media3): тип "_N" (TRAIL_N, TSA_N, RADL_N, RASL_N... - четные до 14)
+     * на верхнем временном слое. Такие кадры x265 дает для "листовых" B-кадров.
+     */
+    fun isNonReferenceHevc(header: Int, maxTemporalId: Int): Boolean {
+        val type = header shr 8
+        return type <= 14 && type % 2 == 0 && (header and 0xFF) == maxTemporalId
+    }
+
+    /** Индекс заголовка первого NAL после стартового кода, для которого [match] истинно; -1 - нет. */
+    private inline fun firstNal(data: ByteBuffer, end: Int, match: (Int) -> Boolean): Int {
         var zeros = 0
         for (i in 0 until end) {
             val b = data.get(i).toInt() and 0xFF
@@ -160,13 +184,9 @@ object HighSpeedFrameLogic {
                 zeros++
                 continue
             }
-            if (b == 1 && zeros >= 2 && i + 1 < end) {
-                val header = data.get(i + 1).toInt() and 0xFF
-                val type = header and 0x1F
-                if (type == 1 || type == 5) return (header and 0x60) == 0
-            }
+            if (b == 1 && zeros >= 2 && i + 1 < end && match(data.get(i + 1).toInt() and 0xFF)) return i + 1
             zeros = 0
         }
-        return false
+        return -1
     }
 }
