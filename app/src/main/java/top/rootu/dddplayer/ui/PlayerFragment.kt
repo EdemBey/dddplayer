@@ -1055,6 +1055,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     private fun delayMenuItem(titleRes: Int, ms: Int) =
         MenuItem(DELAY_MENU_ITEM, getString(titleRes), description = formatDelay(ms))
 
+    /** В вертикали окно ползунка почти во всю ширину экрана: длиннее полоса - точнее палец. В горизонтали не трогаем. */
+    private fun fitSliderDialogToPortrait(dialog: Dialog) {
+        val dm = resources.displayMetrics
+        if (dm.heightPixels <= dm.widthPixels) return
+        dialog.window?.setLayout((dm.widthPixels * 0.92f).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     /**
      * Ползунок задержки, как у своей скорости: шкала всегда −10…+10 с, 0 посередине, шаг 50 мс.
      * За край значение уходит дальше без ограничения: кнопкой влево/вправо или удерживая палец на краю
@@ -1166,6 +1173,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             onDismiss()
         }
         dialog.show()
+        fitSliderDialogToPortrait(dialog)
         seekBar.requestFocus()
     }
 
@@ -1240,6 +1248,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         zoomDialog?.setOnDismissListener { onDismiss() }
         zoomDialog?.show()
+        zoomDialog?.let { fitSliderDialogToPortrait(it) }
         seekBar?.requestFocus()
     }
 
