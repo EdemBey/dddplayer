@@ -615,4 +615,6 @@
     <string name="remote_key_last_channel">Попередній канал</string>
     <string name="remote_key_tv">TV</string>
     <string name="remote_key_menu">Меню</string>
+    <string name="pref_portrait_buttons">Кнопки панелі у вертикалі</string>
+    <string name="pref_portrait_buttons_desc">Кнопки поруч із відтворенням у вертикалі на телефоні; решта — в меню ⚙</string>
 </resources>

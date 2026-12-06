@@ -169,3 +169,5 @@ The **rotate button** (`button_rotate`) is hidden on TV (`FEATURE_LEANBACK` / `U
 (`SCREEN_ORIENTATION_FULL_USER`, as in the manifest) locks the opposite of the current orientation (portrait -> landscape,
 landscape -> portrait, sensor-flippable); a tap in a locked state returns to auto. The icon shows the lock. The mode lives
 for the session only (`OrientationLogic`, covered by `OrientationLogicTest`).
+
+**Portrait panel buttons** (Settings, phones only; `portrait_control_buttons`, default `rotate`): which of speed, zoom, PiP, quality, audio, subtitles and rotate sit in the transport row. `PortraitLayout` puts the first half (rounded up) before the transport buttons and the rest after them, settings always last; the other buttons stay in the ⚙ menu. A button hidden in "Control panel buttons" or not applicable (quality with one track) stays gone. "Rotate screen" can now be hidden there too.

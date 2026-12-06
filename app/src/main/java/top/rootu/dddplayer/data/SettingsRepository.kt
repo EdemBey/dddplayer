@@ -107,9 +107,15 @@ class SettingsRepository private constructor(context: Context) {
         const val BUTTON_SUBTITLES = "subtitles"
         const val BUTTON_CHAPTER_PREV = "chapter_prev"
         const val BUTTON_CHAPTER_NEXT = "chapter_next"
+        const val BUTTON_ROTATE = "rotate"
         val HIDEABLE_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
-            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_CHAPTER_PREV, BUTTON_CHAPTER_NEXT
+            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_CHAPTER_PREV, BUTTON_CHAPTER_NEXT, BUTTON_ROTATE
+        )
+        // Кнопки, которые можно поставить в ряд воспроизведения в вертикали на телефоне
+        val PORTRAIT_BUTTONS = listOf(
+            BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
+            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE
         )
 
         // Прозрачность часов: -1 = часы выключены, 0..80 = прозрачность в %
@@ -940,6 +946,11 @@ class SettingsRepository private constructor(context: Context) {
     fun getHiddenControlButtons(): Set<String> =
         prefs.getStringSet("hidden_control_buttons", null)?.toSet() ?: emptySet()
     fun setHiddenControlButtons(buttons: Set<String>) = prefs.edit { putStringSet("hidden_control_buttons", buttons) }
+
+    // Кнопки в ряду воспроизведения в вертикали (шестеренка там всегда); по умолчанию только поворот
+    fun getPortraitControlButtons(): Set<String> =
+        prefs.getStringSet("portrait_control_buttons", null)?.toSet() ?: setOf(BUTTON_ROTATE)
+    fun setPortraitControlButtons(buttons: Set<String>) = prefs.edit { putStringSet("portrait_control_buttons", buttons) }
 
     // Прозрачность часов (CLOCK_OFF или 0..80 %).
     // Миграция со старого переключателя "show_clock": выкл -> часы выключены, вкл -> без прозрачности.

@@ -3,9 +3,13 @@ package top.rootu.dddplayer.ui.controller
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.util.TypedValue
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.widget.TextViewCompat
 import androidx.constraintlayout.widget.ConstraintLayout
 import top.rootu.dddplayer.R
+import top.rootu.dddplayer.data.SettingsRepository
 
 /**
  * Портретная раскладка инфопанели и нижней панели управления.
@@ -13,12 +17,14 @@ import top.rootu.dddplayer.R
  * меняются кодом, а исходные (альбомные, они же ТВ) запоминаются и возвращаются как были.
  * ConstraintSet не используем: он заодно сбрасывает видимость кнопок.
  */
-class PortraitLayout(private val ui: PlayerUiController) {
+class PortraitLayout(private val ui: PlayerUiController, private val chosenButtons: () -> Set<String>) {
     private val saved = HashMap<View, ViewGroup.LayoutParams>()
     private var portrait = false
     /** Кнопки, перенесенные в ряд воспроизведения: вид, его прежний родитель и место в нем. */
     private val moved = ArrayList<Triple<View, ViewGroup, Int>>()
     private val hidden = HashMap<View, Int>()
+    /** Текстовые кнопки (скорость): размер и отступы до подгонки под узкую ячейку. */
+    private val texts = ArrayList<Triple<TextView, Float, Pair<Int, Int>>>()
 
     fun apply(portrait: Boolean) {
         if (portrait == this.portrait) return
@@ -33,6 +39,13 @@ class PortraitLayout(private val ui: PlayerUiController) {
                 parent.addView(v, index)
             }
             moved.clear()
+            texts.forEach { (t, size, pad) ->
+                TextViewCompat.setAutoSizeTextTypeWithDefaults(t, TextView.AUTO_SIZE_TEXT_TYPE_NONE)
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                t.setPadding(pad.first, t.paddingTop, pad.second, t.paddingBottom)
+                t.maxLines = Int.MAX_VALUE
+            }
+            texts.clear()
             hidden.forEach { (v, vis) -> v.visibility = vis }
             hidden.clear()
             ui.controlsView.findViewById<View>(R.id.right_controls).visibility = View.VISIBLE
@@ -40,6 +53,13 @@ class PortraitLayout(private val ui: PlayerUiController) {
             saved.forEach { (v, lp) -> v.layoutParams = lp }
             saved.clear()
         }
+    }
+
+    /** Настройка кнопок ряда могла измениться: в вертикали собрать ряд заново. */
+    fun refresh() {
+        if (!portrait) return
+        apply(false)
+        apply(true)
     }
 
     private fun constraints(v: View, block: ConstraintLayout.LayoutParams.() -> Unit) {
@@ -92,7 +112,24 @@ class PortraitLayout(private val ui: PlayerUiController) {
 
         constraints(center) { width = 0 }
         for (i in 0 until center.childCount) linear(center.getChildAt(i)) { width = 0; weight = 1f; marginStart = 0; marginEnd = 0 }
-        moveInto(center, ui.buttonRotate, 0)
+        // Выбранные кнопки в альбомном порядке: первая половина (с округлением вверх) до кнопок перемотки, остальные после
+        val chosen = chosenButtons()
+        val views = mapOf(
+            SettingsRepository.BUTTON_SPEED to ui.buttonSpeed, SettingsRepository.BUTTON_RESIZE to ui.buttonResize,
+            SettingsRepository.BUTTON_PIP to ui.buttonPip, SettingsRepository.BUTTON_QUALITY to ui.buttonQuality,
+            SettingsRepository.BUTTON_AUDIO to ui.buttonAudio, SettingsRepository.BUTTON_SUBTITLES to ui.buttonSubs,
+            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate
+        )
+        val picked = SettingsRepository.PORTRAIT_BUTTONS.filter { it in chosen }.mapNotNull { views[it] }
+        val before = (picked.size + 1) / 2
+        // В узкой ячейке «1.00x» переносится на две строки: одна строка без отступов, шрифт по ширине
+        picked.filterIsInstance<TextView>().forEach { t ->
+            texts.add(Triple(t, t.textSize, t.paddingStart to t.paddingEnd))
+            t.setPadding(0, t.paddingTop, 0, t.paddingBottom)
+            t.maxLines = 1
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(t, 8, (t.textSize / t.resources.displayMetrics.scaledDensity).toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+        picked.forEachIndexed { i, v -> moveInto(center, v, if (i < before) i else center.childCount) }
         moveInto(center, ui.buttonSettings, center.childCount)
     }
 

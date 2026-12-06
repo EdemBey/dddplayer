@@ -605,7 +605,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
     private var sheetFlagsAdded = false
-    private val portraitLayout by lazy { PortraitLayout(ui) }
+    private val portraitLayout by lazy {
+        PortraitLayout(ui) { SettingsRepository.getInstance(requireContext().applicationContext).getPortraitControlButtons() }
+    }
 
     private fun isPortrait(): Boolean {
         val c = resources.configuration
@@ -613,12 +615,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     /** Кнопка поворота экрана - только на сенсорных устройствах, не на ТВ. Режим живет до закрытия плеера. */
-    private fun setupRotateButton() {
-        val ctx = requireContext()
-        val isTv = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+    private fun isTv(): Boolean =
+        requireContext().packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
-        ui.buttonRotate.isVisible = !isTv
-        if (isTv) return
+
+    private fun setupRotateButton() {
+        ui.buttonRotate.isVisible = !isTv() && SettingsRepository.BUTTON_ROTATE !in hiddenControlButtons
+        if (isTv()) return
         updateRotateIcon()
         ui.buttonRotate.setOnClickListener {
             val act = requireActivity()
@@ -825,7 +828,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     private fun showMainMenu(focusId: String? = null) {
         val menuItems = viewModel.getMainMenuItems(requireContext()).toMutableList()
         // Телефон: PiP и поворот тоже в меню, в вертикали их кнопок на панели нет. На ТВ меню как было.
-        if (ui.buttonRotate.isVisible) {
+        if (!isTv()) {
             val at = menuItems.indexOfFirst { it.id == "quick_settings" }.let { if (it < 0) menuItems.size else it }
             val extra = mutableListOf<MenuItem>()
             if (ui.buttonPip.isVisible) extra += MenuItem("pip", getString(R.string.picture_in_picture), iconRes = R.drawable.ic_picture_in_picture)
@@ -2148,6 +2151,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         fun shown(key: String) = key !in hiddenControlButtons
         // До подсчета дорожек кнопки выбора остаются видимыми, как в разметке
         val counts = viewModel.trackCounts.value
+        ui.buttonRotate.isVisible = !isTv() && shown(SettingsRepository.BUTTON_ROTATE)
         ui.buttonSpeed.isVisible = shown(SettingsRepository.BUTTON_SPEED)
         ui.buttonResize.isVisible = shown(SettingsRepository.BUTTON_RESIZE)
         ui.buttonPip.isVisible = shown(SettingsRepository.BUTTON_PIP) &&
@@ -2226,6 +2230,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
         updateControlButtonsVisibility()
+        portraitLayout.refresh()
 
         // Обновляем видимость часов и стиль субтитров (на случай, если изменили в настройках)
         ui.updateClockTransparency(settingsRepo.getClockTransparency())

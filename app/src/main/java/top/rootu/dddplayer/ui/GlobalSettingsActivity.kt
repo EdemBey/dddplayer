@@ -1,5 +1,7 @@
 package top.rootu.dddplayer.ui
 
+import android.content.res.Configuration
+import android.content.pm.PackageManager
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -220,6 +222,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var switchBackButton: SwitchCompat
     private lateinit var itemControlButtons: LinearLayout
     private lateinit var textControlButtonsValue: TextView
+    private lateinit var itemPortraitButtons: LinearLayout
     private lateinit var itemShowClock: LinearLayout
     private lateinit var textShowClockValue: TextView
     private lateinit var itemPauseDim: LinearLayout
@@ -573,6 +576,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         switchBackButton = findViewById(R.id.switch_back_button)
         itemControlButtons = findViewById(R.id.item_control_buttons)
         textControlButtonsValue = findViewById(R.id.text_control_buttons_value)
+        itemPortraitButtons = findViewById(R.id.item_portrait_buttons)
+        itemPortraitButtons.isVisible = !(packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION)
         itemShowClock = findViewById(R.id.item_show_clock)
         textShowClockValue = findViewById(R.id.text_show_clock_value)
         itemPauseDim = findViewById(R.id.item_pause_dim)
@@ -874,6 +880,16 @@ class GlobalSettingsActivity : AppCompatActivity() {
             val checked = BooleanArray(keys.size) { keys[it] !in hidden }
             ChoiceDialog.showMulti(this, getString(R.string.pref_control_buttons), keys.map { getControlButtonLabel(it) }, checked) { visible ->
                 settingsViewModel.setHiddenControlButtons(keys.filterIndexed { i, _ -> !visible[i] }.toSet())
+            }
+        }
+
+        itemPortraitButtons.setOnClickListener {
+            val repo = SettingsRepository.getInstance(applicationContext)
+            val keys = SettingsRepository.PORTRAIT_BUTTONS
+            val chosen = repo.getPortraitControlButtons()
+            val checked = BooleanArray(keys.size) { keys[it] in chosen }
+            ChoiceDialog.showMulti(this, getString(R.string.pref_portrait_buttons), keys.map { getControlButtonLabel(it) }, checked) { on ->
+                repo.setPortraitControlButtons(keys.filterIndexed { i, _ -> on[i] }.toSet())
             }
         }
 
@@ -1365,6 +1381,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         SettingsRepository.BUTTON_SUBTITLES -> getString(R.string.button_label_subtitles)
         SettingsRepository.BUTTON_CHAPTER_PREV -> getString(R.string.chapter_prev)
         SettingsRepository.BUTTON_CHAPTER_NEXT -> getString(R.string.chapter_next)
+        SettingsRepository.BUTTON_ROTATE -> getString(R.string.rotate_screen)
         else -> key
     }
 

@@ -25,6 +25,7 @@
 | `swipe_edge_exclusion` | true | Не начинать горизонтальный свайп в зоне системного жеста «Назад». Выключается, если свайп от края не срабатывает |
 | `show_back_button` | false | Стрелка выхода в инфопанели (сенсорные экраны, без фокуса с пульта) |
 | `hidden_control_buttons` | пусто | Скрытые кнопки нижней панели (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`). Хранятся скрытые, чтобы новые кнопки были видны |
+| `portrait_control_buttons` | `rotate` | Кнопки рядом с воспроизведением в портретной панели на телефоне (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`, `rotate`); `rotate` также скрывается через `hidden_control_buttons` |
 | `sub_font`, `sub_size`, `sub_text_color`, `sub_bg_color`, `sub_edge_type`, `sub_edge_color`, `sub_bottom`, `sub_embedded` | как у стандартного `SubtitleView` | Стиль субтитров (`SubtitleStyle`, экран `SubtitleStyleActivity`, применение `SubtitleStyleOptions.apply`) |
 | `gesture_volume_brightness` | true | Вертикальные свайпы: громкость справа, яркость слева |
 | `confirm_exit` | true | Выход по второму нажатию «Назад» в течение 2 с |

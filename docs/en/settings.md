@@ -24,6 +24,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `horizontal_swipe_action` | 2 | Horizontal swipe (phone): 0 — none, 1 — seek, 2 — exit or Prev/Next, 3 — right exit, left Next. A swipe does not start from the screen edge (32dp): the system Back is there |
 | `show_back_button` | false | Exit arrow in the info panel (touch screens, not focusable from a remote) |
 | `hidden_control_buttons` | empty | Hidden buttons of the bottom panel (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`). The hidden ones are stored so that new buttons are visible |
+| `portrait_control_buttons` | `rotate` | Buttons next to playback in the portrait panel on a phone (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`, `rotate`); `rotate` is also hideable via `hidden_control_buttons` |
 | `sub_font`, `sub_size`, `sub_text_color`, `sub_bg_color`, `sub_edge_type`, `sub_edge_color`, `sub_bottom`, `sub_embedded` | as in the standard `SubtitleView` | Subtitle style (`SubtitleStyle`, screen `SubtitleStyleActivity`, applied by `SubtitleStyleOptions.apply`) |
 | `gesture_volume_brightness` | true | Vertical swipes: volume on the right, brightness on the left |
 | `confirm_exit` | true | Exit on a second Back press within 2 s |
