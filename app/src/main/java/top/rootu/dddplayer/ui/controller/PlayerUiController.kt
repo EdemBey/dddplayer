@@ -704,11 +704,7 @@ class PlayerUiController(private val rootView: View) {
         playPauseButton.requestFocus()
     }
 
-    /** Портретная раскладка сворачивает панель кнопок, когда панель прячется. */
-    var onControlsHidden: (() -> Unit)? = null
-
     fun hideControls() {
-        onControlsHidden?.invoke()
         controlsView.visibility = View.GONE
         topInfoPanel.visibility = View.GONE
         optionsRecycler.visibility = View.GONE

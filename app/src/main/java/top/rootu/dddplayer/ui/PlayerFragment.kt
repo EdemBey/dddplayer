@@ -605,7 +605,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
     private var sheetFlagsAdded = false
-    private val portraitLayout by lazy { PortraitLayout(ui) { timerController.resetControlsTimer() } }
+    private val portraitLayout by lazy { PortraitLayout(ui) }
 
     private fun isPortrait(): Boolean {
         val c = resources.configuration
@@ -646,6 +646,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val dialog = sideMenuDialog ?: return
         val root = dialog.findViewById<View>(R.id.side_menu_root) ?: return
         val portrait = isPortrait()
+        // Шторка над видео: полупрозрачный фон делает текст пестрым, в вертикали он сплошной
+        root.setBackgroundResource(if (portrait) R.color.bg_app else R.color.bg_panel_glass)
         root.layoutParams = root.layoutParams.apply {
             width = if (portrait) ViewGroup.LayoutParams.MATCH_PARENT else (400 * resources.displayMetrics.density).toInt()
         }
@@ -821,7 +823,15 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
      * @param focusId ID элемента, на который нужно установить фокус.
      */
     private fun showMainMenu(focusId: String? = null) {
-        val menuItems = viewModel.getMainMenuItems(requireContext())
+        val menuItems = viewModel.getMainMenuItems(requireContext()).toMutableList()
+        // Телефон: PiP и поворот тоже в меню, в вертикали их кнопок на панели нет. На ТВ меню как было.
+        if (ui.buttonRotate.isVisible) {
+            val at = menuItems.indexOfFirst { it.id == "quick_settings" }.let { if (it < 0) menuItems.size else it }
+            val extra = mutableListOf<MenuItem>()
+            if (ui.buttonPip.isVisible) extra += MenuItem("pip", getString(R.string.picture_in_picture), iconRes = R.drawable.ic_picture_in_picture)
+            extra += MenuItem("rotate", getString(R.string.rotate_screen), iconRes = R.drawable.ic_screen_rotation)
+            menuItems.addAll(at, extra)
+        }
 
         showSideMenu(getString(R.string.menu_main_title), menuItems, focusId) { selected ->
             if (selected == null) return@showSideMenu
@@ -833,6 +843,14 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 "speed" -> showPlaybackSpeedMenu()
                 "resize" -> showResizeMenu()
                 "aspect" -> showAspectRatioMenu()
+                "pip" -> {
+                    sideMenuDialog?.dismiss()
+                    (activity as? PlayerActivity)?.enterPlayerPictureInPicture(showError = true)
+                }
+                "rotate" -> {
+                    sideMenuDialog?.dismiss()
+                    ui.buttonRotate.performClick()
+                }
                 "quick_settings" -> {
                     sideMenuDialog?.dismiss()
                     viewModel.prepareSettingsPanel()
