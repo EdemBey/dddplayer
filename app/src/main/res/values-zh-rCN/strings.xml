@@ -75,6 +75,8 @@
     <string name="setting_subtitle_delay">字幕延迟</string>
     <string name="delay_ms_format">%s 毫秒</string>
     <string name="delay_s_format">%s 秒</string>
+    <string name="delay_min_format">%1$s 分 %2$s 秒</string>
+    <string name="delay_h_format">%1$s 时 %2$s 分 %3$s 秒</string>
     <string name="setting_hue_l">色相 (左)</string>
     <string name="setting_hue_r">色相 (右)</string>
     <string name="setting_leak_l">漏光 (左)</string>

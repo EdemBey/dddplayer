@@ -80,6 +80,8 @@
     <string name="setting_subtitle_delay">Subtitle Delay</string>
     <string name="delay_ms_format">%s ms</string>
     <string name="delay_s_format">%s s</string>
+    <string name="delay_min_format">%1$s min %2$s s</string>
+    <string name="delay_h_format">%1$s h %2$s min %3$s s</string>
     <string name="setting_hue_l">Hue (Left)</string>
     <string name="setting_hue_r">Hue (Right)</string>
     <string name="setting_leak_l">Leak (Left)</string>

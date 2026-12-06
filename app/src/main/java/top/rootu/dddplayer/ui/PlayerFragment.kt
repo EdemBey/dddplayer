@@ -976,22 +976,127 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     private fun formatDelay(ms: Int) =
-        DelayLogic.format(ms, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
+        DelayLogic.format(
+            ms, getString(R.string.delay_ms_format), getString(R.string.delay_s_format),
+            getString(R.string.delay_min_format), getString(R.string.delay_h_format)
+        )
 
     /** Пункт задержки в конце меню дорожек: значение в описании, по OK - ползунок. */
     private fun delayMenuItem(titleRes: Int, ms: Int) =
         MenuItem(DELAY_MENU_ITEM, getString(titleRes), description = formatDelay(ms))
 
-    /** Ползунок задержки, как у своей скорости: шаг 50 мс, ±10 с; после него - снова меню дорожек. */
+    /**
+     * Ползунок задержки, как у своей скорости: шкала всегда −10…+10 с, 0 посередине, шаг 50 мс.
+     * За край значение уходит дальше без ограничения: кнопкой влево/вправо или удерживая палец на краю
+     * (с разгоном), ползунок при этом стоит на краю. После него - снова меню дорожек.
+     */
     private fun showDelayDialog(titleRes: Int, currentMs: Int, onChange: (Int) -> Unit, onDismiss: () -> Unit) {
-        fun msAt(progress: Int) = progress * DelayLogic.STEP_MS - DelayLogic.MAX_MS
-        showLevelDialog(
-            max = 2 * DelayLogic.MAX_MS / DelayLogic.STEP_MS,
-            progress = (currentMs + DelayLogic.MAX_MS) / DelayLogic.STEP_MS,
-            title = { getString(titleRes) + ": " + formatDelay(msAt(it)) },
-            onChange = { onChange(msAt(it)) },
-            onDismiss = onDismiss
-        )
+        zoomDialog?.dismiss()
+        val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
+        zoomDialog = dialog
+        dialog.setContentView(R.layout.dialog_zoom_level)
+        val titleView = dialog.findViewById<TextView>(R.id.dialog_title)
+        val seekBar = dialog.findViewById<android.widget.SeekBar>(R.id.seek_zoom)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var value = currentMs
+        var syncing = false
+
+        fun set(ms: Int) {
+            value = ms
+            onChange(ms)
+            titleView.text = getString(titleRes) + ": " + formatDelay(ms)
+            syncing = true
+            seekBar.progress = DelayLogic.progressFor(ms)
+            syncing = false
+        }
+        // Палец держат на краю шкалы - значение идет дальше, пока не отпустят
+        var holdDir = 0
+        var holdTick = 0
+        val hold = object : Runnable {
+            override fun run() {
+                if (holdDir == 0) return
+                set(DelayLogic.shift(value, holdDir * DelayLogic.holdStepMs(holdTick++)))
+                handler.postDelayed(this, 100)
+            }
+        }
+        fun updateHold(progress: Int) {
+            val dir = when (progress) { 0 -> -1; DelayLogic.SCALE_STEPS -> 1; else -> 0 }
+            if (dir == holdDir) return
+            holdDir = dir
+            holdTick = 0
+            handler.removeCallbacks(hold)
+            if (dir != 0) handler.postDelayed(hold, 400)
+        }
+        seekBar.max = DelayLogic.SCALE_STEPS
+        seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (syncing || !fromUser) return
+                // Пока палец на краю и значение уже за краем, ползунок его не сбрасывает
+                val atEdgeBeyond = (progress == DelayLogic.SCALE_STEPS && value > DelayLogic.SCALE_MS) ||
+                    (progress == 0 && value < -DelayLogic.SCALE_MS)
+                if (!atEdgeBeyond) set(DelayLogic.valueFor(progress))
+                updateHold(progress)
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {
+                holdDir = 0
+                handler.removeCallbacks(hold)
+            }
+        })
+        // Влево/вправо - шаг 50 мс; у края значение идет дальше, ползунок стоит
+        seekBar.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    set(DelayLogic.step(value, if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1))
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (event.repeatCount == 0) dialog.dismiss()
+                    true
+                }
+                else -> false
+            }
+        }
+        // Значение можно ввести руками в мс: тап по строке или "вверх" и OK с пульта. Поле появляется только по нажатию.
+        titleView.isFocusable = true
+        titleView.isClickable = true
+        titleView.setBackgroundResource(R.drawable.bg_selector_menu_item)
+        titleView.setPadding(16, 8, 16, 8)
+        titleView.setOnClickListener {
+            val input = android.widget.EditText(requireContext()).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                setText(value.toString())
+                hint = getString(R.string.delay_ms_format, "±0")
+                setSelectAllOnFocus(true) // набор сразу заменяет старое число
+            }
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            val box = android.widget.FrameLayout(requireContext()).apply { setPadding(pad, 0, pad, 0); addView(input) }
+            val edit = android.app.AlertDialog.Builder(requireContext())
+                .setTitle(getString(titleRes) + ", " + getString(R.string.delay_ms_format, "").trim())
+                .setView(box)
+                .setPositiveButton(android.R.string.ok) { _, _ -> DelayLogic.parseMs(input.text.toString())?.let { set(it) } }
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            input.setOnEditorActionListener { _, _, _ ->
+                DelayLogic.parseMs(input.text.toString())?.let { set(it) }
+                edit.dismiss()
+                true
+            }
+            edit.setOnDismissListener { seekBar.requestFocus() }
+            edit.show()
+        }
+        titleView.text = getString(titleRes) + ": " + formatDelay(value)
+        syncing = true
+        seekBar.progress = DelayLogic.progressFor(value)
+        syncing = false
+        dialog.setOnDismissListener {
+            holdDir = 0
+            handler.removeCallbacks(hold)
+            onDismiss()
+        }
+        dialog.show()
+        seekBar.requestFocus()
     }
 
     private fun showZoomLevelDialog() {
@@ -1775,8 +1880,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 val track = viewModel.currentSubtitleTrack.value
                 track?.let { TrackLogic.buildTrackLabel(it, context) } ?: ""
             }
-            SettingType.AUDIO_DELAY -> DelayLogic.format(viewModel.audioDelayMs.value ?: 0, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
-            SettingType.SUBTITLE_DELAY -> DelayLogic.format(viewModel.subtitleDelayMs.value ?: 0, getString(R.string.delay_ms_format), getString(R.string.delay_s_format))
+            SettingType.AUDIO_DELAY -> formatDelay(viewModel.audioDelayMs.value ?: 0)
+            SettingType.SUBTITLE_DELAY -> formatDelay(viewModel.subtitleDelayMs.value ?: 0)
         }
 
         val color = when(type) {

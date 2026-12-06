@@ -74,6 +74,8 @@
     <string name="setting_subtitle_delay">Затрымка субцітраў</string>
     <string name="delay_ms_format">%s мс</string>
     <string name="delay_s_format">%s с</string>
+    <string name="delay_min_format">%1$s хв %2$s с</string>
+    <string name="delay_h_format">%1$s гадз %2$s хв %3$s с</string>
     <string name="setting_hue_l">Адценне (Левае)</string>
     <string name="setting_hue_r">Адценне (Правае)</string>
     <string name="setting_leak_l">Уцечка (Левае)</string>
