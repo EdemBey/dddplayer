@@ -605,7 +605,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
     private var sheetFlagsAdded = false
-    private val portraitLayout by lazy { PortraitLayout(ui) }
+    private val portraitLayout by lazy { PortraitLayout(ui) { timerController.resetControlsTimer() } }
 
     private fun isPortrait(): Boolean {
         val c = resources.configuration

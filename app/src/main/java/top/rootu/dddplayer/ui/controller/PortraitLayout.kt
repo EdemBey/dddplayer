@@ -13,10 +13,21 @@ import top.rootu.dddplayer.R
  * меняются кодом, а исходные (альбомные, они же ТВ) запоминаются и возвращаются как были.
  * ConstraintSet не используем: он заодно сбрасывает видимость кнопок.
  */
-class PortraitLayout(private val ui: PlayerUiController) {
+class PortraitLayout(private val ui: PlayerUiController, private val onInteract: () -> Unit) {
     private val saved = HashMap<View, ViewGroup.LayoutParams>()
     private val savedGravity = HashMap<LinearLayout, Int>()
     private var portrait = false
+    private var handle: View? = null
+    private var savedPaddingTop = 0
+
+    /** Вертикаль: вторая и третья строки кнопок спрятаны, их достают свайпом вверх по панели (или касанием ручки). */
+    private fun setExpanded(expanded: Boolean) {
+        val c = ui.controlsView
+        c.findViewById<View>(R.id.right_controls).visibility = if (expanded) View.VISIBLE else View.GONE
+        c.findViewById<View>(R.id.left_controls).visibility = if (expanded) View.VISIBLE else View.GONE
+    }
+
+    private fun isExpanded() = ui.controlsView.findViewById<View>(R.id.right_controls).visibility == View.VISIBLE
 
     fun apply(portrait: Boolean) {
         if (portrait == this.portrait) return
@@ -25,6 +36,12 @@ class PortraitLayout(private val ui: PlayerUiController) {
             applyTopPanel()
             applyControls()
         } else {
+            ui.onControlsHidden = null
+            ui.controlsView.setOnTouchListener(null)
+            handle?.let { (ui.controlsView as ViewGroup).removeView(it) }
+            handle = null
+            ui.controlsView.setPadding(ui.controlsView.paddingLeft, savedPaddingTop, ui.controlsView.paddingRight, ui.controlsView.paddingBottom)
+            setExpanded(true)
             saved.forEach { (v, lp) -> v.layoutParams = lp }
             saved.clear()
             savedGravity.forEach { (v, g) -> v.gravity = g }
@@ -123,5 +140,47 @@ class PortraitLayout(private val ui: PlayerUiController) {
         left.gravity = Gravity.CENTER
         ui.buttonUpdate.maxLines = 1
         ui.buttonUpdate.isSingleLine = true
+        addSwipeHandle(controls as ConstraintLayout, dp)
+    }
+
+    /** Ручка сверху панели, как у шторок Android: подсказывает, что панель вытягивается. */
+    private fun addSwipeHandle(root: ConstraintLayout, dp: Float) {
+        savedPaddingTop = root.paddingTop
+        root.setPadding(root.paddingLeft, (24 * dp).toInt(), root.paddingRight, root.paddingBottom)
+        val h = View(root.context).apply {
+            id = View.generateViewId()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 2 * dp
+                setColor(0x80FFFFFF.toInt())
+            }
+        }
+        // Касание шире самой полоски: 4dp пальцем не попасть
+        val hit = android.widget.FrameLayout(root.context).apply {
+            id = View.generateViewId()
+            addView(h, android.widget.FrameLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt(), Gravity.CENTER))
+            setOnClickListener { setExpanded(!isExpanded()); onInteract() }
+        }
+        root.addView(hit, ConstraintLayout.LayoutParams((96 * dp).toInt(), (24 * dp).toInt()).apply {
+            topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+            startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            topMargin = -(24 * dp).toInt()
+        })
+        handle = hit
+        setExpanded(false)
+        ui.onControlsHidden = { setExpanded(false) }
+        val slop = android.view.ViewConfiguration.get(root.context).scaledTouchSlop * 2
+        var downY = 0f
+        root.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> downY = e.rawY
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dy = e.rawY - downY
+                    if (dy < -slop) { setExpanded(true); onInteract() }
+                    else if (dy > slop) { setExpanded(false); onInteract() }
+                }
+            }
+            true
+        }
     }
 }
