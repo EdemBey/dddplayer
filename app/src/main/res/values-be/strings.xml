@@ -27,6 +27,7 @@
     <string name="aspect_ratio_auto">Як у відэа</string>
     <string name="playback_zoom_scale">Павялічыць на %d%%</string>
     <string name="picture_in_picture">Відарыс у відарысе</string>
+    <string name="rotate_screen">Паварот экрана</string>
     <string name="playback_zoom_percent">Маштаб: %d%%</string>
 
     <!-- Рэжымы маштабавання -->

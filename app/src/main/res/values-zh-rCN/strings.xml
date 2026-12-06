@@ -28,6 +28,7 @@
     <string name="aspect_ratio_auto">原始</string>
     <string name="playback_zoom_scale">放大 %d%%</string>
     <string name="picture_in_picture">画中画</string>
+    <string name="rotate_screen">旋转屏幕</string>
     <string name="playback_zoom_percent">缩放比例: %d%%</string>
 
     <!-- 缩放模式 -->

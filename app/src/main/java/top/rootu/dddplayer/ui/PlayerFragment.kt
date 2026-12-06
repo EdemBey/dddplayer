@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.opengl.GLSurfaceView
 import android.os.Bundle
@@ -50,6 +52,8 @@ import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.AnaglyphLogic
+import top.rootu.dddplayer.logic.OrientationLogic
+import top.rootu.dddplayer.ui.controller.PortraitLayout
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.StereoFormatLogic
 import top.rootu.dddplayer.logic.TorrentLogic
@@ -599,6 +603,61 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             currentSwipeTargetIsNext = null
         }
     }
+    private val portraitLayout by lazy { PortraitLayout(ui) }
+
+    private fun isPortrait(): Boolean {
+        val c = resources.configuration
+        return c.screenWidthDp < c.screenHeightDp
+    }
+
+    /** Кнопка поворота экрана - только на сенсорных устройствах, не на ТВ. Режим живет до закрытия плеера. */
+    private fun setupRotateButton() {
+        val ctx = requireContext()
+        val isTv = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+        ui.buttonRotate.isVisible = !isTv
+        if (isTv) return
+        updateRotateIcon()
+        ui.buttonRotate.setOnClickListener {
+            val act = requireActivity()
+            act.requestedOrientation = OrientationLogic.next(act.requestedOrientation, isPortrait())
+            updateRotateIcon()
+            timerController.resetControlsTimer()
+        }
+    }
+
+    private fun updateRotateIcon() {
+        val locked = OrientationLogic.isLocked(requireActivity().requestedOrientation)
+        ui.buttonRotate.setImageResource(if (locked) R.drawable.ic_screen_lock_rotation else R.drawable.ic_screen_rotation)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (_ui == null) return
+        portraitLayout.apply(isPortrait())
+        updateRotateIcon()
+        if (sideMenuDialog?.isShowing == true) applySideMenuWindow()
+    }
+
+    /** Вертикальный экран: меню снизу на всю ширину (шторка), чтобы видео оставалось видно. Иначе справа, как раньше. */
+    private fun applySideMenuWindow() {
+        val dialog = sideMenuDialog ?: return
+        val root = dialog.findViewById<View>(R.id.side_menu_root) ?: return
+        val portrait = isPortrait()
+        root.layoutParams = root.layoutParams.apply {
+            width = if (portrait) ViewGroup.LayoutParams.MATCH_PARENT else (400 * resources.displayMetrics.density).toInt()
+        }
+        dialog.window?.apply {
+            if (portrait) {
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.55f).toInt())
+                setGravity(Gravity.BOTTOM)
+            } else {
+                setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setGravity(Gravity.END)
+            }
+        }
+    }
+
     private fun setupControls() {
         // Долгое нажатие на подробности ошибки копирует их (чтобы приложить к issue)
         ui.errorDetails.setOnLongClickListener {
@@ -608,6 +667,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             true
         }
         updateControlButtonsVisibility()
+        setupRotateButton()
+        portraitLayout.apply(isPortrait())
         ui.buttonBack.setOnClickListener { requireActivity().finish() }
         ui.skipSegmentButton.setOnClickListener { viewModel.skipActiveSegment() }
         ui.buttonPip.setOnClickListener {
@@ -1267,6 +1328,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
         }
 
+        applySideMenuWindow()
         sideMenuDialog?.show()
     }
 

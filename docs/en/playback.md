@@ -152,3 +152,20 @@ Media3 does not expose container chapters, so the player reads them itself:
 `Chapters` is not always in the first megabytes: in some releases it sits after the clusters (for example, at the 50th MB). `SeekHead` gives the exact offset, and the fallback walk repeats the behavior of a full EBML parser.
 
 The parser is covered by unit tests (`ChapterParserTest`): nested `ChapterAtom`, `SeekHead` beyond the window, a secondary `SeekHead`, a walk without `SeekHead`, mojibake and MP4 `chpl`.
+
+## Portrait and the rotate button (phones)
+
+The activity declares `fullUser` and handles `orientation|screenSize` itself, so rotation does not restart playback and
+`layout-port` is not re-applied. `PlayerFragment.onConfigurationChanged` calls `PortraitLayout.apply` (when width < height),
+which changes the `ConstraintLayout`/`LinearLayout` params in code and restores the saved landscape ones on the way back
+(landscape and TV are untouched):
+
+- top panel: poster, title (one line) and clock on the first row, the format/audio/subtitle chips on a second full-width row;
+- bottom panel: seek row, transport row (chapters, rewind, play/pause, forward), a row of secondary buttons
+  (speed, zoom, PiP, quality, playlist, audio, subtitles, rotate, settings), then the version/update button on one line;
+- side menus become a bottom sheet: full width, 55% of the height (`applySideMenuWindow`), so the video stays visible.
+
+The **rotate button** (`button_rotate`) is hidden on TV (`FEATURE_LEANBACK` / `UI_MODE_TYPE_TELEVISION`). A tap from "auto"
+(`SCREEN_ORIENTATION_FULL_USER`, as in the manifest) locks the opposite of the current orientation (portrait -> landscape,
+landscape -> portrait, sensor-flippable); a tap in a locked state returns to auto. The icon shows the lock. The mode lives
+for the session only (`OrientationLogic`, covered by `OrientationLogicTest`).

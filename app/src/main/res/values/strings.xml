@@ -34,6 +34,7 @@
     <string name="playback_zoom_percent">Zoom: %d%%</string>
     <string name="playback_zoom_scale">Scale %d%%</string>
     <string name="picture_in_picture">Picture-in-picture</string>
+    <string name="rotate_screen">Rotate screen</string>
 
     <!-- Zoom modes -->
     <string name="resize_mode_fit">Fit</string>
