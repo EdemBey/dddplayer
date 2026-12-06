@@ -25,6 +25,7 @@ import android.view.ScaleGestureDetector
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
@@ -603,6 +604,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             currentSwipeTargetIsNext = null
         }
     }
+    private var sheetFlagsAdded = false
     private val portraitLayout by lazy { PortraitLayout(ui) }
 
     private fun isPortrait(): Boolean {
@@ -651,9 +653,16 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             if (portrait) {
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.55f).toInt())
                 setGravity(Gravity.BOTTOM)
+                // Окно ниже экрана: без этого флага касание над шторкой не закрывает меню
+                addFlags(WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+                sheetFlagsAdded = true
             } else {
                 setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 setGravity(Gravity.END)
+                if (sheetFlagsAdded) {
+                    clearFlags(WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+                    sheetFlagsAdded = false
+                }
             }
         }
     }
