@@ -26,7 +26,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.os.LocaleListCompat
 import androidx.core.net.toUri
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.children
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -85,6 +87,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
     )
     private val categoryViews = mutableListOf<View>()
     private var selectedCategory = -1
+    // Узкий экран (телефон в портрете): список категорий и настройки категории по очереди, а не рядом
+    private val narrow by lazy { resources.configuration.screenWidthDp < 600 }
+    private var showingDetail = false
     // Последний пункт с фокусом в каждой категории: при возврате в категорию фокус встает на него
     private val lastFocusedInCategory = mutableMapOf<Int, View>()
 
@@ -270,6 +275,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         bindViews()
         setupCategories(savedInstanceState?.getInt(STATE_CATEGORY) ?: 0)
         setupListeners()
+        if (narrow) setupNarrowLayout(savedInstanceState?.getBoolean(STATE_DETAIL) ?: false)
         observeViewModel()
         // После пересоздания (смена языка) пункт из интента повторно не открываем
         handleInitialFocus(if (savedInstanceState == null) intent.getIntExtra("FOCUS_ITEM_ID", 0) else 0)
@@ -280,7 +286,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         // "Назад" из настроек категории возвращает к списку категорий, из списка - закрывает экран
         onBackPressedDispatcher.addCallback(this) {
-            if (isInSettingsContent(currentFocus)) {
+            if (narrow && showingDetail) {
+                showDetail(false)
+            } else if (isInSettingsContent(currentFocus)) {
                 categoryViews[selectedCategory].requestFocus()
             } else {
                 finish()
@@ -291,6 +299,49 @@ class GlobalSettingsActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_CATEGORY, selectedCategory)
+        outState.putBoolean(STATE_DETAIL, showingDetail)
+    }
+
+    /** Телефон в портрете: список на всю ширину, поля 16dp; настройки категории открываются поверх списка. */
+    private fun setupNarrowLayout(detail: Boolean) {
+        val dp = resources.displayMetrics.density
+        findViewById<View>(R.id.settings_app_icon).updateLayoutParams<ConstraintLayout.LayoutParams> { marginStart = (16 * dp).toInt() }
+        btnClose.updateLayoutParams<ConstraintLayout.LayoutParams> { marginEnd = (8 * dp).toInt() }
+        findViewById<View>(R.id.settings_categories_scroll).updateLayoutParams<ConstraintLayout.LayoutParams> {
+            width = 0
+            marginStart = (16 * dp).toInt()
+            marginEnd = (16 * dp).toInt()
+            endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+        }
+        findViewById<View>(R.id.settings_divider).isVisible = false
+        scrollView.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            startToEnd = ConstraintLayout.LayoutParams.UNSET
+            startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            marginStart = (16 * dp).toInt()
+            marginEnd = (16 * dp).toInt()
+        }
+        findViewById<ImageView>(R.id.settings_app_icon).setOnClickListener { if (showingDetail) showDetail(false) }
+        showDetail(detail)
+    }
+
+    private fun showDetail(detail: Boolean) {
+        showingDetail = detail
+        val icon = findViewById<ImageView>(R.id.settings_app_icon)
+        val title = findViewById<TextView>(R.id.settings_header)
+        findViewById<View>(R.id.settings_categories_scroll).isVisible = !detail
+        scrollView.isVisible = detail
+        icon.isClickable = detail
+        icon.contentDescription = if (detail) getString(R.string.close_settings) else null
+        if (detail) {
+            icon.setImageResource(R.drawable.ic_arrow_back)
+            icon.imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.tv_white))
+            title.setText(categories[selectedCategory].titleRes)
+        } else {
+            icon.setImageResource(R.mipmap.ic_launcher_round)
+            icon.imageTintList = null
+            title.setText(R.string.pref_title)
+            categoryViews[selectedCategory].requestFocus()
+        }
     }
 
     private fun setupCategories(initialCategory: Int) {
@@ -301,7 +352,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
             view.findViewById<TextView>(R.id.category_title).setText(category.titleRes)
             // Пульт: фокус на категории сразу показывает ее настройки
             view.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) selectCategory(index) }
-            view.setOnClickListener { selectCategory(index) }
+            view.setOnClickListener {
+                selectCategory(index)
+                if (narrow) showDetail(true)
+            }
             // Вправо - к настройкам категории
             view.setOnKeyListener { _, keyCode, event ->
                 keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && event.action == KeyEvent.ACTION_DOWN && focusFirstSetting()
@@ -1473,7 +1527,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
         if (viewToFocus != null) {
             // Открываем категорию, в которой находится пункт
             val categoryIndex = categories.indexOfFirst { isDescendant(viewToFocus, findViewById(it.sectionId)) }
-            if (categoryIndex != -1) selectCategory(categoryIndex)
+            if (categoryIndex != -1) {
+                selectCategory(categoryIndex)
+                if (narrow) showDetail(true)
+            }
             viewToFocus.post {
                 // requestFocus сам прокручивает список к пункту
                 viewToFocus.requestFocus()
@@ -1731,6 +1788,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
     private companion object {
         const val STATE_CATEGORY = "settings_category"
+        const val STATE_DETAIL = "settings_detail"
     }
 
     override fun onDestroy() {
