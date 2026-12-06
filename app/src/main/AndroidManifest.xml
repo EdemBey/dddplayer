@@ -53,7 +53,7 @@
             android:name=".ui.PlayerActivity"
             android:exported="true"
             android:taskAffinity="top.rootu.dddplayer.player"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation">
@@ -390,12 +390,12 @@
         <activity
             android:name=".ui.GlobalSettingsActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
             android:name=".ui.calibration.CalibrationWizardActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
             android:name=".ui.FileBrowserActivity"
@@ -403,7 +403,7 @@
             android:icon="@mipmap/ic_launcher"
             android:logo="@mipmap/ic_launcher"
             android:banner="@drawable/tv_banner"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:windowSoftInputMode="adjustNothing"
             android:theme="@style/Theme.AppCompat.NoActionBar">
 
@@ -422,17 +422,17 @@
         <activity
             android:name=".ui.DeviceInfoActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
             android:name=".ui.SubtitleStyleActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
             android:name=".ui.CrashActivity"
             android:theme="@style/Theme.AppCompat.NoActionBar"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:process=":crash" /> <!-- Отдельный процесс, чтобы гарантированно запуститься -->
         <provider
             android:name="androidx.core.content.FileProvider"
