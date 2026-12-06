@@ -43,6 +43,23 @@ object HomeLogic {
         return if (location.isNotEmpty() && objectId.isNotEmpty()) location to objectId else null
     }
 
+    private val SCHEME_PREFIX = Regex("^(?:[a-zA-Z][a-zA-Z0-9+.-]*://|(?i:magnet|content|file):)")
+
+    /** Дополняет адрес без схемы префиксом http://, обрезая пробелы по краям. */
+    fun normalizeStreamUrl(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (SCHEME_PREFIX.containsMatchIn(trimmed)) trimmed else "http://$trimmed"
+    }
+
+    /** Имя по умолчанию для одиночного сетевого потока: имя файла в пути или хост. */
+    fun defaultStreamTitle(url: String): String {
+        val uri = Uri.parse(url)
+        return uri.lastPathSegment?.takeIf { it.isNotBlank() }
+            ?: uri.host?.takeIf { it.isNotBlank() }
+            ?: url
+    }
+
     /** Имя по умолчанию для плейлиста по ссылке: хост или имя файла. */
     fun defaultPlaylistName(url: String): String {
         val uri = Uri.parse(url)

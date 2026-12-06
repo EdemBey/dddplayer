@@ -498,6 +498,12 @@
     <string name="home_delete" tools:ignore="ButtonCase">DELETE</string>
     <string name="home_unavailable">Source is not available (for example, the USB drive is disconnected)</string>
     <string name="home_network">Network</string>
+    <string name="home_url_open">Open network video</string>
+    <string name="home_url_open_desc">Direct video link, HLS/DASH stream, M3U or magnet</string>
+    <string name="home_url_hint">https://… or magnet:?…</string>
+    <string name="home_url_paste">Paste</string>
+    <string name="home_url_play">Open</string>
+    <string name="home_url_empty">Enter a video link</string>
     <string name="home_dlna_server">DLNA media server</string>
     <string name="home_dlna_searching">Searching for media servers…</string>
     <string name="home_dlna_not_found">No media servers found. Search again</string>

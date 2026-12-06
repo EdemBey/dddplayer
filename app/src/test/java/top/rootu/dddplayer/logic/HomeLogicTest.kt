@@ -45,4 +45,20 @@ class HomeLogicTest {
         assertEquals("http://192.168.1.10:8200/rootDesc.xml" to "64$1", HomeLogic.parseDlnaSource(source))
         assertEquals(null, HomeLogic.parseDlnaSource("http://only-location"))
     }
+
+    @Test
+    fun `normalize stream url keeps schemes and adds http when missing`() {
+        assertEquals("", HomeLogic.normalizeStreamUrl("   "))
+        assertEquals("https://example.com/a.mp4", HomeLogic.normalizeStreamUrl("  https://example.com/a.mp4 "))
+        assertEquals("rtsp://192.168.1.5:554/live", HomeLogic.normalizeStreamUrl("rtsp://192.168.1.5:554/live"))
+        assertEquals("magnet:?xt=urn:btih:abcdef", HomeLogic.normalizeStreamUrl("magnet:?xt=urn:btih:abcdef"))
+        assertEquals("http://192.168.1.10:8080/video.mkv", HomeLogic.normalizeStreamUrl("192.168.1.10:8080/video.mkv"))
+        assertEquals("http://example.com/stream.m3u8", HomeLogic.normalizeStreamUrl("example.com/stream.m3u8"))
+    }
+
+    @Test
+    fun `default stream title prefers file segment then host`() {
+        assertEquals("BigBuckBunny.mp4", HomeLogic.defaultStreamTitle("https://example.com/videos/BigBuckBunny.mp4"))
+        assertEquals("live.example.com", HomeLogic.defaultStreamTitle("https://live.example.com/"))
+    }
 }

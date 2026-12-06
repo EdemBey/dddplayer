@@ -45,7 +45,7 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   Main screen: "Continue watching" (history by source: a folder or a playlist, `HistoryEntry`;
   an episode in the same folder replaces the entry instead of adding a new one; the first 3 are shown, the rest are under "All history"),
   playlists by link (`SavedPlaylist`, add/edit/delete, the former `startup_playlist_uri` is migrated here),
-  storages, SMB network folders and DLNA media servers. The player receives the source via the internal `IntentUtils.EXTRA_HISTORY_*` keys and updates the history
+  storages, opening a network video by link, SMB network folders and DLNA media servers. The player receives the source via the internal `IntentUtils.EXTRA_HISTORY_*` keys and updates the history
   on video change and on save (`PlayerViewModel.updateWatchHistory`); videos opened by other apps do not get into the
   history. File browser: internal storage, SD, USB (roots — `StorageRoots`,
   filter and natural sort — `FileBrowserLogic`). The videos of a folder are passed to the player as a playlist via

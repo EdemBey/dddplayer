@@ -464,6 +464,12 @@
     <string name="home_delete">ВЫДАЛІЦЬ</string>
     <string name="home_unavailable">Крыніца недаступная (напрыклад, USB-дыск адключаны)</string>
     <string name="home_network">Сетка</string>
+    <string name="home_url_open">Адкрыць відэа па спасылцы</string>
+    <string name="home_url_open_desc">Прамая спасылка на відэа, паток HLS/DASH, M3U або magnet</string>
+    <string name="home_url_hint">https://… або magnet:?…</string>
+    <string name="home_url_paste">Уставіць</string>
+    <string name="home_url_play">Адкрыць</string>
+    <string name="home_url_empty">Укажыце спасылку на відэа</string>
     <string name="home_dlna_server">Медыясервер DLNA</string>
     <string name="home_dlna_searching">Пошук медыясервераў…</string>
     <string name="home_dlna_not_found">Медыясерверы не знойдзены. Шукаць зноў</string>

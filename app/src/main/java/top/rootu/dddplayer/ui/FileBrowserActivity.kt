@@ -3,6 +3,7 @@ package top.rootu.dddplayer.ui
 import android.Manifest
 import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,6 +16,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -67,7 +69,7 @@ class FileBrowserActivity : AppCompatActivity() {
 
     private enum class RowType {
         HEADER, HISTORY, HISTORY_TOGGLE, TORRENT, TORRENTS_ALL, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
-        DLNA_SERVER, DLNA_SEARCH, SMB_SERVER, ADD_SMB, PARENT, DIR, VIDEO, PLAYLIST, DLNA_FOLDER, DLNA_VIDEO,
+        OPEN_URL, DLNA_SERVER, DLNA_SEARCH, SMB_SERVER, ADD_SMB, PARENT, DIR, VIDEO, PLAYLIST, DLNA_FOLDER, DLNA_VIDEO,
         SMB_DIR, SMB_VIDEO
     }
 
@@ -362,6 +364,7 @@ class FileBrowserActivity : AppCompatActivity() {
         roots.forEach { result.add(Row(RowType.STORAGE, it.title, it.path, it.path)) }
 
         result.add(Row(RowType.HEADER, getString(R.string.home_network), "", ""))
+        result.add(Row(RowType.OPEN_URL, getString(R.string.home_url_open), getString(R.string.home_url_open_desc), "open_url"))
         repository.getSmbServers().forEach { server ->
             result.add(Row(RowType.SMB_SERVER, server.name, server.address, "smb_server:${server.id}", server))
         }
@@ -481,6 +484,7 @@ class FileBrowserActivity : AppCompatActivity() {
             }
             RowType.TORRENTS_ALL -> open(Location.Torrents)
             RowType.ADD_PLAYLIST -> showPlaylistDialog(null)
+            RowType.OPEN_URL -> showOpenUrlDialog()
             RowType.ACCESS -> requestAllFilesAccess()
             RowType.STORAGE, RowType.DIR -> open(Location.Local(row.path))
             RowType.DLNA_SERVER -> (row.data as DlnaServer).let {
@@ -645,6 +649,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 playerIntent(listOf(Uri.parse(entry.source)), listOf(entry.sourceName), 0, source, titlesAreNames = true)
                     .putExtra(IntentUtils.EXTRA_START_URI, entry.uri)
             )
+            HistoryEntry.KIND_URL -> playStreamUrl(entry.source)
             else -> playUrl(entry.source, source)
         }
     }
@@ -673,6 +678,15 @@ class FileBrowserActivity : AppCompatActivity() {
         val intent = playerIntent(listOf(Uri.parse(url)), listOf(source.name), 0, source, titlesAreNames = true)
             .putExtra(IntentUtils.EXTRA_FORCE_M3U, true)
         startActivity(intent)
+    }
+
+    // Одиночное сетевое видео или поток по ссылке (без принудительной загрузки как M3U)
+    private fun playStreamUrl(url: String) {
+        val uri = Uri.parse(url)
+        val title = HomeLogic.defaultStreamTitle(url)
+        val host = uri.host?.takeIf { it.isNotBlank() }.orEmpty()
+        val source = HistorySource(HistoryEntry.KIND_URL, url, host)
+        startActivity(playerIntent(listOf(uri), listOf(title), 0, source, titlesAreNames = true))
     }
 
     private fun play(uris: List<Uri>, fileNames: List<String>, startIndex: Int, source: HistorySource) {
@@ -740,6 +754,54 @@ class FileBrowserActivity : AppCompatActivity() {
         }
         dialog.show()
         (if (playlist == null) editUrl else editName).requestFocus()
+    }
+
+    // Открытие разовой сетевой ссылки на видео, поток или magnet
+    private fun showOpenUrlDialog() {
+        val dialog = Dialog(this, R.style.Theme_App_Dialog)
+        dialog.setContentView(R.layout.dialog_saved_playlist)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        val title = dialog.findViewById<TextView>(R.id.dialog_title)
+        val editName = dialog.findViewById<EditText>(R.id.edit_name)
+        val editUrl = dialog.findViewById<EditText>(R.id.edit_url)
+        val btnPaste = dialog.findViewById<Button>(R.id.btn_delete)
+        val btnSave = dialog.findViewById<Button>(R.id.btn_save)
+
+        title.setText(R.string.home_url_open)
+        editName.isVisible = false
+        editUrl.setHint(R.string.home_url_hint)
+        btnPaste.isVisible = true
+        btnPaste.setText(R.string.home_url_paste)
+        btnSave.setText(R.string.home_url_play)
+
+        btnPaste.setOnClickListener {
+            val clip = (getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                editUrl.setText(text)
+                editUrl.setSelection(text.length)
+            }
+        }
+        dialog.findViewById<Button>(R.id.btn_cancel).setOnClickListener { dialog.dismiss() }
+        btnSave.setOnClickListener {
+            val url = HomeLogic.normalizeStreamUrl(editUrl.text.toString())
+            if (url.isEmpty()) {
+                Toast.makeText(this, R.string.home_url_empty, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            playStreamUrl(url)
+        }
+        editUrl.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+            ) {
+                btnSave.performClick()
+                true
+            } else false
+        }
+        dialog.show()
+        editUrl.requestFocus()
     }
 
     // ==================== СЕТЕВЫЕ ПАПКИ SMB ====================
@@ -846,6 +908,7 @@ class FileBrowserActivity : AppCompatActivity() {
                     RowType.HEADER, RowType.HISTORY -> R.drawable.ic_play_arrow
                     RowType.HISTORY_TOGGLE, RowType.TORRENT, RowType.TORRENTS_ALL, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
                     RowType.ADD_PLAYLIST -> R.drawable.ic_add
+                    RowType.OPEN_URL -> R.drawable.ic_link
                     RowType.ACCESS -> R.drawable.ic_lock_open
                     RowType.STORAGE -> R.drawable.ic_storage
                     RowType.DLNA_SERVER -> R.drawable.ic_dlna

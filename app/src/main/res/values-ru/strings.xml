@@ -495,6 +495,12 @@
     <string name="home_delete">УДАЛИТЬ</string>
     <string name="home_unavailable">Источник недоступен (например, USB-диск отключен)</string>
     <string name="home_network">Сеть</string>
+    <string name="home_url_open">Открыть видео по ссылке</string>
+    <string name="home_url_open_desc">Прямая ссылка на видео, поток HLS/DASH, M3U или magnet</string>
+    <string name="home_url_hint">https://… или magnet:?…</string>
+    <string name="home_url_paste">Вставить</string>
+    <string name="home_url_play">Открыть</string>
+    <string name="home_url_empty">Укажите ссылку на видео</string>
     <string name="home_dlna_server">Медиасервер DLNA</string>
     <string name="home_dlna_searching">Поиск медиасерверов…</string>
     <string name="home_dlna_not_found">Медиасерверы не найдены. Искать снова</string>

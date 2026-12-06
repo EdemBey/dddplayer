@@ -464,6 +464,12 @@
     <string name="home_delete">ВИДАЛИТИ</string>
     <string name="home_unavailable">Джерело недоступне (наприклад, USB-диск від’єднано)</string>
     <string name="home_network">Мережа</string>
+    <string name="home_url_open">Відкрити відео за посиланням</string>
+    <string name="home_url_open_desc">Пряме посилання на відео, потік HLS/DASH, M3U або magnet</string>
+    <string name="home_url_hint">https://… або magnet:?…</string>
+    <string name="home_url_paste">Вставити</string>
+    <string name="home_url_play">Відкрити</string>
+    <string name="home_url_empty">Вкажіть посилання на відео</string>
     <string name="home_dlna_server">Медіасервер DLNA</string>
     <string name="home_dlna_searching">Пошук медіасерверів…</string>
     <string name="home_dlna_not_found">Медіасервери не знайдено. Шукати знову</string>

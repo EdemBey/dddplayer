@@ -53,5 +53,7 @@ data class HistoryEntry(
         const val KIND_SMB = "smb"
         // Раздача: source - ссылка magnet/.torrent, uri - серия (torrent://)
         const val KIND_TORRENT = "torrent"
+        // Одиночная ссылка на видео или поток (HTTP/HTTPS, HLS, RTSP)
+        const val KIND_URL = "url"
     }
 }
