@@ -153,4 +153,13 @@ class TrackLogicTest {
         // Нет такого языка - решает автовключение
         assertNull(TrackLogic.findSubtitleIndex(options, TrackLogic.subtitleTrackSignature(named("X", "de"))!!))
     }
+
+    @Test
+    fun `failed video decoder is excluded only when a fallback decoder remains`() {
+        val decoders = listOf("c2.goldfish.hevc.decoder", "c2.android.hevc.decoder")
+        assertEquals(true, TrackLogic.canExcludeFailedDecoder("c2.goldfish.hevc.decoder", decoders, emptySet()))
+        assertEquals(false, TrackLogic.canExcludeFailedDecoder("c2.android.hevc.decoder", decoders, setOf("c2.goldfish.hevc.decoder")))
+        assertEquals(false, TrackLogic.canExcludeFailedDecoder("c2.goldfish.hevc.decoder", listOf("c2.goldfish.hevc.decoder"), emptySet()))
+        assertEquals(false, TrackLogic.canExcludeFailedDecoder(null, decoders, emptySet()))
+    }
 }

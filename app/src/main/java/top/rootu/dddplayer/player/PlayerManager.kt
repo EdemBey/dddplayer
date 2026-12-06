@@ -73,6 +73,8 @@ import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
+import top.rootu.dddplayer.logic.DolbyVisionLogic
+import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.logic.M3uParser
 import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorrentLogic
@@ -346,6 +348,34 @@ class PlayerManager(
      * MediaCodec к нему уже не подключится (SurfaceUtils err -22). Сбрасывает тот, кто выдал Surface заново.
      */
     var surfaceHeldBySoftwareDecoder = false
+    private val failedVideoDecoders = mutableSetOf<String>()
+    private var currentMapDvToHevc = false
+
+    fun clearFailedVideoDecoders() {
+        failedVideoDecoders.clear()
+    }
+
+    /**
+     * Исключает декодер, упавший в ходе декодирования, если для этого формата остается хотя бы один другой MediaCodec.
+     */
+    fun excludeFailedVideoDecoder(codecName: String?, format: Format?): Boolean {
+        val rawMime = format?.sampleMimeType ?: return false
+        val mime = if (currentMapDvToHevc && rawMime == MimeTypes.VIDEO_DOLBY_VISION &&
+            DolbyVisionLogic.canPlayAsHevc(format.codecs)
+        ) {
+            MimeTypes.VIDEO_H265
+        } else {
+            rawMime
+        }
+        val available = try {
+            MediaCodecUtil.getDecoderInfos(mime, false, false).map { it.name }
+        } catch (_: MediaCodecUtil.DecoderQueryException) {
+            emptyList()
+        }
+        if (!TrackLogic.canExcludeFailedDecoder(codecName, available, failedVideoDecoders)) return false
+        failedVideoDecoders.add(codecName!!)
+        return true
+    }
 
     fun initializePlayer() {
         if (exoPlayer != null) {
@@ -365,6 +395,7 @@ class PlayerManager(
             SettingsRepository.DV_MODE_AUTO, SettingsRepository.DV_MODE_CONVERT -> !dvSupported
             else -> false
         }
+        currentMapDvToHevc = mapDvToHevc
         val mediaCodecSelector = if (mapDvToHevc) {
             MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 var finalMimeType = mimeType
@@ -476,7 +507,8 @@ class PlayerManager(
                         .setEventListener(eventListener)
                         .setMaxDroppedFramesToNotify(DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY),
                     mapDvToHevc,
-                    settingsRepo.getSpeedFps()
+                    settingsRepo.getSpeedFps(),
+                    failedVideoDecoders
                 )
             }
 

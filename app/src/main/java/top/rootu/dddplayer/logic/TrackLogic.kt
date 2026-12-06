@@ -335,4 +335,17 @@ object TrackLogic {
 
         return ""
     }
+
+    /**
+     * Можно ли исключить декодер [codecName], упавший во время воспроизведения: да, если он еще не исключен
+     * и среди [availableDecoders] остается хотя бы один другой декодер.
+     */
+    fun canExcludeFailedDecoder(
+        codecName: String?,
+        availableDecoders: List<String>,
+        alreadyExcluded: Set<String>
+    ): Boolean {
+        if (codecName.isNullOrBlank() || codecName in alreadyExcluded) return false
+        return availableDecoders.any { it != codecName && it !in alreadyExcluded }
+    }
 }

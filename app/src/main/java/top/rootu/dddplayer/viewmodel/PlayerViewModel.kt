@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
+import androidx.media3.exoplayer.video.MediaCodecVideoDecoderException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlin.concurrent.thread
@@ -967,10 +968,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             when (trackType) {
                 C.TRACK_TYPE_VIDEO -> {
+                    val decoderError = error.cause as? MediaCodecVideoDecoderException
                     if (playerManager.surfaceHeldBySoftwareDecoder) {
                         // Один раз с новым Surface: экран меняет его синхронно, до prepare ниже
                         playerManager.surfaceHeldBySoftwareDecoder = false
                         Log.w(TAG, "Video decoder failed after dav1d. Retrying with a new surface...")
+                        _resetVideoSurface.value = Event(Unit)
+                    } else if (decoderError != null &&
+                        playerManager.excludeFailedVideoDecoder(decoderError.codecInfo?.name, error.rendererFormat)
+                    ) {
+                        // Декодер прошел configure, но упал на первых кадрах (например, аппаратный 8-битный HEVC на Main 10)
+                        Log.w(TAG, "Video decoder ${decoderError.codecInfo?.name} failed during playback. Retrying with fallback decoder...")
                         _resetVideoSurface.value = Event(Unit)
                     } else if (revertUrlQuality()) {
                         return true
@@ -1013,6 +1021,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             urlQualityBeforeSwitch = null
             failedCdnHosts.clear()
             cdnFailoverCount = 0
+            playerManager.clearFailedVideoDecoders()
         }
         afrAppliedForCurrentItem = false
         fpsDetector.stop()
@@ -1631,6 +1640,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         hlsFallbackTried.clear()
         failedCdnHosts.clear()
         cdnFailoverCount = 0
+        playerManager.clearFailedVideoDecoders()
         _currentPlaylist.value = indexedItems
         _isM3uPlaylist.value = isM3u
         _isSessionLive.value = false

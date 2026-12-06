@@ -34,7 +34,9 @@ class PlayerVideoRenderer(
     builder: MediaCodecVideoRenderer.Builder,
     private val mapDvToHevc: Boolean,
     /** Частота кадров на ускорении из настроек: авто ([HighSpeedFrameLogic.DropDetector]), выкл или фиксированный предел */
-    private val speedFps: Int
+    private val speedFps: Int,
+    /** Декодеры, упавшие в ходе декодирования текущего видео (в отличие от configure, сам Media3 их не обходит) */
+    private val excludedDecoders: Set<String> = emptySet()
 ) : MediaCodecVideoRenderer(builder) {
 
     override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
@@ -47,14 +49,30 @@ class PlayerVideoRenderer(
     ): List<MediaCodecInfo> =
         super.getDecoderInfos(selectorFor(mediaCodecSelector, format), format, requiresSecureDecoder)
 
-    private fun selectorFor(selector: MediaCodecSelector, format: Format): MediaCodecSelector =
-        if (mapDvToHevc && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION &&
+    private fun selectorFor(selector: MediaCodecSelector, format: Format): MediaCodecSelector {
+        val base = if (mapDvToHevc && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION &&
             !DolbyVisionLogic.canPlayAsHevc(format.codecs)
         ) {
             MediaCodecSelector.DEFAULT
         } else {
             selector
         }
+        if (excludedDecoders.isEmpty()) return base
+        return MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            base.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                .filter { it.name !in excludedDecoders }
+        }
+    }
+
+    override fun onDisabled() {
+        try {
+            super.onDisabled()
+        } catch (_: IllegalStateException) {
+            // При падении декодера на первых кадрах flush() внутри onDisabled бросает IllegalStateException
+            // раньше вызова releaseCodec(), оставляя мертвый кодек и Surface занятыми
+            releaseCodec()
+        }
+    }
 
     private val dropDetector = HighSpeedFrameLogic.DropDetector()
     private val decodeBudget = HighSpeedFrameLogic.DecodeBudget()
