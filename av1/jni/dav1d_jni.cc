@@ -77,6 +77,18 @@
   JNIEXPORT RETURN_TYPE Java_androidx_media3_decoder_av1_Dav1dDecoder_##NAME( \
       JNIEnv* env, jobject thiz, ##__VA_ARGS__)
 
+// Тестовые переключатели для слабых процессоров (ветка av1-weak-cpu), задаются из Kotlin
+// (Av1Tuning) до создания декодера. -1 - значение dav1d по умолчанию.
+static int g_apply_grain = -1;
+static int g_inloop_filters = -1;
+static int g_frame_type = -1;
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSet(
+    JNIEnv*, jclass, jint apply_grain, jint inloop_filters, jint frame_type) {
+  g_apply_grain = apply_grain;
+  g_inloop_filters = inloop_filters;
+  g_frame_type = frame_type;
+}
+
 // If ANDROID_NATIVE_LIB_MERGING is set, rename JNI_OnLoad to
 // JNI_OnLoad_libdav1dJNI. The suffix has to be the same as "lib<rule_name>"
 // where <rule_name> is the name of the android_jni_library target. This lets
@@ -121,6 +133,8 @@ const int kColorRangeFull = 1;
 // Output modes.
 const int kOutputModeYuv = 0;
 const int kOutputModeSurfaceYuv = 1;
+// C.VIDEO_OUTPUT_MODE_NONE: поверхности еще нет, кадр не показывается.
+const int kOutputModeNone = -1;
 // LINT.ThenChange(../../../../common/src/main/java/androidx/media3/common/C.java)
 
 // LINT.IfChange
@@ -599,6 +613,13 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   dav1d_default_settings(&settings);
   settings.n_threads = GetThreadCount(threads);
   settings.max_frame_delay = max_frame_delay;
+  if (g_apply_grain >= 0) settings.apply_grain = g_apply_grain;
+  if (g_inloop_filters >= 0) {
+    settings.inloop_filters = static_cast<Dav1dInloopFilterType>(g_inloop_filters);
+  }
+  if (g_frame_type >= 0) {
+    settings.decode_frame_type = static_cast<Dav1dDecodeFrameType>(g_frame_type);
+  }
   context->use_custom_allocator = use_custom_allocator;
   if (use_custom_allocator) {
     PictureAllocatorCookie* cookie = new PictureAllocatorCookie();
@@ -837,8 +858,11 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
     return kStatusError;
   }
   const int bpc = dav1d_picture->p.bpc;
+  // 10-bit кадр, декодированный до появления поверхности (режим NONE), пропускается как 8-bit:
+  // раньше каждый старт 10-bit шел через ошибку декодера и перезапуск рендерера.
   if (bpc != 8 && (bpc != 10 ||
-                   returned_user_data->output_mode != kOutputModeSurfaceYuv ||
+                   (returned_user_data->output_mode != kOutputModeSurfaceYuv &&
+                    returned_user_data->output_mode != kOutputModeNone) ||
                    (dav1d_picture->p.layout != DAV1D_PIXEL_LAYOUT_I420 &&
                     dav1d_picture->p.layout != DAV1D_PIXEL_LAYOUT_I400))) {
     LOGE("Unsupported picture: bpc %d, layout %d, output mode %d", bpc,

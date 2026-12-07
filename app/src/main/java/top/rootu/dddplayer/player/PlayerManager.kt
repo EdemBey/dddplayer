@@ -94,7 +94,6 @@ import javax.net.ssl.X509TrustManager
 import androidx.media3.common.MediaItem as Media3MediaItem
 
 private const val MAX_PROBE_BYTES = 32 * 1024 * 1024 // Ограничение размера проверяемого плейлиста
-private const val DAV1D_MAX_FRAME_DELAY = 4 // Кадров в работе у dav1d (по умолчанию 2)
 private const val DAV1D_INPUT_BUFFERS = 8
 private const val DAV1D_OUTPUT_BUFFERS = 6
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
@@ -484,11 +483,15 @@ class PlayerManager(
                 // на слабых ТВ-боксах (подход Just+ Player). Буферы растут вместе с конвейером
                 for (i in start until out.size) {
                     if (out[i] is Libdav1dVideoRenderer) {
+                        // Тестовая сборка: зерно, фильтры и опорные кадры уходят в JNI, потоки и конвейер - сюда
+                        Av1Tuning.apply(settingsRepo)
+                        val threads = Av1Tuning.value(settingsRepo, Av1Tuning.THREADS)
+                        val delay = Av1Tuning.value(settingsRepo, Av1Tuning.DELAY)
                         out[i] = Libdav1dVideoRenderer(
                             allowedVideoJoiningTimeMs, eventHandler, eventListener,
                             DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
-                            Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
-                            DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
+                            if (threads > 0) threads else Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
+                            delay, maxOf(DAV1D_INPUT_BUFFERS, delay + 4), maxOf(DAV1D_OUTPUT_BUFFERS, delay + 2),
                             /* useCustomAllocator = */ false
                         )
                     }

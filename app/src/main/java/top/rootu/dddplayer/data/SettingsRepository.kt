@@ -441,6 +441,10 @@ class SettingsRepository private constructor(context: Context) {
         prefs.getInt("audio_decoder_priority", legacyDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER))
     fun setAudioDecoderPriority(mode: Int) = prefs.edit { putInt("audio_decoder_priority", mode) }
 
+    // Временные настройки dav1d для слабых процессоров (ветка av1-weak-cpu): индекс варианта в Av1Tuning
+    fun getAv1Tuning(key: String): Int = prefs.getInt("av1_tune_$key", 0)
+    fun setAv1Tuning(key: String, index: Int) = prefs.edit { putInt("av1_tune_$key", index) }
+
     fun isTunnelingEnabled(): Boolean = prefs.getBoolean("tunneling_enabled", false)
 
     // Динамические метаданные HDR10+: выключено - вырезаем их, видео играет как HDR10

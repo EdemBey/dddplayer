@@ -406,6 +406,13 @@
                         tools:text="HW+SW" />
                 </LinearLayout>
 
+                <!-- Тестовая сборка av1-weak-cpu: переключатели dav1d, заполняются в коде -->
+                <LinearLayout
+                    android:id="@+id/container_av1_tuning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
                 <!-- Частота кадров на ускорении -->
                 <LinearLayout
                     android:id="@+id/item_speed_fps"
