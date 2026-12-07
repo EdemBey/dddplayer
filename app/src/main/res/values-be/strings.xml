@@ -624,4 +624,9 @@
     <string name="pref_portrait_buttons">Кнопкі панэлі ў вертыкалі</string>
     <string name="pref_portrait_buttons_desc">Кнопкі побач з прайграваннем у вертыкалі на тэлефоне; астатняе — у меню ⚙</string>
     <string name="torrent_engine_failed">Торэнты не працуюць на гэтай прыладзе: торэнт-рухавік не загрузіўся.</string>
+    <string name="torrent_wait">Да плаўнага прагляду ~%1$s</string>
+    <string name="torrent_wait_minutes">%1$d хв</string>
+    <string name="torrent_wait_seconds">%1$d с</string>
+    <string name="torrent_wait_start_tv">OK — пачаць зараз</string>
+    <string name="torrent_wait_start_touch">Націсніце, каб пачаць зараз</string>
 </resources>

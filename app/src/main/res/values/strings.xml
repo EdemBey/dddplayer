@@ -658,4 +658,9 @@
     <string name="pref_portrait_buttons">Portrait panel buttons</string>
     <string name="pref_portrait_buttons_desc">Buttons next to playback in portrait on a phone; the rest are in the ⚙ menu</string>
     <string name="torrent_engine_failed">Torrents don\'t work on this device: the torrent engine failed to load.</string>
+    <string name="torrent_wait">Until smooth playback: ~%1$s</string>
+    <string name="torrent_wait_minutes">%1$d min</string>
+    <string name="torrent_wait_seconds">%1$d s</string>
+    <string name="torrent_wait_start_tv">OK: start now</string>
+    <string name="torrent_wait_start_touch">Tap here to start now</string>
 </resources>

@@ -405,6 +405,12 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             resetDimTimer()
         }
 
+        // Ждем предзагрузку торрента: OK запускает сразу (подсказка на экране)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
+            viewModel.torrentWaitSec.value != null && viewModel.startTorrentNow()
+        ) return true
+
         val handled = inputHandler.handleKeyEvent(event, activity?.currentFocus)
         return handled
     }
@@ -1636,6 +1642,16 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 )
             })
         }
+
+        viewModel.torrentWaitSec.observe(viewLifecycleOwner) { sec ->
+            ui.updateTorrentWait(sec?.let {
+                val time = if (it < 60) getString(R.string.torrent_wait_seconds, it)
+                else getString(R.string.torrent_wait_minutes, (it + 59) / 60)
+                getString(R.string.torrent_wait, time) + "\n" +
+                    getString(if (isTv()) R.string.torrent_wait_start_tv else R.string.torrent_wait_start_touch)
+            })
+        }
+        ui.bufferingTorrentWait.setOnClickListener { viewModel.startTorrentNow() }
 
         viewModel.bufferedPosition.observe(viewLifecycleOwner) { bufferedPos ->
             ui.seekBar.secondaryProgress = bufferedPos.toInt()
