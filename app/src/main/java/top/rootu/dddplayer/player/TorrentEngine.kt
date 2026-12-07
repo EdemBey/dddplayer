@@ -1,6 +1,7 @@
 package top.rootu.dddplayer.player
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.AlertListener
@@ -61,6 +62,18 @@ object TorrentEngine {
     // Часть пиров не отдает данные незнакомым клиентам: представляемся qBittorrent, как TorrServer
     private const val USER_AGENT = "qBittorrent/4.3.9"
     private const val PEER_FINGERPRINT = "-qB4390-"
+
+    init {
+        // libtorrent4j 2.x ждет от libc getifaddrs/freeifaddrs/__pwrite_chk (Android 7+): на Android 6 их дает
+        // libtorrentshim (torrentshim/shim.c), загруженная до первого класса libtorrent4j
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            try {
+                System.loadLibrary("torrentshim")
+            } catch (e: UnsatisfiedLinkError) {
+                Log.e(TAG, "Torrent shim failed to load", e)
+            }
+        }
+    }
 
     private lateinit var appContext: Context
     @Volatile
