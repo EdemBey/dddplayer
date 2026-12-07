@@ -148,4 +148,13 @@ class TorrentLogicTest {
         assertEquals(0L, TorrentLogic.byteAt(30_000, 0, 10_000))
         assertEquals(9999L, TorrentLogic.byteAt(70_000, 60_000, 10_000))
     }
+
+    @Test
+    fun waitSecondsRoundsUpAndIgnoresUnknownSpeed() {
+        // 870 МБ при 200 КБ/с - больше часа
+        assertEquals(4455L, TorrentLogic.waitSeconds(870L * 1024 * 1024, 200L * 1024))
+        assertEquals(2L, TorrentLogic.waitSeconds(1001, 1000))
+        assertEquals(0L, TorrentLogic.waitSeconds(1000, 0))
+        assertEquals(0L, TorrentLogic.waitSeconds(0, 1000))
+    }
 }

@@ -655,4 +655,9 @@
     <string name="pref_portrait_buttons">Кнопки панели в вертикали</string>
     <string name="pref_portrait_buttons_desc">Кнопки рядом с воспроизведением в вертикали на телефоне; остальное — в меню ⚙</string>
     <string name="torrent_engine_failed">Торренты не работают на этом устройстве: торрент-движок не загрузился.</string>
+    <string name="torrent_wait">До плавного просмотра ~%1$s</string>
+    <string name="torrent_wait_minutes">%1$d мин</string>
+    <string name="torrent_wait_seconds">%1$d с</string>
+    <string name="torrent_wait_start_tv">OK — начать сейчас</string>
+    <string name="torrent_wait_start_touch">Нажмите, чтобы начать сейчас</string>
 </resources>

@@ -449,6 +449,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Видео, для которого предзагрузка уже пройдена, и держим ли сейчас паузу ради нее
     private var torrentPreloadDoneUri: String? = null
     private var torrentPreloadHolding = false
+    // Сколько секунд осталось ждать предзагрузку торрента; null - не ждем
+    private val _torrentWaitSec = MutableLiveData<Long?>()
+    val torrentWaitSec: LiveData<Long?> = _torrentWaitSec
     // Раздача, которую открыл этот плеер: ее и закрываем при выходе
     // Раздача этого плеера: при открытии другой прошлая закрывается (с файлами)
     private var torrentHash: String? = null
@@ -615,9 +618,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         _isBuffering.value = true
         _bufferedPercentage.value = (ready * 100 / effectiveTarget).toInt().coerceIn(0, 99)
+        _torrentWaitSec.value = TorrentLogic.waitSeconds(effectiveTarget - ready, speed).takeIf { it > 0 }
+    }
+
+    /** Начать торрент сейчас, не дожидаясь предзагрузки (дальше плеер догружает как обычно). */
+    fun startTorrentNow(): Boolean {
+        if (!torrentPreloadHolding) return false
+        player?.playWhenReady = true
+        return true
     }
 
     private fun releaseTorrentPreload(p: Player) {
+        _torrentWaitSec.value = null
         if (!torrentPreloadHolding) return
         torrentPreloadHolding = false
         p.playWhenReady = true
@@ -656,6 +668,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             updatePlayIntent()
             if (!torrentPreloadHolding || !playWhenReady) return
             torrentPreloadHolding = false
+            _torrentWaitSec.value = null
             torrentPreloadDoneUri = player?.currentMediaItem?.localConfiguration?.uri?.toString()
             TorrentEngine.setPreload(0)
             _isBuffering.value = player?.playbackState == Player.STATE_BUFFERING

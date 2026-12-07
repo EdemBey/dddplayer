@@ -137,6 +137,10 @@ object TorrentLogic {
         return (deficit + bitrate * MIN_START_SECONDS).toLong().coerceAtMost(remainingBytes)
     }
 
+    /** Секунд до конца предзагрузки: [missingBytes] при скорости [speedBytesPerSec] (с округлением вверх); 0 - неизвестно. */
+    fun waitSeconds(missingBytes: Long, speedBytesPerSec: Long): Long =
+        if (missingBytes <= 0 || speedBytesPerSec <= 0) 0 else (missingBytes + speedBytesPerSec - 1) / speedBytesPerSec
+
     /** Байт файла размером [size], соответствующий [positionMs] из [durationMs] (битрейт считаем ровным). */
     fun byteAt(positionMs: Long, durationMs: Long, size: Long): Long {
         if (durationMs <= 0 || positionMs <= 0 || size <= 0) return 0

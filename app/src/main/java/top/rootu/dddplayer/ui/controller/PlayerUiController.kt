@@ -70,6 +70,7 @@ class PlayerUiController(private val rootView: View) {
     val loaderLeft: ProgressBar = rootView.findViewById(R.id.loader_left)
     val loaderRight: ProgressBar = rootView.findViewById(R.id.loader_right)
     val bufferingTorrentStats: TextView = rootView.findViewById(R.id.buffering_torrent_stats)
+    val bufferingTorrentWait: TextView = rootView.findViewById(R.id.buffering_torrent_wait)
 
     // Panels
     val controlsView: View = rootView.findViewById(R.id.playback_controls)
@@ -890,6 +891,13 @@ class PlayerUiController(private val rootView: View) {
             bufferingSplitContainer.isVisible = false
         }
         bufferingTorrentStats.isVisible = bufferingContainer.isVisible && badgeTorrent.isVisible
+        bufferingTorrentWait.isVisible = bufferingContainer.isVisible && bufferingTorrentWait.text.isNotEmpty()
+    }
+
+    /** Ожидание предзагрузки торрента под индикатором буферизации; null - скрыть. */
+    fun updateTorrentWait(text: String?) {
+        bufferingTorrentWait.text = text.orEmpty()
+        bufferingTorrentWait.isVisible = text != null && bufferingContainer.isVisible
     }
 
     /** Состояние раздачи (скорость, скачано, пиры) в инфопанели и под индикатором буферизации; null - скрыть. */
