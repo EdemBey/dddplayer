@@ -654,4 +654,5 @@
     <string name="remote_key_menu">Меню</string>
     <string name="pref_portrait_buttons">Кнопки панели в вертикали</string>
     <string name="pref_portrait_buttons_desc">Кнопки рядом с воспроизведением в вертикали на телефоне; остальное — в меню ⚙</string>
+    <string name="torrent_engine_failed">Торренты не работают на этом устройстве: торрент-движок не загрузился.</string>
 </resources>

@@ -1045,8 +1045,17 @@ class PlayerManager(
         } catch (e: Exception) {
             Log.w("PlayerManager", "Torrent open failed: ${e.message}")
             null
+        } catch (e: LinkageError) {
+            // Нативный libtorrent4j не загрузился (старый Android без нужных функций libc): без этого плеер падал целиком
+            Log.e("PlayerManager", "Torrent engine failed to load", e)
+            torrentEngineFailed = true
+            null
         }
     }
+
+    /** Торрент-движок не загрузился на этом устройстве. */
+    @Volatile var torrentEngineFailed = false
+        private set
 
     private fun readTorrentFile(item: MediaItem): ByteArray? {
         val scheme = item.uri.scheme?.lowercase()
