@@ -75,6 +75,15 @@ class HighSpeedFrameLogicTest {
     }
 
     @Test
+    fun `Long mod matches Math floorMod`() {
+        val r = java.util.Random(1)
+        val edge = longArrayOf(0, 1, -1, 33_333, -33_333, Long.MAX_VALUE, Long.MIN_VALUE + 1)
+        val values = edge.toList() + List(100_000) { r.nextLong() / (1L shl r.nextInt(60)) }
+        val divisors = listOf(1L, 2L, 3L, 16_667L, 33_333L, 500_000L, Long.MAX_VALUE)
+        for (d in divisors) for (v in values) assertEquals("$v mod $d", Math.floorMod(v, d), v.mod(d))
+    }
+
+    @Test
     fun `frame rate estimated from decode order timestamps`() {
         val estimator = HighSpeedFrameLogic.FrameRateEstimator()
         // 60 к/с, пары кадров переставлены как при B-кадрах
