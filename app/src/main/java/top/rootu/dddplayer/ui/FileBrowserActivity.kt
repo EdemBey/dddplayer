@@ -722,6 +722,7 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun showPlaylistDialog(playlist: SavedPlaylist?) {
         val dialog = Dialog(this, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_saved_playlist)
+        DialogFit.fit(dialog)
         // Поля прокручиваются над клавиатурой, а не уходят под нее
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val title = dialog.findViewById<TextView>(R.id.dialog_title)
@@ -760,6 +761,7 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun showOpenUrlDialog() {
         val dialog = Dialog(this, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_saved_playlist)
+        DialogFit.fit(dialog)
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val title = dialog.findViewById<TextView>(R.id.dialog_title)
         val editName = dialog.findViewById<EditText>(R.id.edit_name)
@@ -810,6 +812,7 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun showSmbDialog(server: SmbServer?) {
         val dialog = Dialog(this, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_smb_server)
+        DialogFit.fit(dialog)
         // Поля прокручиваются над клавиатурой, а не уходят под нее
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val title = dialog.findViewById<TextView>(R.id.dialog_title)

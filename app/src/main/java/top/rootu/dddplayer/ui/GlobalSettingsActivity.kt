@@ -1274,6 +1274,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun showLicensesDialog() {
         val dialog = Dialog(this, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_list_choice)
+        DialogFit.fit(dialog)
         dialog.findViewById<TextView>(R.id.dialog_title).text = getString(R.string.pref_licenses)
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
         recycler.layoutManager = LinearLayoutManager(this)
@@ -1599,6 +1600,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         updateDialog = Dialog(this, R.style.Theme_App_Dialog)
         updateDialog?.setContentView(R.layout.dialog_update)
+        updateDialog?.let { DialogFit.fit(it) }
 
         val title = updateDialog?.findViewById<TextView>(R.id.update_title)
         val desc = updateDialog?.findViewById<TextView>(R.id.update_desc)
@@ -1658,6 +1660,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun showAudioMixDialog() {
         val dialog = Dialog(this, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_audio_mix)
+        DialogFit.fit(dialog)
 
         // --- UI Elements ---
         val spinner = dialog.findViewById<Spinner>(R.id.spinner_preset)

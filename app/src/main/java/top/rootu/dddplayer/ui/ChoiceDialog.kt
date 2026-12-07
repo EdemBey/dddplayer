@@ -19,6 +19,7 @@ object ChoiceDialog {
     fun show(context: Context, title: String, items: List<String>, currentIndex: Int, onSelected: (Int) -> Unit): Dialog {
         val dialog = Dialog(context, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_list_choice)
+        DialogFit.fit(dialog)
         dialog.findViewById<TextView>(R.id.dialog_title).text = title
 
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
@@ -51,6 +52,7 @@ object ChoiceDialog {
     ): Dialog {
         val dialog = Dialog(context, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_list_choice)
+        DialogFit.fit(dialog)
         dialog.findViewById<TextView>(R.id.dialog_title).text = title
 
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
@@ -68,6 +70,7 @@ object ChoiceDialog {
     fun showReorder(context: Context, title: String, items: List<String>, labels: Map<String, String>, onChanged: (List<String>) -> Unit): Dialog {
         val dialog = Dialog(context, R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_list_choice)
+        DialogFit.fit(dialog)
         dialog.findViewById<TextView>(R.id.dialog_title).text = title
 
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)

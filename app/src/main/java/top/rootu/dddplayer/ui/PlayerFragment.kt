@@ -649,21 +649,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         applyButtonsOrder()
         updateRotateIcon()
         if (sideMenuDialog?.isShowing == true) applySideMenuWindow()
-        listOf(resumeDialog, sessionPromptDialog).forEach { if (it?.isShowing == true) fitDialogWidth(it) }
     }
 
-    /**
-     * Диалоги резюме и сессии сверстаны шириной 400-440dp: на телефоне в вертикали (360dp) они обрезались справа.
-     * Плеер сам обрабатывает поворот, поэтому layout-port не подходит: ширину ограничиваем по экрану и при повороте.
-     */
-    private fun fitDialogWidth(dialog: Dialog) {
-        val root = (dialog.findViewById<ViewGroup>(android.R.id.content))?.getChildAt(0) ?: return
-        // Ширину из разметки запоминаем в tag корня, чтобы при обратном повороте вернуть ее
-        val designed = root.tag as? Int ?: root.layoutParams.width.also { root.tag = it }
-        val dm = resources.displayMetrics
-        val width = minOf(designed, dm.widthPixels - (32 * dm.density).toInt())
-        root.layoutParams = root.layoutParams.apply { this.width = width }
-    }
 
     /** Вертикальный экран: меню снизу на всю ширину (шторка), чтобы видео оставалось видно. Иначе справа, как раньше. */
     private fun applySideMenuWindow() {
@@ -1120,6 +1107,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         zoomDialog = dialog
         dialog.setContentView(R.layout.dialog_zoom_level)
+        DialogFit.fit(dialog)
         val titleView = dialog.findViewById<TextView>(R.id.dialog_title)
         val seekBar = dialog.findViewById<android.widget.SeekBar>(R.id.seek_zoom)
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -1253,6 +1241,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         zoomDialog?.dismiss()
         zoomDialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         zoomDialog?.setContentView(R.layout.dialog_zoom_level)
+        zoomDialog?.let { DialogFit.fit(it) }
 
         val titleView = zoomDialog?.findViewById<TextView>(R.id.dialog_title)
         val seekBar = zoomDialog?.findViewById<android.widget.SeekBar>(R.id.seek_zoom)
@@ -1854,14 +1843,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     private var sessionPromptDialog: Dialog? = null
-    private var resumeDialog: Dialog? = null
 
     /** Выключить проброс (туннелирование) до конца сеанса плеера или вернуть скорость 1x (прежний масштаб). */
     private fun showSessionPrompt(prompt: SessionPrompt) {
         timerController.stopControlsTimer()
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_session_prompt)
-        fitDialogWidth(dialog)
+        DialogFit.fit(dialog)
         dialog.setCanceledOnTouchOutside(false)
         val (title, message) = when (prompt) {
             SessionPrompt.SPEED_BITSTREAM -> R.string.session_speed_title to R.string.session_speed_message
@@ -1922,8 +1910,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_resume)
-        resumeDialog = dialog
-        fitDialogWidth(dialog)
+        DialogFit.fit(dialog)
         dialog.setCanceledOnTouchOutside(false)
 
         val messageView = dialog.findViewById<TextView>(R.id.resume_message)
@@ -2139,6 +2126,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_list_choice)
+        DialogFit.fit(dialog)
         dialog.findViewById<TextView>(R.id.dialog_title).text = getString(R.string.select_group)
 
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
