@@ -83,6 +83,19 @@
 // плеера, а читается на потоке декодера: при нем зерно не накладывается.
 static int g_inloop_filters = -1;
 static std::atomic<bool> g_light(false);
+// Для журнала: кадры с зерном, фактические потоки и кадры в работе последнего декодера
+static std::atomic<int> g_grain_frames(0);
+static std::atomic<int> g_threads(0);
+static std::atomic<int> g_frame_delay(0);
+static std::atomic<int> g_bpc(0);
+extern "C" JNIEXPORT jintArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeInfo(
+    JNIEnv* env, jclass) {
+  jint values[5] = {g_grain_frames.load(), g_threads.load(), g_frame_delay.load(),
+                    g_inloop_filters, g_bpc.load()};
+  jintArray result = env->NewIntArray(5);
+  if (result != nullptr) env->SetIntArrayRegion(result, 0, 5, values);
+  return result;
+}
 extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSet(
     JNIEnv*, jclass, jint inloop_filters) {
   g_inloop_filters = inloop_filters;
@@ -616,6 +629,8 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   dav1d_default_settings(&settings);
   settings.n_threads = GetThreadCount(threads);
   settings.max_frame_delay = max_frame_delay;
+  g_threads.store(settings.n_threads);
+  g_frame_delay.store(settings.max_frame_delay);
   // Зерно накладывается в dav1dGetFrame через dav1d_apply_grain, чтобы его можно было пропускать на ходу
   settings.apply_grain = 0;
   if (g_inloop_filters >= 0) {
@@ -849,8 +864,11 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
   if (returned_user_data->decode_only) {
     return kStatusDecodeOnly;
   }
-  if (!g_light.load() && dav1d_picture->frame_hdr != nullptr &&
-      dav1d_picture->frame_hdr->film_grain.present) {
+  const bool has_grain = dav1d_picture->frame_hdr != nullptr &&
+                         dav1d_picture->frame_hdr->film_grain.present;
+  if (has_grain) g_grain_frames.fetch_add(1);
+  g_bpc.store(dav1d_picture->p.bpc);
+  if (!g_light.load() && has_grain) {
     Dav1dPicture grained = {};
     if (dav1d_apply_grain(context->decoder, &grained, dav1d_picture.get()) == 0) {
       dav1d_picture_unref(dav1d_picture.get());

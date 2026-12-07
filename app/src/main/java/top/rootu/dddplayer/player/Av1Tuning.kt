@@ -19,7 +19,10 @@ object Av1Tuning {
         "filters", "AV1: фильтры", listOf("Все", "Без restoration", "Только deblock", "Выкл"), listOf(7, 3, 1, 0)
     )
 
-    val ALL = listOf(AUTO, FILTERS)
+    // Журнал воспроизведения в файл (PlaybackDebugLog): в тестовой сборке по умолчанию включен
+    val LOG = Option("log", "Журнал для разработчика (Download/DDD-logs)", listOf("Вкл", "Выкл"), listOf(1, 0))
+
+    val ALL = listOf(AUTO, FILTERS, LOG)
 
     fun index(repo: SettingsRepository, o: Option): Int = repo.getAv1Tuning(o.key).coerceIn(0, o.values.lastIndex)
     fun value(repo: SettingsRepository, o: Option): Int = o.values[index(repo, o)]
@@ -38,6 +41,10 @@ object Av1Tuning {
         runCatching { nativeSetLight(light) }.onFailure { Log.e(TAG, "nativeSetLight", it) }
     }
 
+    /** Для журнала: [кадров с зерном, потоков dav1d (0 - по ядрам), кадров в работе, фильтры, бит последнего кадра]
+     *  или null, если dav1d не загружен. */
+    fun info(): IntArray? = runCatching { nativeInfo() }.getOrNull()
+
     private const val TAG = "Av1Tuning"
 
     @JvmStatic
@@ -45,4 +52,7 @@ object Av1Tuning {
 
     @JvmStatic
     private external fun nativeSetLight(light: Boolean)
+
+    @JvmStatic
+    private external fun nativeInfo(): IntArray
 }

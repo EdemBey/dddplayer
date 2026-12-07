@@ -35,6 +35,19 @@ class Av1LightRenderer(
     private val parser = Av1SampleDependencyParser()
     private val governor = Av1LoadGovernor()
     private var skipped = 0
+    // Для журнала (читается с главного потока раз в секунду, неточность в один кадр не важна)
+    @Volatile var lateMaxUs = 0L
+    @Volatile var lateSumUs = 0L
+    @Volatile var lateFrames = 0
+    val isLight: Boolean get() = governor.light
+
+    /** Опоздание показанных кадров с прошлого вызова: (среднее, наибольшее) в мс. */
+    fun takeLateness(): Pair<Int, Int> {
+        val n = lateFrames
+        val r = (if (n > 0) (lateSumUs / n / 1000).toInt() else 0) to (lateMaxUs / 1000).toInt()
+        lateFrames = 0; lateSumUs = 0; lateMaxUs = 0
+        return r
+    }
     private var lastLogMs = 0L
     private var lastPositionUs = 0L
     // Сколько следующих неопорных кадров можно не декодировать
@@ -91,6 +104,12 @@ class Av1LightRenderer(
         val now = SystemClock.elapsedRealtime()
         val earlyUs = if (timeUs == Long.MIN_VALUE) Long.MIN_VALUE else timeUs - lastPositionUs
         val behind = earlyUs < -BEHIND_US
+        if (timeUs != Long.MIN_VALUE) {
+            val late = maxOf(0L, -earlyUs)
+            lateSumUs += late
+            lateFrames++
+            if (late > lateMaxUs) lateMaxUs = late
+        }
         // Решение о пропуске действует на кадр через ~15 кадров конвейера, поэтому не флаг «сейчас опаздываем»,
         // а счет: каждый опоздавший кадр разрешает пропустить один следующий неопорный. Пропуск заменяет
         // выбрасывание уже декодированного кадра и стоит ноль, поэтому опозданий становится меньше, пока

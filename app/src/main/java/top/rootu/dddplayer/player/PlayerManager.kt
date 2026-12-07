@@ -154,6 +154,9 @@ class PlayerManager(
     private var currentWindowIndex = 0
     private var currentPosition = 0L
     private var currentMediaItems: List<Media3MediaItem> = emptyList()
+    // Тестовая сборка av1-weak-cpu: рендерер dav1d текущего плеера и журнал воспроизведения
+    private var av1Renderer: Av1LightRenderer? = null
+    private var debugLog: PlaybackDebugLog? = null
     // Заголовки (Referer, Cookie, User-Agent и т.п.) каждого видео по mediaId: у элементов плейлиста они свои
     private var headersByMediaId: Map<String, Map<String, String>> = emptyMap()
     private var playWhenReady = true
@@ -486,13 +489,15 @@ class PlayerManager(
                     if (out[i] is Libdav1dVideoRenderer) {
                         // Тестовая сборка: фильтры уходят в JNI, при отставании рендерер облегчает декодирование
                         Av1Tuning.apply(settingsRepo)
-                        out[i] = Av1LightRenderer(
+                        val renderer = Av1LightRenderer(
                             allowedVideoJoiningTimeMs, eventHandler, eventListener,
                             DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
                             Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
                             DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
                             Av1Tuning.value(settingsRepo, Av1Tuning.AUTO) == 1
                         )
+                        av1Renderer = renderer
+                        out[i] = renderer
                     }
                 }
                 // Стандартный рендерер заменяем своим с теми же параметрами (как в DefaultRenderersFactory):
@@ -816,6 +821,19 @@ class PlayerManager(
                 Log.i("PlayerManager", "Playback suppression reason: $playbackSuppressionReason")
             }
         })
+
+        // Тестовая сборка: журнал воспроизведения в файл
+        if (Av1Tuning.value(settingsRepo, Av1Tuning.LOG) == 1) {
+            val priority = when (settingsRepo.getVideoDecoderPriority()) {
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "только системные"
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "HW+ (системные, потом dav1d)"
+                else -> "SW+ (сначала dav1d)"
+            }
+            val tuning = Av1Tuning.ALL.joinToString("; ") { "${it.title}: ${Av1Tuning.label(settingsRepo, it)}" }
+            debugLog = PlaybackDebugLog(
+                appContext, player, "Декодер видео (AV1): $priority; $tuning; туннелирование ${settingsRepo.isTunnelingEnabled()}"
+            ) { av1Renderer }.also { it.start() }
+        }
 
         this.exoPlayer = player
         this.audioOverlay = AudioOverlay(appContext, player, okHttpClient)
@@ -1248,6 +1266,8 @@ class PlayerManager(
                 playWhenReady = player.playWhenReady
             }
             playerListener?.let { player.removeListener(it) }
+            debugLog?.finish()
+            debugLog = null
             player.release()
         }
         mediaSession?.release()
