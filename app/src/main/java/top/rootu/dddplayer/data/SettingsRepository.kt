@@ -108,6 +108,7 @@ class SettingsRepository private constructor(context: Context) {
         const val BUTTON_CHAPTER_PREV = "chapter_prev"
         const val BUTTON_CHAPTER_NEXT = "chapter_next"
         const val BUTTON_ROTATE = "rotate"
+        const val BUTTON_PLAYLIST = "playlist"
         val HIDEABLE_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
             BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_CHAPTER_PREV, BUTTON_CHAPTER_NEXT, BUTTON_ROTATE
@@ -115,7 +116,7 @@ class SettingsRepository private constructor(context: Context) {
         // Кнопки, которые можно поставить в ряд воспроизведения в вертикали на телефоне
         val PORTRAIT_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
-            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE
+            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE, BUTTON_PLAYLIST
         )
 
         // Прозрачность часов: -1 = часы выключены, 0..80 = прозрачность в %

@@ -833,6 +833,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             val extra = mutableListOf<MenuItem>()
             if (ui.buttonPip.isVisible) extra += MenuItem("pip", getString(R.string.picture_in_picture), iconRes = R.drawable.ic_picture_in_picture)
             extra += MenuItem("rotate", getString(R.string.rotate_screen), iconRes = R.drawable.ic_screen_rotation)
+            if ((viewModel.playlistSize.value ?: 0) > 1) extra += MenuItem("playlist", getString(R.string.playlist), iconRes = R.drawable.ic_playlist_play)
             menuItems.addAll(at, extra)
         }
 
@@ -853,6 +854,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 "rotate" -> {
                     sideMenuDialog?.dismiss()
                     ui.buttonRotate.performClick()
+                }
+                "playlist" -> {
+                    sideMenuDialog?.dismiss()
+                    showPlaylist()
                 }
                 "quick_settings" -> {
                     sideMenuDialog?.dismiss()
@@ -2049,6 +2054,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             shouldLoop = isM3u || viewModel.isLive.value == true,
             fitPosters = isM3u,
             isSingleVideo = (viewModel.player?.mediaItemCount ?: 0) <= 1,
+            portrait = isPortrait(),
             onItemSelected = { indexInList ->
                 val item = viewModel.playlistUiState.value?.items?.getOrNull(indexInList)
                 if (item != null) {

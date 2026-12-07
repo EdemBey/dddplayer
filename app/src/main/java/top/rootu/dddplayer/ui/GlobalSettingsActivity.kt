@@ -1382,6 +1382,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         SettingsRepository.BUTTON_CHAPTER_PREV -> getString(R.string.chapter_prev)
         SettingsRepository.BUTTON_CHAPTER_NEXT -> getString(R.string.chapter_next)
         SettingsRepository.BUTTON_ROTATE -> getString(R.string.rotate_screen)
+        SettingsRepository.BUTTON_PLAYLIST -> getString(R.string.playlist)
         else -> key
     }
 

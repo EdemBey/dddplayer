@@ -1602,7 +1602,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             loadMediaJob = viewModelScope.launch {
                 // Не раскрылся (нет метаданных или видео) - отдаем ссылку плееру, он покажет ошибку
                 val expanded = playerManager.expandTorrent(items.single())
-                if (playerManager.torrentEngineFailed) _toastMessage.postValue(getString(R.string.torrent_engine_failed))
+                if (playerManager.torrentEngineFailed) {
+                    // Ссылку плееру не отдаем: он показал бы непонятный "Malformed URL"
+                    _fatalError.postValue(PlaybackException(getString(R.string.torrent_engine_failed), null, PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK))
+                    return@launch
+                }
                 expanded?.firstOrNull()?.let { torrentHash = TorrentLogic.parseUri(it.uri)?.infoHash }
                 // Раздача всегда в "Продолжить просмотр", откуда бы ни открыли (и из другого приложения)
                 torrentHash?.let { hash ->

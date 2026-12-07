@@ -118,7 +118,7 @@ class PortraitLayout(private val ui: PlayerUiController, private val chosenButto
             SettingsRepository.BUTTON_SPEED to ui.buttonSpeed, SettingsRepository.BUTTON_RESIZE to ui.buttonResize,
             SettingsRepository.BUTTON_PIP to ui.buttonPip, SettingsRepository.BUTTON_QUALITY to ui.buttonQuality,
             SettingsRepository.BUTTON_AUDIO to ui.buttonAudio, SettingsRepository.BUTTON_SUBTITLES to ui.buttonSubs,
-            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate
+            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate, SettingsRepository.BUTTON_PLAYLIST to ui.buttonPlaylist
         )
         val picked = SettingsRepository.PORTRAIT_BUTTONS.filter { it in chosen }.mapNotNull { views[it] }
         val before = (picked.size + 1) / 2

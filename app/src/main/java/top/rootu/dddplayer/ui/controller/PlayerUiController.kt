@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -732,6 +733,7 @@ class PlayerUiController(private val rootView: View) {
         shouldLoop: Boolean,
         fitPosters: Boolean,
         isSingleVideo: Boolean,
+        portrait: Boolean,
         onItemSelected: (Int) -> Unit,
         onDismiss: () -> Unit
     ) {
@@ -771,7 +773,32 @@ class PlayerUiController(private val rootView: View) {
         playlistAdapter?.isSingleVideo = isSingleVideo
         playlistAdapter?.setShowIndexBadge(showIndexBadge)
         updatePlaylistItems(items, playingUuid)
+        applyPlaylistWindow(portrait)
         playlistDialog?.show()
+    }
+
+    /** Как меню: в вертикали шторка снизу на всю ширину со сплошным фоном, иначе панель 450dp справа. */
+    private fun applyPlaylistWindow(portrait: Boolean) {
+        val dialog = playlistDialog ?: return
+        val root = dialog.findViewById<View>(R.id.playlist_root) ?: return
+        val res = rootView.resources
+        root.setBackgroundResource(if (portrait) R.color.bg_app else R.color.bg_panel_glass)
+        root.layoutParams = root.layoutParams.apply {
+            width = if (portrait) ViewGroup.LayoutParams.MATCH_PARENT else (450 * res.displayMetrics.density).toInt()
+        }
+        val sheetFlags = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        dialog.window?.apply {
+            if (portrait) {
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (res.displayMetrics.heightPixels * 0.55f).toInt())
+                setGravity(Gravity.BOTTOM)
+                // Окно ниже экрана: без этого флага касание над шторкой не закрывает список
+                addFlags(sheetFlags)
+            } else {
+                setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setGravity(Gravity.END)
+                clearFlags(sheetFlags)
+            }
+        }
     }
 
     val isPlaylistDialogShowing: Boolean
