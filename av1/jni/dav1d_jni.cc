@@ -30,6 +30,7 @@
 #include <dlfcn.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cerrno>
 #include <cstddef>
@@ -77,16 +78,18 @@
   JNIEXPORT RETURN_TYPE Java_androidx_media3_decoder_av1_Dav1dDecoder_##NAME( \
       JNIEnv* env, jobject thiz, ##__VA_ARGS__)
 
-// Тестовые переключатели для слабых процессоров (ветка av1-weak-cpu), задаются из Kotlin
-// (Av1Tuning) до создания декодера. -1 - значение dav1d по умолчанию.
-static int g_apply_grain = -1;
+// Тестовая сборка для слабых процессоров (ветка av1-weak-cpu), задается из Kotlin (Av1Tuning).
+// Фильтры - до создания декодера (-1 - значение dav1d по умолчанию). Облегчение меняется на ходу с потока
+// плеера, а читается на потоке декодера: при нем зерно не накладывается.
 static int g_inloop_filters = -1;
-static int g_frame_type = -1;
+static std::atomic<bool> g_light(false);
 extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSet(
-    JNIEnv*, jclass, jint apply_grain, jint inloop_filters, jint frame_type) {
-  g_apply_grain = apply_grain;
+    JNIEnv*, jclass, jint inloop_filters) {
   g_inloop_filters = inloop_filters;
-  g_frame_type = frame_type;
+}
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetLight(
+    JNIEnv*, jclass, jboolean light) {
+  g_light.store(light);
 }
 
 // If ANDROID_NATIVE_LIB_MERGING is set, rename JNI_OnLoad to
@@ -613,12 +616,10 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   dav1d_default_settings(&settings);
   settings.n_threads = GetThreadCount(threads);
   settings.max_frame_delay = max_frame_delay;
-  if (g_apply_grain >= 0) settings.apply_grain = g_apply_grain;
+  // Зерно накладывается в dav1dGetFrame через dav1d_apply_grain, чтобы его можно было пропускать на ходу
+  settings.apply_grain = 0;
   if (g_inloop_filters >= 0) {
     settings.inloop_filters = static_cast<Dav1dInloopFilterType>(g_inloop_filters);
-  }
-  if (g_frame_type >= 0) {
-    settings.decode_frame_type = static_cast<Dav1dDecodeFrameType>(g_frame_type);
   }
   context->use_custom_allocator = use_custom_allocator;
   if (use_custom_allocator) {
@@ -847,6 +848,14 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
 
   if (returned_user_data->decode_only) {
     return kStatusDecodeOnly;
+  }
+  if (!g_light.load() && dav1d_picture->frame_hdr != nullptr &&
+      dav1d_picture->frame_hdr->film_grain.present) {
+    Dav1dPicture grained = {};
+    if (dav1d_apply_grain(context->decoder, &grained, dav1d_picture.get()) == 0) {
+      dav1d_picture_unref(dav1d_picture.get());
+      *dav1d_picture = grained;
+    }
   }
 
   // Set up remaining output buffer information
