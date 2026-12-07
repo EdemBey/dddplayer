@@ -646,8 +646,23 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         super.onConfigurationChanged(newConfig)
         if (_ui == null) return
         portraitLayout.apply(isPortrait())
+        applyButtonsOrder()
         updateRotateIcon()
         if (sideMenuDialog?.isShowing == true) applySideMenuWindow()
+        listOf(resumeDialog, sessionPromptDialog).forEach { if (it?.isShowing == true) fitDialogWidth(it) }
+    }
+
+    /**
+     * Диалоги резюме и сессии сверстаны шириной 400-440dp: на телефоне в вертикали (360dp) они обрезались справа.
+     * Плеер сам обрабатывает поворот, поэтому layout-port не подходит: ширину ограничиваем по экрану и при повороте.
+     */
+    private fun fitDialogWidth(dialog: Dialog) {
+        val root = (dialog.findViewById<ViewGroup>(android.R.id.content))?.getChildAt(0) ?: return
+        // Ширину из разметки запоминаем в tag корня, чтобы при обратном повороте вернуть ее
+        val designed = root.tag as? Int ?: root.layoutParams.width.also { root.tag = it }
+        val dm = resources.displayMetrics
+        val width = minOf(designed, dm.widthPixels - (32 * dm.density).toInt())
+        root.layoutParams = root.layoutParams.apply { this.width = width }
     }
 
     /** Вертикальный экран: меню снизу на всю ширину (шторка), чтобы видео оставалось видно. Иначе справа, как раньше. */
@@ -688,6 +703,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
         updateControlButtonsVisibility()
         setupRotateButton()
+        applyButtonsOrder()
         portraitLayout.apply(isPortrait())
         ui.buttonBack.setOnClickListener { requireActivity().finish() }
         ui.skipSegmentButton.setOnClickListener { viewModel.skipActiveSegment() }
@@ -1838,12 +1854,14 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     private var sessionPromptDialog: Dialog? = null
+    private var resumeDialog: Dialog? = null
 
     /** Выключить проброс (туннелирование) до конца сеанса плеера или вернуть скорость 1x (прежний масштаб). */
     private fun showSessionPrompt(prompt: SessionPrompt) {
         timerController.stopControlsTimer()
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_session_prompt)
+        fitDialogWidth(dialog)
         dialog.setCanceledOnTouchOutside(false)
         val (title, message) = when (prompt) {
             SessionPrompt.SPEED_BITSTREAM -> R.string.session_speed_title to R.string.session_speed_message
@@ -1904,6 +1922,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         dialog.setContentView(R.layout.dialog_resume)
+        resumeDialog = dialog
+        fitDialogWidth(dialog)
         dialog.setCanceledOnTouchOutside(false)
 
         val messageView = dialog.findViewById<TextView>(R.id.resume_message)
@@ -2168,6 +2188,31 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         popup.show()
     }
 
+    /**
+     * Порядок кнопок правого блока из настроек; ⚙ всегда последняя. Только в горизонтали:
+     * в вертикали PortraitLayout держит часть кнопок у себя и вернёт их на запомненные места.
+     */
+    private fun applyButtonsOrder() {
+        if (isPortrait()) return
+        val row = ui.controlsView.findViewById<android.view.ViewGroup>(R.id.right_controls)
+        val byKey = mapOf(
+            SettingsRepository.BUTTON_SPEED to ui.buttonSpeed,
+            SettingsRepository.BUTTON_RESIZE to ui.buttonResize,
+            SettingsRepository.BUTTON_PIP to ui.buttonPip,
+            SettingsRepository.BUTTON_QUALITY to ui.buttonQuality,
+            SettingsRepository.BUTTON_PLAYLIST to ui.buttonPlaylist,
+            SettingsRepository.BUTTON_AUDIO to ui.buttonAudio,
+            SettingsRepository.BUTTON_SUBTITLES to ui.buttonSubs,
+            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate,
+        )
+        val order = SettingsRepository.getInstance(requireContext().applicationContext).getControlButtonsOrder()
+        val focused = row.findFocus()
+        (order.mapNotNull { byKey[it] } + ui.buttonSettings).forEachIndexed { i, v ->
+            if (v.parent === row && row.indexOfChild(v) != i) { row.removeView(v); row.addView(v, i) }
+        }
+        focused?.requestFocus()
+    }
+
     /** Видимость кнопок нижней панели: доступность функции и выбор пользователя в настройках. */
     private fun updateControlButtonsVisibility() {
         fun shown(key: String) = key !in hiddenControlButtons
@@ -2252,6 +2297,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
         updateControlButtonsVisibility()
+        applyButtonsOrder()
         portraitLayout.refresh()
 
         // Обновляем видимость часов и стиль субтитров (на случай, если изменили в настройках)

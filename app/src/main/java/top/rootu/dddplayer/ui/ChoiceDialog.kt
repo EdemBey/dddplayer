@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.ui.adapter.ChoiceAdapter
 import top.rootu.dddplayer.ui.adapter.MultiChoiceAdapter
+import top.rootu.dddplayer.ui.adapter.ReorderAdapter
 
 /**
  * Диалоги выбора из списка (экраны настроек): одно значение или несколько флажков.
@@ -55,6 +56,24 @@ object ChoiceDialog {
         val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
         recycler.layoutManager = LinearLayoutManager(context)
         recycler.adapter = MultiChoiceAdapter(items, checked.copyOf(), enabled, onChanged)
+
+        dialog.show()
+        recycler.post {
+            recycler.postDelayed({ recycler.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }, 50)
+        }
+        return dialog
+    }
+
+    /** Перестановка пунктов [items] (ключи, подписи в [labels]); порядок сохраняется сразу, закрывается "Назад". */
+    fun showReorder(context: Context, title: String, items: List<String>, labels: Map<String, String>, onChanged: (List<String>) -> Unit): Dialog {
+        val dialog = Dialog(context, R.style.Theme_App_Dialog)
+        dialog.setContentView(R.layout.dialog_list_choice)
+        dialog.findViewById<TextView>(R.id.dialog_title).text = title
+
+        val recycler = dialog.findViewById<RecyclerView>(R.id.dialog_recycler_view)
+        recycler.layoutManager = LinearLayoutManager(context)
+        recycler.itemAnimator = null
+        recycler.adapter = ReorderAdapter(items, labels, onChanged).also { it.recycler = recycler }
 
         dialog.show()
         recycler.post {

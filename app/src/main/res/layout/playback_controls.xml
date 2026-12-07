@@ -200,7 +200,7 @@
     </LinearLayout>
 
     <!-- 5. Правый блок настроек -->
-    <LinearLayout
+    <top.rootu.dddplayer.ui.wiget.FitRowLayout
         android:id="@+id/right_controls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -326,6 +326,6 @@
             android:nextFocusUp="@id/seek_bar"
             tools:ignore="HardcodedText" />
 
-    </LinearLayout>
+    </top.rootu.dddplayer.ui.wiget.FitRowLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

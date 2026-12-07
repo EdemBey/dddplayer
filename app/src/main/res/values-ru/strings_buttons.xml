@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_buttons_order">Порядок кнопок</string>
+    <string name="pref_buttons_order_desc">Кнопки справа на панели, слева направо. Нажмите на кнопку, затем переставьте её стрелками или нажатием на нужное место. Если на узком экране не хватает места, прячутся кнопки слева; все они есть в меню ⚙</string>
+</resources>

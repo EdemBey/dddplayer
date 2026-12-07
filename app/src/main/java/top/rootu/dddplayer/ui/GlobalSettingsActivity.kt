@@ -883,6 +883,14 @@ class GlobalSettingsActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<View>(R.id.item_buttons_order).setOnClickListener {
+            val repo = SettingsRepository.getInstance(applicationContext)
+            val keys = repo.getControlButtonsOrder()
+            ChoiceDialog.showReorder(this, getString(R.string.pref_buttons_order), keys, keys.associateWith { getControlButtonLabel(it) }) {
+                repo.setControlButtonsOrder(it)
+            }
+        }
+
         itemPortraitButtons.setOnClickListener {
             val repo = SettingsRepository.getInstance(applicationContext)
             val keys = SettingsRepository.PORTRAIT_BUTTONS

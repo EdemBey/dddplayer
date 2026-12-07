@@ -12,6 +12,7 @@ import top.rootu.dddplayer.logic.AnaglyphLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
 import top.rootu.dddplayer.logic.AudioProfileLogic
+import top.rootu.dddplayer.logic.ControlsRowLogic
 import top.rootu.dddplayer.logic.HomeLogic
 import top.rootu.dddplayer.logic.SeekStepLogic
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
@@ -117,6 +118,11 @@ class SettingsRepository private constructor(context: Context) {
         val PORTRAIT_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
             BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE, BUTTON_PLAYLIST
+        )
+        // Кнопки правого блока, которые можно переставлять (шестеренка всегда последняя); по умолчанию порядок разметки
+        val ORDERABLE_BUTTONS = listOf(
+            BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
+            BUTTON_PLAYLIST, BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE
         )
 
         // Прозрачность часов: -1 = часы выключены, 0..80 = прозрачность в %
@@ -947,6 +953,12 @@ class SettingsRepository private constructor(context: Context) {
     fun getHiddenControlButtons(): Set<String> =
         prefs.getStringSet("hidden_control_buttons", null)?.toSet() ?: emptySet()
     fun setHiddenControlButtons(buttons: Set<String>) = prefs.edit { putStringSet("hidden_control_buttons", buttons) }
+
+    // Порядок кнопок правого блока слева направо (не влезающие на экран прячутся слева)
+    fun getControlButtonsOrder(): List<String> = ControlsRowLogic.ordered(
+        prefs.getString("control_buttons_order", null)?.split(',').orEmpty(), ORDERABLE_BUTTONS
+    )
+    fun setControlButtonsOrder(order: List<String>) = prefs.edit { putString("control_buttons_order", order.joinToString(",")) }
 
     // Кнопки в ряду воспроизведения в вертикали (шестеренка там всегда); по умолчанию только поворот
     fun getPortraitControlButtons(): Set<String> =
