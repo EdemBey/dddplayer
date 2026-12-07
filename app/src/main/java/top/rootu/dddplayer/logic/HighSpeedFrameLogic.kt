@@ -58,7 +58,7 @@ object HighSpeedFrameLogic {
         val slotUs = (1_000_000 * speed / maxFps).toLong()
         val frameUs = (1_000_000 / frameRate).toLong()
         if (slotUs <= frameUs) return true
-        val phase = Math.floorMod(ptsUs, slotUs)
+        val phase = ptsUs.mod(slotUs) // Math.floorMod(long,long) есть только с API 24
         return minOf(phase, slotUs - phase) * 2 < frameUs
     }
 

@@ -65,6 +65,16 @@ class HighSpeedFrameLogicTest {
     }
 
     @Test
+    fun `show grid handles negative timestamps like floor mod`() {
+        // слот 33333 мкс (30 к/с на 1x, предел 30), кадры 60 к/с: pts -16667 это фаза 16666, не на сетке
+        assertEquals(
+            HighSpeedFrameLogic.isOnShowGrid(33_333 * 3 - 16_667, 1f, 30f, 60f),
+            HighSpeedFrameLogic.isOnShowGrid(-16_667, 1f, 30f, 60f)
+        )
+        assertTrue(HighSpeedFrameLogic.isOnShowGrid(-33_333, 1f, 30f, 60f))
+    }
+
+    @Test
     fun `frame rate estimated from decode order timestamps`() {
         val estimator = HighSpeedFrameLogic.FrameRateEstimator()
         // 60 к/с, пары кадров переставлены как при B-кадрах
