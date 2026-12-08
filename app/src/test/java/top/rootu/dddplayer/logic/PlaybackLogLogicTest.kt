@@ -17,10 +17,20 @@ class PlaybackLogLogicTest {
     @Test
     fun `task stat with spaces and pool number in the name`() {
         val stat = "1234 (dav1d-worker-3) S 1 2 3 4 5 6 7 8 9 10 250 50 0 0 20 0"
-        assertEquals("dav1d-worker" to 300L, PlaybackLogLogic.parseTaskStat(stat))
+        assertEquals(PlaybackLogLogic.TaskStat("dav1d-worker", 'S', 250, 50), PlaybackLogLogic.parseTaskStat(stat))
         val spaced = "77 (ExoPlayer:Playback) R 1 2 3 4 5 6 7 8 9 10 11 4 0 0"
-        assertEquals("ExoPlayer:Playback" to 15L, PlaybackLogLogic.parseTaskStat(spaced))
+        val t = PlaybackLogLogic.parseTaskStat(spaced)!!
+        assertEquals("ExoPlayer:Playback", t.name)
+        assertEquals('R', t.state)
+        assertEquals(15L, t.total)
         assertNull(PlaybackLogLogic.parseTaskStat("garbage"))
+    }
+
+    @Test
+    fun `context switches from task status`() {
+        val status = "Name:\tAudioTrack\nState:\tR (running)\nvoluntary_ctxt_switches:\t45210\nnonvoluntary_ctxt_switches:\t312\n"
+        assertEquals(45210L to 312L, PlaybackLogLogic.parseCtxtSwitches(status))
+        assertNull(PlaybackLogLogic.parseCtxtSwitches("Name:\tx\n"))
     }
 
     private fun totals(

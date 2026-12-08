@@ -50,6 +50,12 @@ object Av1Tuning {
      *  или null, если dav1d не загружен. */
     fun info(): IntArray? = runCatching { nativeInfo() }.getOrNull()
 
+    /** Для журнала: [где сейчас выполняется поток tid своего процесса, откуда вызвано] или null. */
+    fun sampleThread(tid: Int): Array<String>? = runCatching {
+        // isAvailable() загружает libdav1dJNI, если видео было не AV1
+        if (Dav1dLibrary.isAvailable()) nativeSampleThread(tid) else null
+    }.getOrNull()
+
     private const val TAG = "Av1Tuning"
 
     @JvmStatic
@@ -63,4 +69,7 @@ object Av1Tuning {
 
     @JvmStatic
     private external fun nativeInfo(): IntArray
+
+    @JvmStatic
+    private external fun nativeSampleThread(tid: Int): Array<String>?
 }

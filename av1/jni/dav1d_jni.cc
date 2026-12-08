@@ -28,6 +28,10 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
+#include <signal.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -62,6 +66,7 @@
 #include <cstring>
 #include <mutex>  // NOLINT
 #include <new>
+#include <string>
 #include <vector>
 
 #include "cpu_info.h"  // NOLINT
@@ -107,6 +112,94 @@ extern "C" JNIEXPORT jintArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning
   if (result != nullptr) env->SetIntArrayRegion(result, 0, 5, values);
   return result;
 }
+// Профилировщик для журнала: где сейчас выполняется поток. SIGPROF этому потоку, обработчик запоминает
+// адрес команды (pc) и возврата (lr), имена дает dladdr уже вне обработчика. Нужен, чтобы найти, где крутится
+// системный поток AudioTrack на Hi3798MV200 (без adb и root). Обработчик только пишет атомики.
+static std::atomic<uintptr_t> g_sample_pc(0);
+static std::atomic<uintptr_t> g_sample_lr(0);
+static std::atomic<int> g_sample_seq(0);
+static std::mutex g_sample_mutex;
+static bool g_sample_ready = false;
+
+static void SampleHandler(int, siginfo_t*, void* context) {
+  const ucontext_t* uc = static_cast<const ucontext_t*>(context);
+  uintptr_t pc = 0, lr = 0;
+#if defined(__arm__)
+  pc = uc->uc_mcontext.arm_pc;
+  lr = uc->uc_mcontext.arm_lr;
+#elif defined(__aarch64__)
+  pc = uc->uc_mcontext.pc;
+  lr = uc->uc_mcontext.regs[30];
+#elif defined(__i386__)
+  pc = uc->uc_mcontext.gregs[REG_EIP];
+#elif defined(__x86_64__)
+  pc = uc->uc_mcontext.gregs[REG_RIP];
+#endif
+  g_sample_pc.store(pc);
+  g_sample_lr.store(lr);
+  g_sample_seq.fetch_add(1);
+}
+
+// Обработчик ставится один раз и только если SIGPROF никем не занят (по умолчанию он завершает процесс)
+static bool InstallSampleHandler() {
+  if (g_sample_ready) return true;
+  struct sigaction old = {};
+  if (sigaction(SIGPROF, nullptr, &old) != 0) return false;
+  if ((old.sa_flags & SA_SIGINFO) ? old.sa_sigaction != nullptr
+                                  : (old.sa_handler != SIG_DFL && old.sa_handler != SIG_IGN)) {
+    return false;
+  }
+  struct sigaction sa = {};
+  sa.sa_sigaction = SampleHandler;
+  sa.sa_flags = SA_SIGINFO | SA_RESTART;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGPROF, &sa, nullptr) != 0) return false;
+  g_sample_ready = true;
+  return true;
+}
+
+// "libmedia.so!_ZN7android10AudioTrack18processAudioBufferEv+0x1a4" или "libmedia.so+0x5a1a4"
+static std::string Symbolize(uintptr_t addr) {
+  if (addr == 0) return "-";
+  Dl_info info = {};
+  char buf[64];
+  if (dladdr(reinterpret_cast<void*>(addr), &info) == 0 || info.dli_fname == nullptr) {
+    snprintf(buf, sizeof(buf), "?0x%zx", static_cast<size_t>(addr));
+    return buf;
+  }
+  const char* slash = strrchr(info.dli_fname, '/');
+  std::string out = slash ? slash + 1 : info.dli_fname;
+  if (info.dli_sname != nullptr && info.dli_saddr != nullptr) {
+    snprintf(buf, sizeof(buf), "+0x%zx", static_cast<size_t>(addr - reinterpret_cast<uintptr_t>(info.dli_saddr)));
+    out = out + "!" + info.dli_sname + buf;
+  } else {
+    snprintf(buf, sizeof(buf), "+0x%zx", static_cast<size_t>(addr - reinterpret_cast<uintptr_t>(info.dli_fbase)));
+    out += buf;
+  }
+  return out;
+}
+
+// [pc, lr] потока tid своего процесса или null, если замер не удался
+extern "C" JNIEXPORT jobjectArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSampleThread(
+    JNIEnv* env, jclass, jint tid) {
+  std::lock_guard<std::mutex> lock(g_sample_mutex);
+  if (!InstallSampleHandler()) return nullptr;
+  const int seq = g_sample_seq.load();
+  if (syscall(__NR_tgkill, getpid(), tid, SIGPROF) != 0) return nullptr;
+  // Вызов идет с главного потока, поэтому ждем обработчик не дольше 20 мс (горячий поток отвечает сразу)
+  for (int i = 0; i < 20 && g_sample_seq.load() == seq; i++) usleep(1000);
+  if (g_sample_seq.load() == seq) return nullptr;
+  const std::string pc = Symbolize(g_sample_pc.load());
+  const std::string lr = Symbolize(g_sample_lr.load());
+  jclass string_class = env->FindClass("java/lang/String");
+  if (string_class == nullptr) return nullptr;
+  jobjectArray result = env->NewObjectArray(2, string_class, nullptr);
+  if (result == nullptr) return nullptr;
+  env->SetObjectArrayElement(result, 0, env->NewStringUTF(pc.c_str()));
+  env->SetObjectArrayElement(result, 1, env->NewStringUTF(lr.c_str()));
+  return result;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSet(
     JNIEnv*, jclass, jint inloop_filters) {
   g_inloop_filters = inloop_filters;

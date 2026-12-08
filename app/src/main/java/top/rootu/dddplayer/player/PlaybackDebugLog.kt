@@ -55,7 +55,7 @@ class PlaybackDebugLog(
     private var lastDropped = 0L
     private var lastSkipped = 0L
     private var lastCpu: Pair<Long, Long>? = null
-    private var lastThreads = emptyMap<Int, Pair<String, Long>>()
+    private var lastThreads = emptyMap<Int, PlaybackLogLogic.TaskStat>()
     private var rowsSinceHeader = 0
 
     // Итог
@@ -267,8 +267,8 @@ class PlaybackDebugLog(
         val threads = readThreads()
         val perName = HashMap<String, Long>()
         threads.forEach { (tid, v) ->
-            val before = lastThreads[tid]?.second ?: v.second
-            perName[v.first] = (perName[v.first] ?: 0) + (v.second - before).coerceAtLeast(0)
+            val before = lastThreads[tid]?.total ?: v.total
+            perName[v.name] = (perName[v.name] ?: 0) + (v.total - before).coerceAtLeast(0)
         }
         lastThreads = threads
         fun pct(ticks: Long) = (ticks * 100 / clockTicks / dtSec).toInt()
@@ -277,11 +277,14 @@ class PlaybackDebugLog(
         val topText = top.joinToString(" ") { "${it.key.take(14)}:${pct(it.value)}" }
         // Самый загруженный отдельный поток (не пул): упор в один поток видно по нему
         threads.forEach { (tid, v) ->
-            val before = lastThreadSingle[tid] ?: v.second
-            val p = pct(v.second - before)
-            if (player.isPlaying && p > threadMaxPercent) { threadMaxPercent = p; threadMaxName = v.first }
+            val before = lastThreadSingle[tid] ?: v.total
+            val p = pct(v.total - before)
+            if (player.isPlaying && p > threadMaxPercent) { threadMaxPercent = p; threadMaxName = v.name }
         }
-        lastThreadSingle = threads.mapValues { it.value.second }
+        // На паузе окно горячего потока начинается заново, иначе пауза размоет проценты
+        if (player.isPlaying) runCatching { sampleHot(threads, lastThreadSingle, now) }.onFailure { Log.w(TAG, "hot", it) }
+        else hotStart = emptyMap()
+        lastThreadSingle = threads.mapValues { it.value.total }
 
         val freqs = readCurFreqs()
         val temp = readMaxTemp()
@@ -305,6 +308,82 @@ class PlaybackDebugLog(
 
     private var lastThreadSingle = emptyMap<Int, Long>()
 
+    // --- самый горячий поток (кроме пула dav1d) ---
+    // Раз в 10 с: где он тратит время (свой код или ядро системы), в каком состоянии и на чем ждет, как часто
+    // засыпает. По этому видно, крутится ли он вхолостую (так было с AudioTrack на Hi3798MV200).
+
+    private class Hot {
+        val samples = HashMap<String, Int>()
+        // Где поток был в момент замера: "функция <- откуда вызвана"
+        val places = HashMap<String, Int>()
+        var switches0: Pair<Long, Long>? = null
+        var switches: Pair<Long, Long>? = null
+        var firstMs = 0L
+        var lastMs = 0L
+    }
+
+    private val hot = HashMap<Int, Hot>()
+    private var hotStart = emptyMap<Int, PlaybackLogLogic.TaskStat>()
+    private var hotStartMs = 0L
+
+    private fun sampleHot(threads: Map<Int, PlaybackLogLogic.TaskStat>, before: Map<Int, Long>, now: Long) {
+        if (hotStart.isEmpty()) { hotStart = threads; hotStartMs = now; return }
+        val tid = threads.entries.filter { !it.value.name.startsWith("dav1d") }
+            .maxByOrNull { it.value.total - (before[it.key] ?: it.value.total) }?.key ?: return
+        val dir = "/proc/self/task/$tid"
+        val h = hot.getOrPut(tid) { Hot() }
+        val state = threads[tid]?.state ?: '?'
+        val wchan = readText("$dir/wchan")?.ifEmpty { null } ?: "-"
+        // Номер системного вызова, в котором поток сейчас; "running" - работает в своем коде
+        val syscall = readText("$dir/syscall")?.substringBefore(' ')?.ifEmpty { null } ?: "-"
+        h.samples.merge("$state $wchan sc=$syscall", 1, Int::plus)
+        // Адрес снимаем только у по-настоящему загруженного потока: сигнал чужому потоку - вмешательство
+        val loadPct = ((threads[tid]?.total ?: 0) - (before[tid] ?: 0)) * 100 / clockTicks
+        if (loadPct >= HOT_MIN_PERCENT) {
+            Av1Tuning.sampleThread(tid)?.let { h.places.merge("${it[0]} <- ${it[1]}", 1, Int::plus) }
+        }
+        readText("$dir/status")?.let { PlaybackLogLogic.parseCtxtSwitches(it) }?.let {
+            if (h.switches0 == null) { h.switches0 = it; h.firstMs = now }
+            h.switches = it
+            h.lastMs = now
+        }
+        if (now - hotStartMs < HOT_WINDOW_MS) return
+        reportHot(threads, now)
+        hot.clear()
+        hotStart = threads
+        hotStartMs = now
+    }
+
+    private fun reportHot(threads: Map<Int, PlaybackLogLogic.TaskStat>, now: Long) {
+        val sec = (now - hotStartMs) / 1000f
+        fun pct(ticks: Long) = (ticks * 100 / clockTicks / sec).toInt()
+        val (tid, t) = threads.entries.filter { !it.value.name.startsWith("dav1d") }
+            .maxByOrNull { it.value.total - (hotStart[it.key]?.total ?: it.value.total) }?.toPair() ?: return
+        val start = hotStart[tid] ?: return
+        val total = pct(t.total - start.total)
+        if (total < HOT_MIN_PERCENT) return
+        val h = hot[tid]
+        val samples = h?.samples?.entries?.sortedByDescending { it.value }?.take(3)
+            ?.joinToString(", ") { "${it.key} x${it.value}" } ?: "-"
+        val switches = h?.let { s ->
+            val a = s.switches0
+            val b = s.switches
+            val dt = (s.lastMs - s.firstMs) / 1000f
+            if (a != null && b != null && dt > 0) {
+                "добров. %.0f/с, принуд. %.0f/с".format(Locale.US, (b.first - a.first) / dt, (b.second - a.second) / dt)
+            } else null
+        } ?: "-"
+        event(
+            "горячий поток ${t.name} ($tid): $total% ядра (свой код ${pct(t.utime - start.utime)}%, " +
+                "ядро системы ${pct(t.stime - start.stime)}%); состояние, ожидание, вызов: $samples; переключения $switches"
+        )
+        h?.places?.takeIf { it.isNotEmpty() }?.let { places ->
+            val total = places.values.sum()
+            places.entries.sortedByDescending { it.value }.take(3)
+                .forEach { event("  где: ${it.key} (${it.value} из $total)") }
+        }
+    }
+
     // --- /proc и /sys ---
 
     private fun readText(path: String): String? = runCatching { File(path).readText().trim() }.getOrNull()
@@ -314,9 +393,9 @@ class PlaybackDebugLog(
         runCatching { File("/proc/stat").bufferedReader().use { it.readLine() } }.getOrNull()
             ?.let { PlaybackLogLogic.parseProcStatCpu(it) }
 
-    private fun readThreads(): Map<Int, Pair<String, Long>> {
+    private fun readThreads(): Map<Int, PlaybackLogLogic.TaskStat> {
         val tasks = File("/proc/self/task").listFiles() ?: return emptyMap()
-        val map = HashMap<Int, Pair<String, Long>>()
+        val map = HashMap<Int, PlaybackLogLogic.TaskStat>()
         for (t in tasks) {
             val tid = t.name.toIntOrNull() ?: continue
             val stat = readText("${t.path}/stat") ?: continue
@@ -412,6 +491,8 @@ class PlaybackDebugLog(
 
     private companion object {
         const val TAG = "PlaybackDebugLog"
+        const val HOT_WINDOW_MS = 10_000L
+        const val HOT_MIN_PERCENT = 30
         const val MAX_FILES = 20
     }
 }

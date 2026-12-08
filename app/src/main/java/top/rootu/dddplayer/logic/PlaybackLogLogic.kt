@@ -13,8 +13,13 @@ object PlaybackLogLogic {
         return (total - idle) to total
     }
 
-    /** /proc/<pid>/task/<tid>/stat: (имя потока, utime+stime в тиках). Имя может содержать пробелы и скобки. */
-    fun parseTaskStat(text: String): Pair<String, Long>? {
+    /** Поток из /proc/<pid>/task/<tid>/stat: состояние (R - работает, S - спит...) и время в тиках. */
+    data class TaskStat(val name: String, val state: Char, val utime: Long, val stime: Long) {
+        val total get() = utime + stime
+    }
+
+    /** /proc/<pid>/task/<tid>/stat. Имя может содержать пробелы и скобки. */
+    fun parseTaskStat(text: String): TaskStat? {
         val open = text.indexOf('(')
         val close = text.lastIndexOf(')')
         if (open < 0 || close < open) return null
@@ -24,7 +29,16 @@ object PlaybackLogLogic {
         val stime = rest.getOrNull(12)?.toLongOrNull() ?: return null
         // У пула потоков номера в имени разные (dav1d-worker-3): складываем их вместе
         val name = text.substring(open + 1, close).trimEnd { it.isDigit() || it == '-' || it == '#' }
-        return name.ifEmpty { "?" } to utime + stime
+        return TaskStat(name.ifEmpty { "?" }, rest[0].firstOrNull() ?: '?', utime, stime)
+    }
+
+    /** /proc/<pid>/task/<tid>/status: (добровольные, принудительные) переключения контекста. */
+    fun parseCtxtSwitches(status: String): Pair<Long, Long>? {
+        fun field(key: String) = status.lineSequence().firstOrNull { it.startsWith(key) }
+            ?.substringAfter(':')?.trim()?.toLongOrNull()
+        val voluntary = field("voluntary_ctxt_switches") ?: return null
+        val involuntary = field("nonvoluntary_ctxt_switches") ?: return null
+        return voluntary to involuntary
     }
 
     class Totals(
