@@ -83,6 +83,16 @@
 // плеера, а читается на потоке декодера: при нем зерно не накладывается.
 static int g_inloop_filters = -1;
 static std::atomic<bool> g_light(false);
+// Вторая ступень облегчения: из фильтров только deblock. Пишется в открытый декодер на ходу через
+// dav1d_set_inloop_filters (дописана в dav1d сборкой, av1/build_av1.sh): dav1d читает фильтры на каждой
+// полосе кадра. Декодер открывается и закрывается на потоке плеера, с него же меняется ступень.
+static std::atomic<bool> g_deep(false);
+static Dav1dContext* g_decoder = nullptr;
+extern "C" void dav1d_set_inloop_filters(Dav1dContext* c, int inloop_filters);
+static int CurrentFilters() {
+  const int base = g_inloop_filters >= 0 ? g_inloop_filters : DAV1D_INLOOPFILTER_ALL;
+  return g_deep.load() ? (base & DAV1D_INLOOPFILTER_DEBLOCK) : base;
+}
 // Для журнала: кадры с зерном, фактические потоки и кадры в работе последнего декодера
 static std::atomic<int> g_grain_frames(0);
 static std::atomic<int> g_threads(0);
@@ -91,7 +101,7 @@ static std::atomic<int> g_bpc(0);
 extern "C" JNIEXPORT jintArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeInfo(
     JNIEnv* env, jclass) {
   jint values[5] = {g_grain_frames.load(), g_threads.load(), g_frame_delay.load(),
-                    g_inloop_filters, g_bpc.load()};
+                    CurrentFilters(), g_bpc.load()};
   jintArray result = env->NewIntArray(5);
   if (result != nullptr) env->SetIntArrayRegion(result, 0, 5, values);
   return result;
@@ -103,6 +113,11 @@ extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nati
 extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetLight(
     JNIEnv*, jclass, jboolean light) {
   g_light.store(light);
+}
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetDeep(
+    JNIEnv*, jclass, jboolean deep) {
+  g_deep.store(deep);
+  if (g_decoder != nullptr) dav1d_set_inloop_filters(g_decoder, CurrentFilters());
 }
 
 // If ANDROID_NATIVE_LIB_MERGING is set, rename JNI_OnLoad to
@@ -633,9 +648,7 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   g_frame_delay.store(settings.max_frame_delay);
   // Зерно накладывается в dav1dGetFrame через dav1d_apply_grain, чтобы его можно было пропускать на ходу
   settings.apply_grain = 0;
-  if (g_inloop_filters >= 0) {
-    settings.inloop_filters = static_cast<Dav1dInloopFilterType>(g_inloop_filters);
-  }
+  settings.inloop_filters = static_cast<Dav1dInloopFilterType>(CurrentFilters());
   context->use_custom_allocator = use_custom_allocator;
   if (use_custom_allocator) {
     PictureAllocatorCookie* cookie = new PictureAllocatorCookie();
@@ -656,6 +669,8 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   context->libdav1d_status_code = dav1d_open(&context->decoder, &settings);
   if (context->libdav1d_status_code != 0) {
     context->jni_status_code = kJniStatusDecoderInitFailed;
+  } else {
+    g_decoder = context->decoder;
   }
 
   // Populate JNI References.
@@ -738,6 +753,7 @@ DECODER_FUNC(void, dav1dClose, jlong jContext) {
   // decoder threads are joined and resources are released, triggering
   // any pending free callbacks.
   if (context->decoder) {
+    if (g_decoder == context->decoder) g_decoder = nullptr;
     dav1d_close(&context->decoder);
   }
 

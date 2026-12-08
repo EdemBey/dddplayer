@@ -40,6 +40,7 @@ class Av1LightRenderer(
     @Volatile var lateSumUs = 0L
     @Volatile var lateFrames = 0
     val isLight: Boolean get() = governor.light
+    val isDeep: Boolean get() = governor.deep
 
     /** Опоздание показанных кадров с прошлого вызова: (среднее, наибольшее) в мс. */
     fun takeLateness(): Pair<Int, Int> {
@@ -117,12 +118,13 @@ class Av1LightRenderer(
         if (behind) skipCredit = minOf(skipCredit + 1, MAX_SKIP_CREDIT)
         if (auto && governor.onFrame(if (behind) -Av1LoadGovernor.LATE_US - 1 else 0, now)) {
             Av1Tuning.setLight(governor.light)
-            Log.i(TAG, "light=${governor.light} ${counters()}")
+            Av1Tuning.setDeep(governor.deep)
+            Log.i(TAG, "light=${governor.light} deep=${governor.deep} ${counters()}")
         }
         // Раз в 5 с в лог: по нему видно, справляется ли декодер
         if (now - lastLogMs >= 5_000) {
             lastLogMs = now
-            Log.i(TAG, "stats light=${governor.light} ${counters()}")
+            Log.i(TAG, "stats light=${governor.light} deep=${governor.deep} ${counters()}")
         }
     }
 
@@ -143,6 +145,7 @@ class Av1LightRenderer(
         Log.i(TAG, "end ${counters()}")
         super.onDisabled()
         Av1Tuning.setLight(false)
+        Av1Tuning.setDeep(false)
     }
 
     private companion object {

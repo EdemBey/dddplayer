@@ -249,7 +249,12 @@ class PlaybackDebugLog(
         }
         val renderer = av1Renderer()
         val (lateAvg, lateMax) = renderer?.takeLateness() ?: (0 to 0)
-        val light = when (renderer?.isLight) { true -> "да"; false -> "нет"; null -> "-" }
+        val light = when {
+            renderer == null -> "-"
+            renderer.isDeep -> "глуб" // вторая ступень: еще и без CDEF/restoration
+            renderer.isLight -> "да"
+            else -> "нет"
+        }
         val buffer = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0) / 1000f
 
         val cpu = readCpu()

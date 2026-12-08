@@ -66,4 +66,31 @@ class Av1LoadGovernorTest {
         assertFalse(g.light)
         assertEquals(60_000L, Av1LoadGovernor.MAX_HOLD_MS)
     }
+
+    @Test
+    fun `still late in light turns deep on after settling, it ends with light`() {
+        val g = Av1LoadGovernor()
+        g.onReset(0)
+        repeat(3) { g.onFrame(-50_000, 2_000L + it) }
+        assertTrue(g.light)
+        g.frames(2_010, 3_900, earlyUs = -50_000) // конвейер еще не отработал облегчение
+        assertFalse(g.deep)
+        g.frames(4_000, 4_200, earlyUs = -50_000)
+        assertTrue(g.deep)
+        g.frames(4_200, 9_100, earlyUs = 5_000)
+        assertTrue(g.deep)
+        g.frames(9_200, 9_300, earlyUs = 5_000)
+        assertFalse(g.light)
+        assertFalse(g.deep)
+    }
+
+    @Test
+    fun `light that keeps up stays shallow`() {
+        val g = Av1LoadGovernor()
+        g.onReset(0)
+        repeat(3) { g.onFrame(-50_000, 2_000L + it) }
+        for (t in 4_000L until 7_000L step 600) g.onFrame(-50_000, t)
+        assertTrue(g.light)
+        assertFalse(g.deep)
+    }
 }
