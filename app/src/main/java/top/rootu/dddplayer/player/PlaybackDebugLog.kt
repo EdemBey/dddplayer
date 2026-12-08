@@ -251,7 +251,8 @@ class PlaybackDebugLog(
         val (lateAvg, lateMax) = renderer?.takeLateness() ?: (0 to 0)
         val light = when {
             renderer == null -> "-"
-            renderer.isDeep -> "глуб" // вторая ступень: еще и без CDEF/restoration
+            renderer.stage >= 3 -> "голый" // третья ступень: без фильтров совсем
+            renderer.stage == 2 -> "глуб" // вторая ступень: еще и без CDEF/restoration
             renderer.isLight -> "да"
             else -> "нет"
         }

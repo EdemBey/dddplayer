@@ -41,9 +41,9 @@ object Av1Tuning {
         runCatching { nativeSetLight(light) }.onFailure { Log.e(TAG, "nativeSetLight", it) }
     }
 
-    /** Вторая ступень: из фильтров dav1d остается только deblock, сразу в работающем декодере. */
-    fun setDeep(deep: Boolean) {
-        runCatching { nativeSetDeep(deep) }.onFailure { Log.e(TAG, "nativeSetDeep", it) }
+    /** Урезание фильтров сразу в работающем декодере: 0 - как в настройках, 1 - только deblock, 2 - без фильтров. */
+    fun setFilterCut(cut: Int) {
+        runCatching { nativeSetFilterCut(cut) }.onFailure { Log.e(TAG, "nativeSetFilterCut", it) }
     }
 
     /** Для журнала: [кадров с зерном, потоков dav1d (0 - по ядрам), кадров в работе, фильтры, бит последнего кадра]
@@ -59,7 +59,7 @@ object Av1Tuning {
     private external fun nativeSetLight(light: Boolean)
 
     @JvmStatic
-    private external fun nativeSetDeep(deep: Boolean)
+    private external fun nativeSetFilterCut(cut: Int)
 
     @JvmStatic
     private external fun nativeInfo(): IntArray

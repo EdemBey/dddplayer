@@ -83,15 +83,16 @@
 // плеера, а читается на потоке декодера: при нем зерно не накладывается.
 static int g_inloop_filters = -1;
 static std::atomic<bool> g_light(false);
-// Вторая ступень облегчения: из фильтров только deblock. Пишется в открытый декодер на ходу через
+// Урезание фильтров: 1 - вторая ступень облегчения (только deblock), 2 - третья (без фильтров). Пишется в открытый декодер на ходу через
 // dav1d_set_inloop_filters (дописана в dav1d сборкой, av1/build_av1.sh): dav1d читает фильтры на каждой
 // полосе кадра. Декодер открывается и закрывается на потоке плеера, с него же меняется ступень.
-static std::atomic<bool> g_deep(false);
+static std::atomic<int> g_cut(0);
 static Dav1dContext* g_decoder = nullptr;
 extern "C" void dav1d_set_inloop_filters(Dav1dContext* c, int inloop_filters);
 static int CurrentFilters() {
   const int base = g_inloop_filters >= 0 ? g_inloop_filters : DAV1D_INLOOPFILTER_ALL;
-  return g_deep.load() ? (base & DAV1D_INLOOPFILTER_DEBLOCK) : base;
+  const int cut = g_cut.load();
+  return cut >= 2 ? DAV1D_INLOOPFILTER_NONE : cut == 1 ? (base & DAV1D_INLOOPFILTER_DEBLOCK) : base;
 }
 // Для журнала: кадры с зерном, фактические потоки и кадры в работе последнего декодера
 static std::atomic<int> g_grain_frames(0);
@@ -114,9 +115,9 @@ extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nati
     JNIEnv*, jclass, jboolean light) {
   g_light.store(light);
 }
-extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetDeep(
-    JNIEnv*, jclass, jboolean deep) {
-  g_deep.store(deep);
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetFilterCut(
+    JNIEnv*, jclass, jint cut) {
+  g_cut.store(cut);
   if (g_decoder != nullptr) dav1d_set_inloop_filters(g_decoder, CurrentFilters());
 }
 

@@ -85,6 +85,25 @@ class Av1LoadGovernorTest {
     }
 
     @Test
+    fun `still late in deep turns bare on after settling again, it ends with light`() {
+        val g = Av1LoadGovernor()
+        g.onReset(0)
+        repeat(3) { g.onFrame(-50_000, 2_000L + it) }
+        g.frames(4_000, 4_200, earlyUs = -50_000)
+        assertTrue(g.deep)
+        assertFalse(g.bare)
+        g.frames(4_200, 6_000, earlyUs = -50_000) // вторая ступень еще не отработала
+        assertFalse(g.bare)
+        g.frames(6_100, 6_300, earlyUs = -50_000)
+        assertTrue(g.bare)
+        assertEquals(3, g.stage)
+        g.frames(6_300, 20_000, earlyUs = -50_000) // выше третьей ступени ничего нет
+        assertEquals(Av1LoadGovernor.MAX_STAGE, g.stage)
+        g.frames(20_000, 30_000, earlyUs = 5_000)
+        assertEquals(0, g.stage)
+    }
+
+    @Test
     fun `light that keeps up stays shallow`() {
         val g = Av1LoadGovernor()
         g.onReset(0)
