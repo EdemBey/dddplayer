@@ -18,7 +18,7 @@ object HighSpeedFrameLogic {
 
     /** Пропустить кадр на выходе: слишком близко к предыдущему показанному. 0.9 - запас на дрожание меток. */
     fun shouldSkipOutput(speed: Float, maxFps: Float, lastShownPtsUs: Long?, ptsUs: Long): Boolean {
-        if (speed <= 1f || lastShownPtsUs == null) return false
+        if (lastShownPtsUs == null) return false
         val gapUs = ptsUs - lastShownPtsUs
         return gapUs >= 0 && gapUs < 0.9f * 1_000_000 * speed / maxFps
     }
@@ -33,7 +33,7 @@ object HighSpeedFrameLogic {
 
         /** @return true - кадр можно не декодировать */
         fun shouldSkip(speed: Float, frameRate: Float, maxFps: Float, isKeyFrame: Boolean, isNonReference: () -> Boolean): Boolean {
-            if (speed <= 1f || frameRate <= 0f) {
+            if (frameRate <= 0f) {
                 budget = 0f
                 return false
             }

@@ -26,11 +26,12 @@ class HighSpeedFrameLogicTest {
     }
 
     @Test
-    fun `output capped only above 1x`() {
+    fun `output capped also at 1x`() {
         // 60 к/с на 2x: кадры через 16.7 мс, порог 40 мс - показываем каждый третий
         assertTrue(HighSpeedFrameLogic.shouldSkipOutput(2f, 45f, 0, 16_667))
         assertFalse(HighSpeedFrameLogic.shouldSkipOutput(2f, 45f, 0, 50_000))
-        assertFalse(HighSpeedFrameLogic.shouldSkipOutput(1f, 45f, 0, 16_667))
+        assertTrue(HighSpeedFrameLogic.shouldSkipOutput(1f, 45f, 0, 16_667))
+        assertFalse(HighSpeedFrameLogic.shouldSkipOutput(1f, 60f, 0, 16_667))
         assertFalse(HighSpeedFrameLogic.shouldSkipOutput(2f, 45f, null, 16_667))
         // 25 к/с на 2x (50 на экране) не режем
         assertFalse(HighSpeedFrameLogic.shouldSkipOutput(2f, 45f, 0, 40_000))
@@ -42,8 +43,8 @@ class HighSpeedFrameLogicTest {
         // 60 к/с на 2x, все кадры неопорные: декодируем 45 из 120
         val decoded = (0 until 1200).count { !budget.shouldSkip(2f, 60f, 45f, false) { true } }
         assertEquals(450f, decoded.toFloat(), 2f)
-        // На 1x ничего не выкидываем
-        assertFalse(budget.shouldSkip(1f, 60f, 45f, false) { true })
+        // На 1x с пределом выше частоты видео ничего не выкидываем
+        assertFalse(HighSpeedFrameLogic.DecodeBudget().shouldSkip(1f, 30f, 45f, false) { true })
     }
 
     @Test

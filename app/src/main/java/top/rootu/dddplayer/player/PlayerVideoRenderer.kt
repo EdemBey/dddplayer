@@ -24,8 +24,8 @@ import java.nio.ByteBuffer
  * - декодеры HiSilicon не умеют менять поверхность на ходу: после ухода в настройки (декодер переключен на
  *   временную поверхность) возврат на SurfaceView падал в setOutputSurface ("cannot change usage"),
  *   оверлей оставался зеленым. Для них декодер пересоздается при смене поверхности (штатный обход Media3);
- * - на ускорении частота на экране ограничена: в авто - ступенями [HighSpeedFrameLogic.CAP_LEVELS], когда плеер
- *   начал терять кадры, или фиксированным пределом из настроек;
+ * - частота на экране ограничена: в авто (только на ускорении) - ступенями [HighSpeedFrameLogic.CAP_LEVELS], когда плеер
+ *   начал терять кадры, или фиксированным пределом из настроек (он действует и на 1x);
  *   у H.264, HEVC и AV1 лишние неопорные кадры не декодируются (60 к/с на 2x лагало на слабых боксах),
  *   см. [HighSpeedFrameLogic].
  */
@@ -33,7 +33,7 @@ import java.nio.ByteBuffer
 class PlayerVideoRenderer(
     builder: MediaCodecVideoRenderer.Builder,
     private val mapDvToHevc: Boolean,
-    /** Частота кадров на ускорении из настроек: авто ([HighSpeedFrameLogic.DropDetector]), выкл или фиксированный предел */
+    /** Предел частоты кадров из настроек: авто ([HighSpeedFrameLogic.DropDetector]), выкл или фиксированный предел */
     private val speedFps: Int,
     /** Декодеры, упавшие в ходе декодирования текущего видео (в отличие от configure, сам Media3 их не обходит) */
     private val excludedDecoders: Set<String> = emptySet()
@@ -188,7 +188,7 @@ class PlayerVideoRenderer(
     private fun capFps(): Float = when {
         speedFps == SettingsRepository.SPEED_FPS_AUTO ->
             dropDetector.capFps(playbackSpeed, SystemClock.elapsedRealtime(), decoderCounters.droppedBufferCount)
-        playbackSpeed > 1f && speedFps > 0 -> speedFps.toFloat()
+        speedFps > 0 -> speedFps.toFloat()
         else -> 0f
     }
 
