@@ -7,9 +7,11 @@ import androidx.media3.common.Format
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.decoder.VideoDecoderOutputBuffer
 import androidx.media3.decoder.av1.Libdav1dVideoRenderer
+import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.video.Av1SampleDependencyParser
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import top.rootu.dddplayer.logic.Av1LoadGovernor
+import top.rootu.dddplayer.logic.Av1OutputBuffers
 
 /**
  * dav1d на слабом процессоре. Когда кадры выходят с опозданием, следующие неопорные кадры не декодируются:
@@ -41,6 +43,26 @@ class Av1LightRenderer(
     @Volatile var lateFrames = 0
     val isLight: Boolean get() = governor.light
     val stage: Int get() = governor.stage
+    /** Запас готовых кадров у текущего декодера (для журнала). */
+    @Volatile var queueFrames = outputBuffers
+        private set
+
+    // Запас выбирается по видео до создания декодера: createDecoder у Libdav1dVideoRenderer final и берет
+    // его из закрытого поля. Не вышло - остается значение из конструктора
+    override fun onInputFormatChanged(formatHolder: FormatHolder) {
+        formatHolder.format?.let { f ->
+            val n = Av1OutputBuffers.count(
+                f.width, f.height, Av1OutputBuffers.highBitDepth(f.initializationData.firstOrNull()),
+                Runtime.getRuntime().maxMemory()
+            )
+            val field = OUTPUT_BUFFERS_FIELD
+            if (field != null && runCatching { field.setInt(this, n) }.isSuccess) {
+                queueFrames = n
+                Log.i(TAG, "output buffers $n for ${f.width}x${f.height}")
+            }
+        }
+        super.onInputFormatChanged(formatHolder)
+    }
 
     /** Опоздание показанных кадров с прошлого вызова: (среднее, наибольшее) в мс. */
     fun takeLateness(): Pair<Int, Int> {
@@ -150,6 +172,9 @@ class Av1LightRenderer(
 
     private companion object {
         const val TAG = "Av1LightRenderer"
+        val OUTPUT_BUFFERS_FIELD = runCatching {
+            Libdav1dVideoRenderer::class.java.getDeclaredField("numOutputBuffers").apply { isAccessible = true }
+        }.onFailure { Log.w(TAG, "numOutputBuffers", it) }.getOrNull()
         // Media3 показывает кадры, опоздавшие до 30 мс, и выбрасывает остальные. Обычный показ - в пределах
         // ±25 мс (замер на эмуляторе), поэтому опоздавшим считаем кадр позже позиции больше чем на 25 мс
         const val BEHIND_US = 25_000L

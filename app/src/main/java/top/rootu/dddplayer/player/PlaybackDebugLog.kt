@@ -444,7 +444,8 @@ class PlaybackDebugLog(
     override fun onVideoDecoderInitialized(
         eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long
     ) {
-        val info = if (decoderName.contains("dav1d", true)) Av1Tuning.info()?.let { " (потоков ${threads(it[1])}, кадров в работе ${it[2]}, фильтры ${it[3]})" } ?: "" else ""
+        val queue = av1Renderer()?.let { ", запас кадров ${it.queueFrames}" } ?: ""
+        val info = if (decoderName.contains("dav1d", true)) Av1Tuning.info()?.let { " (потоков ${threads(it[1])}, кадров в работе ${it[2]}, фильтры ${it[3]}$queue)" } ?: "" else ""
         event("видеодекодер: $decoderName, запуск $initializationDurationMs мс$info")
     }
 
