@@ -536,6 +536,19 @@ class PlayerManager(
                 }
             }
 
+            // Android 6-7, 32 бита: стандартный Sink с выходом, где поток AudioTrack не крутится вхолостую
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean
+            ): AudioSink? =
+                if (!AudioTrackWakeFix.needed) super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                else DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioOutputProvider(AudioTrackWakeFix.defaultProvider(context))
+                    .build()
+
             override fun buildAudioRenderers(
                 context: Context,
                 extensionRendererMode: Int,
@@ -600,7 +613,7 @@ class PlayerManager(
                     val sinkBuilder = DefaultAudioSink.Builder(appContext)
                         .setEnableAudioOutputPlaybackParameters(true)
                         .setEnableFloatOutput(false) // Важно для стабильности Downmix на старых чипах
-                        .setAudioOutputProvider(audioOutputProvider) // Ограничиваем аудиобуффер, чтобы не упасть по памяти
+                        .setAudioOutputProvider(AudioTrackWakeFix.wrap(audioOutputProvider)) // Ограничиваем аудиобуффер, чтобы не упасть по памяти
 
                     val mixingProcessor = ChannelMixingAudioProcessor()
                     AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, generateLfe)
