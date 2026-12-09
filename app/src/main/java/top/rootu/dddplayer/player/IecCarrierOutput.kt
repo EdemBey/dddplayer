@@ -114,7 +114,7 @@ internal object IecCarrierOutput {
         return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(false)
             .setAudioProcessorChain(EmptyAudioProcessorChain())
-            .setAudioOutputProvider(provider)
+            .setAudioOutputProvider(AudioTrackWakeFix.wrap(provider))
             .build()
     }
 

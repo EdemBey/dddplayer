@@ -629,4 +629,8 @@
     <string name="torrent_wait_seconds">%1$d с</string>
     <string name="torrent_wait_start_tv">OK — пачаць зараз</string>
     <string name="torrent_wait_start_touch">Націсніце, каб пачаць зараз</string>
+    <string name="pref_av1_relief">AV1: палягчаць пры адставанні</string>
+    <string name="pref_av1_relief_desc">Калі ўбудаваны дэкодар AV1 (dav1d) не паспявае, ён прапускае кадры, ад якіх нічога не залежыць, зерне, а потым фільтры, пакуль не дагоніць. Дапамагае слабым ТБ-прыстаўкам, на хуткіх прыладах не спрацоўвае</string>
+    <string name="pref_playback_log">Журнал прайгравання</string>
+    <string name="pref_playback_log_desc">Для распрацоўшчыка: пакуль ідзе відэа, штосекунды піша кадры, нагрузку працэсара і падзеі дэкодара ў Download/DDD-logs</string>
 </resources>

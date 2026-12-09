@@ -617,6 +617,16 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         // Decoder
         itemDecoder.setOnClickListener { settingsViewModel.toggleVideoDecoderPriority() }
+        val switchAv1Relief = findViewById<SwitchCompat>(R.id.switch_av1_relief)
+        findViewById<View>(R.id.item_av1_relief).setOnClickListener {
+            settingsViewModel.toggleAv1Relief(!switchAv1Relief.isChecked)
+        }
+        settingsViewModel.isAv1Relief.observe(this) { switchAv1Relief.isChecked = it }
+        val switchPlaybackLog = findViewById<SwitchCompat>(R.id.switch_playback_log)
+        findViewById<View>(R.id.item_playback_log).setOnClickListener {
+            settingsViewModel.togglePlaybackLog(!switchPlaybackLog.isChecked)
+        }
+        settingsViewModel.isPlaybackLog.observe(this) { switchPlaybackLog.isChecked = it }
         findViewById<View>(R.id.item_audio_decoder).setOnClickListener { settingsViewModel.toggleAudioDecoderPriority() }
         itemAutoPip.setOnClickListener {
             settingsViewModel.toggleAutoPip(!switchAutoPip.isChecked)

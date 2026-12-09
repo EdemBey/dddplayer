@@ -154,6 +154,9 @@ class PlayerManager(
     private var currentWindowIndex = 0
     private var currentPosition = 0L
     private var currentMediaItems: List<Media3MediaItem> = emptyList()
+    // Рендерер dav1d текущего плеера (для журнала) и журнал воспроизведения
+    private var av1Renderer: Av1LightRenderer? = null
+    private var debugLog: PlaybackDebugLog? = null
     // Заголовки (Referer, Cookie, User-Agent и т.п.) каждого видео по mediaId: у элементов плейлиста они свои
     private var headersByMediaId: Map<String, Map<String, String>> = emptyMap()
     private var playWhenReady = true
@@ -484,13 +487,16 @@ class PlayerManager(
                 // на слабых ТВ-боксах (подход Just+ Player). Буферы растут вместе с конвейером
                 for (i in start until out.size) {
                     if (out[i] is Libdav1dVideoRenderer) {
-                        out[i] = Libdav1dVideoRenderer(
+                        // При отставании рендерер облегчает декодирование (настройка "AV1: облегчать")
+                        val renderer = Av1LightRenderer(
                             allowedVideoJoiningTimeMs, eventHandler, eventListener,
                             DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
                             Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
                             DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
-                            /* useCustomAllocator = */ false
+                            settingsRepo.isAv1ReliefEnabled()
                         )
+                        av1Renderer = renderer
+                        out[i] = renderer
                     }
                 }
                 // Стандартный рендерер заменяем своим с теми же параметрами (как в DefaultRenderersFactory):
@@ -528,6 +534,19 @@ class PlayerManager(
                     }
                 }
             }
+
+            // Android 6-7, 32 бита: стандартный Sink с выходом, где поток AudioTrack не крутится вхолостую
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean
+            ): AudioSink? =
+                if (!AudioTrackWakeFix.needed) super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+                else DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioOutputProvider(AudioTrackWakeFix.defaultProvider(context))
+                    .build()
 
             override fun buildAudioRenderers(
                 context: Context,
@@ -593,7 +612,7 @@ class PlayerManager(
                     val sinkBuilder = DefaultAudioSink.Builder(appContext)
                         .setEnableAudioOutputPlaybackParameters(true)
                         .setEnableFloatOutput(false) // Важно для стабильности Downmix на старых чипах
-                        .setAudioOutputProvider(audioOutputProvider) // Ограничиваем аудиобуффер, чтобы не упасть по памяти
+                        .setAudioOutputProvider(AudioTrackWakeFix.wrap(audioOutputProvider)) // Ограничиваем аудиобуффер, чтобы не упасть по памяти
 
                     val mixingProcessor = ChannelMixingAudioProcessor()
                     AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, generateLfe)
@@ -814,6 +833,19 @@ class PlayerManager(
                 Log.i("PlayerManager", "Playback suppression reason: $playbackSuppressionReason")
             }
         })
+
+        // Журнал воспроизведения в файл (настройка для разработчика)
+        if (settingsRepo.isPlaybackLogEnabled()) {
+            val priority = when (settingsRepo.getVideoDecoderPriority()) {
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "только системные"
+                DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "HW+ (системные, потом dav1d)"
+                else -> "SW+ (сначала dav1d)"
+            }
+            debugLog = PlaybackDebugLog(
+                appContext, player,
+                "Декодер видео (AV1): $priority; AV1: облегчать: ${settingsRepo.isAv1ReliefEnabled()}; туннелирование ${settingsRepo.isTunnelingEnabled()}"
+            ) { av1Renderer }.also { it.start() }
+        }
 
         this.exoPlayer = player
         this.audioOverlay = AudioOverlay(appContext, player, okHttpClient)
@@ -1246,6 +1278,8 @@ class PlayerManager(
                 playWhenReady = player.playWhenReady
             }
             playerListener?.let { player.removeListener(it) }
+            debugLog?.finish()
+            debugLog = null
             player.release()
         }
         mediaSession?.release()

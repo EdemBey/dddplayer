@@ -48,6 +48,8 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `audio_decoder_priority` | same as `decoder_priority` if it was changed, otherwise `EXTENSION_RENDERER_MODE_PREFER` (SW) | Priority of the built-in FFmpeg over the device's decoders, "Audio" section |
 | `decoder_priority` | — | The former shared setting; only the default value for the two new ones |
 | `tunneling_enabled` | false | Tunneling |
+| `av1_relief` | true | "AV1: lighten when behind", "Video" section. When dav1d frames come late, `Av1LightRenderer` steps down: skip non-reference frames and film grain, then keep only deblock, then no in-loop filters; all stages end together once it catches up (`Av1LoadGovernor`). Never kicks in while frames are on time. Restarts the player |
+| `playback_log` | false | "Playback log", for the developer: `PlaybackDebugLog` writes the device, format, per-second frames, lateness, buffer, CPU per thread, frequencies and events to Download/DDD-logs (or the app folder). Restarts the player |
 | `default_playback_speed` | 1.0 | Speed at the start of playback; live stream — always 1.00x. Also set by a long press on the speed menu item |
 | `custom_playback_speed` | 1.10 | "Custom speed" in the speed menu: a slider 0.25–4.00x with a 0.05 step |
 | `hdr10plus_enabled` | true | HDR10+ dynamic metadata; off — it is stripped, the video plays as HDR10 (player restart) |
@@ -93,7 +95,7 @@ several checkboxes (for example, the control panel buttons) — `ChoiceDialog.sh
 
 ## Player restart
 
-`getHardSettingsSignature()` includes the decoder priority, the frame rate when sped up, tunneling, DV→HEVC, downmix with the mixer
+`getHardSettingsSignature()` includes the decoder priority, the frame rate when sped up, AV1 relief, the playback log, tunneling, DV→HEVC, downmix with the mixer
 and the buffer. When the user returns from settings, `PlayerViewModel.checkSettingsAndRestart()` compares the
 signature with the previous one. If it changed, the player is recreated keeping the position, otherwise
 `applyLiveSettings()` is called (track languages, skip silence, volume).

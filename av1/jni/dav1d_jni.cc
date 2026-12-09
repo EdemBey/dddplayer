@@ -28,8 +28,13 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
+#include <signal.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cerrno>
 #include <cstddef>
@@ -61,6 +66,7 @@
 #include <cstring>
 #include <mutex>  // NOLINT
 #include <new>
+#include <string>
 #include <vector>
 
 #include "cpu_info.h"  // NOLINT
@@ -76,6 +82,137 @@
   }                                                                           \
   JNIEXPORT RETURN_TYPE Java_androidx_media3_decoder_av1_Dav1dDecoder_##NAME( \
       JNIEnv* env, jobject thiz, ##__VA_ARGS__)
+
+// Облегчение dav1d на слабых процессорах, задается из Kotlin (Av1Tuning).
+// Фильтры - до создания декодера (-1 - значение dav1d по умолчанию; nativeSet приложение больше не вызывает). Облегчение меняется на ходу с потока
+// плеера, а читается на потоке декодера: при нем зерно не накладывается.
+static int g_inloop_filters = -1;
+static std::atomic<bool> g_light(false);
+// Урезание фильтров: 1 - вторая ступень облегчения (только deblock), 2 - третья (без фильтров). Пишется в открытый декодер на ходу через
+// dav1d_set_inloop_filters (дописана в dav1d сборкой, av1/build_av1.sh): dav1d читает фильтры на каждой
+// полосе кадра. Декодер открывается и закрывается на потоке плеера, с него же меняется ступень.
+static std::atomic<int> g_cut(0);
+static Dav1dContext* g_decoder = nullptr;
+extern "C" void dav1d_set_inloop_filters(Dav1dContext* c, int inloop_filters);
+static int CurrentFilters() {
+  const int base = g_inloop_filters >= 0 ? g_inloop_filters : DAV1D_INLOOPFILTER_ALL;
+  const int cut = g_cut.load();
+  return cut >= 2 ? DAV1D_INLOOPFILTER_NONE : cut == 1 ? (base & DAV1D_INLOOPFILTER_DEBLOCK) : base;
+}
+// Для журнала: кадры с зерном, фактические потоки и кадры в работе последнего декодера
+static std::atomic<int> g_grain_frames(0);
+static std::atomic<int> g_threads(0);
+static std::atomic<int> g_frame_delay(0);
+static std::atomic<int> g_bpc(0);
+extern "C" JNIEXPORT jintArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeInfo(
+    JNIEnv* env, jclass) {
+  jint values[5] = {g_grain_frames.load(), g_threads.load(), g_frame_delay.load(),
+                    CurrentFilters(), g_bpc.load()};
+  jintArray result = env->NewIntArray(5);
+  if (result != nullptr) env->SetIntArrayRegion(result, 0, 5, values);
+  return result;
+}
+// Профилировщик для журнала: где сейчас выполняется поток. SIGPROF этому потоку, обработчик запоминает
+// адрес команды (pc) и возврата (lr), имена дает dladdr уже вне обработчика. Нужен, чтобы найти, где крутится
+// системный поток AudioTrack на Hi3798MV200 (без adb и root). Обработчик только пишет атомики.
+static std::atomic<uintptr_t> g_sample_pc(0);
+static std::atomic<uintptr_t> g_sample_lr(0);
+static std::atomic<int> g_sample_seq(0);
+static std::mutex g_sample_mutex;
+static bool g_sample_ready = false;
+
+static void SampleHandler(int, siginfo_t*, void* context) {
+  const ucontext_t* uc = static_cast<const ucontext_t*>(context);
+  uintptr_t pc = 0, lr = 0;
+#if defined(__arm__)
+  pc = uc->uc_mcontext.arm_pc;
+  lr = uc->uc_mcontext.arm_lr;
+#elif defined(__aarch64__)
+  pc = uc->uc_mcontext.pc;
+  lr = uc->uc_mcontext.regs[30];
+#elif defined(__i386__)
+  pc = uc->uc_mcontext.gregs[REG_EIP];
+#elif defined(__x86_64__)
+  pc = uc->uc_mcontext.gregs[REG_RIP];
+#endif
+  g_sample_pc.store(pc);
+  g_sample_lr.store(lr);
+  g_sample_seq.fetch_add(1);
+}
+
+// Обработчик ставится один раз и только если SIGPROF никем не занят (по умолчанию он завершает процесс)
+static bool InstallSampleHandler() {
+  if (g_sample_ready) return true;
+  struct sigaction old = {};
+  if (sigaction(SIGPROF, nullptr, &old) != 0) return false;
+  if ((old.sa_flags & SA_SIGINFO) ? old.sa_sigaction != nullptr
+                                  : (old.sa_handler != SIG_DFL && old.sa_handler != SIG_IGN)) {
+    return false;
+  }
+  struct sigaction sa = {};
+  sa.sa_sigaction = SampleHandler;
+  sa.sa_flags = SA_SIGINFO | SA_RESTART;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGPROF, &sa, nullptr) != 0) return false;
+  g_sample_ready = true;
+  return true;
+}
+
+// "libmedia.so!_ZN7android10AudioTrack18processAudioBufferEv+0x1a4" или "libmedia.so+0x5a1a4"
+static std::string Symbolize(uintptr_t addr) {
+  if (addr == 0) return "-";
+  Dl_info info = {};
+  char buf[64];
+  if (dladdr(reinterpret_cast<void*>(addr), &info) == 0 || info.dli_fname == nullptr) {
+    snprintf(buf, sizeof(buf), "?0x%zx", static_cast<size_t>(addr));
+    return buf;
+  }
+  const char* slash = strrchr(info.dli_fname, '/');
+  std::string out = slash ? slash + 1 : info.dli_fname;
+  if (info.dli_sname != nullptr && info.dli_saddr != nullptr) {
+    snprintf(buf, sizeof(buf), "+0x%zx", static_cast<size_t>(addr - reinterpret_cast<uintptr_t>(info.dli_saddr)));
+    out = out + "!" + info.dli_sname + buf;
+  } else {
+    snprintf(buf, sizeof(buf), "+0x%zx", static_cast<size_t>(addr - reinterpret_cast<uintptr_t>(info.dli_fbase)));
+    out += buf;
+  }
+  return out;
+}
+
+// [pc, lr] потока tid своего процесса или null, если замер не удался
+extern "C" JNIEXPORT jobjectArray JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSampleThread(
+    JNIEnv* env, jclass, jint tid) {
+  std::lock_guard<std::mutex> lock(g_sample_mutex);
+  if (!InstallSampleHandler()) return nullptr;
+  const int seq = g_sample_seq.load();
+  if (syscall(__NR_tgkill, getpid(), tid, SIGPROF) != 0) return nullptr;
+  // Вызов идет с главного потока, поэтому ждем обработчик не дольше 20 мс (горячий поток отвечает сразу)
+  for (int i = 0; i < 20 && g_sample_seq.load() == seq; i++) usleep(1000);
+  if (g_sample_seq.load() == seq) return nullptr;
+  const std::string pc = Symbolize(g_sample_pc.load());
+  const std::string lr = Symbolize(g_sample_lr.load());
+  jclass string_class = env->FindClass("java/lang/String");
+  if (string_class == nullptr) return nullptr;
+  jobjectArray result = env->NewObjectArray(2, string_class, nullptr);
+  if (result == nullptr) return nullptr;
+  env->SetObjectArrayElement(result, 0, env->NewStringUTF(pc.c_str()));
+  env->SetObjectArrayElement(result, 1, env->NewStringUTF(lr.c_str()));
+  return result;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSet(
+    JNIEnv*, jclass, jint inloop_filters) {
+  g_inloop_filters = inloop_filters;
+}
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetLight(
+    JNIEnv*, jclass, jboolean light) {
+  g_light.store(light);
+}
+extern "C" JNIEXPORT void JNICALL Java_top_rootu_dddplayer_player_Av1Tuning_nativeSetFilterCut(
+    JNIEnv*, jclass, jint cut) {
+  g_cut.store(cut);
+  if (g_decoder != nullptr) dav1d_set_inloop_filters(g_decoder, CurrentFilters());
+}
 
 // If ANDROID_NATIVE_LIB_MERGING is set, rename JNI_OnLoad to
 // JNI_OnLoad_libdav1dJNI. The suffix has to be the same as "lib<rule_name>"
@@ -121,6 +258,8 @@ const int kColorRangeFull = 1;
 // Output modes.
 const int kOutputModeYuv = 0;
 const int kOutputModeSurfaceYuv = 1;
+// C.VIDEO_OUTPUT_MODE_NONE: поверхности еще нет, кадр не показывается.
+const int kOutputModeNone = -1;
 // LINT.ThenChange(../../../../common/src/main/java/androidx/media3/common/C.java)
 
 // LINT.IfChange
@@ -599,6 +738,11 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   dav1d_default_settings(&settings);
   settings.n_threads = GetThreadCount(threads);
   settings.max_frame_delay = max_frame_delay;
+  g_threads.store(settings.n_threads);
+  g_frame_delay.store(settings.max_frame_delay);
+  // Зерно накладывается в dav1dGetFrame через dav1d_apply_grain, чтобы его можно было пропускать на ходу
+  settings.apply_grain = 0;
+  settings.inloop_filters = static_cast<Dav1dInloopFilterType>(CurrentFilters());
   context->use_custom_allocator = use_custom_allocator;
   if (use_custom_allocator) {
     PictureAllocatorCookie* cookie = new PictureAllocatorCookie();
@@ -619,6 +763,8 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   context->libdav1d_status_code = dav1d_open(&context->decoder, &settings);
   if (context->libdav1d_status_code != 0) {
     context->jni_status_code = kJniStatusDecoderInitFailed;
+  } else {
+    g_decoder = context->decoder;
   }
 
   // Populate JNI References.
@@ -701,6 +847,7 @@ DECODER_FUNC(void, dav1dClose, jlong jContext) {
   // decoder threads are joined and resources are released, triggering
   // any pending free callbacks.
   if (context->decoder) {
+    if (g_decoder == context->decoder) g_decoder = nullptr;
     dav1d_close(&context->decoder);
   }
 
@@ -827,6 +974,17 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
   if (returned_user_data->decode_only) {
     return kStatusDecodeOnly;
   }
+  const bool has_grain = dav1d_picture->frame_hdr != nullptr &&
+                         dav1d_picture->frame_hdr->film_grain.present;
+  if (has_grain) g_grain_frames.fetch_add(1);
+  g_bpc.store(dav1d_picture->p.bpc);
+  if (!g_light.load() && has_grain) {
+    Dav1dPicture grained = {};
+    if (dav1d_apply_grain(context->decoder, &grained, dav1d_picture.get()) == 0) {
+      dav1d_picture_unref(dav1d_picture.get());
+      *dav1d_picture = grained;
+    }
+  }
 
   // Set up remaining output buffer information
   env->CallVoidMethod(jOutputBuffer, context->init_output_buffer_method,
@@ -837,8 +995,11 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
     return kStatusError;
   }
   const int bpc = dav1d_picture->p.bpc;
+  // 10-bit кадр, декодированный до появления поверхности (режим NONE), пропускается как 8-bit:
+  // раньше каждый старт 10-bit шел через ошибку декодера и перезапуск рендерера.
   if (bpc != 8 && (bpc != 10 ||
-                   returned_user_data->output_mode != kOutputModeSurfaceYuv ||
+                   (returned_user_data->output_mode != kOutputModeSurfaceYuv &&
+                    returned_user_data->output_mode != kOutputModeNone) ||
                    (dav1d_picture->p.layout != DAV1D_PIXEL_LAYOUT_I420 &&
                     dav1d_picture->p.layout != DAV1D_PIXEL_LAYOUT_I400))) {
     LOGE("Unsupported picture: bpc %d, layout %d, output mode %d", bpc,

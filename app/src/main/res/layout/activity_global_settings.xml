@@ -406,6 +406,15 @@
                         tools:text="HW+SW" />
                 </LinearLayout>
 
+                <!-- AV1 (dav1d): облегчение при отставании -->
+                <LinearLayout android:id="@+id/item_av1_relief" style="@style/SettingsItemContainer">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">
+                        <TextView style="@style/SettingsItemTitle" android:text="@string/pref_av1_relief" />
+                        <TextView style="@style/SettingsItemDesc" android:text="@string/pref_av1_relief_desc" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_av1_relief" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clickable="false" android:focusable="false" />
+                </LinearLayout>
+
                 <!-- Частота кадров на ускорении -->
                 <LinearLayout
                     android:id="@+id/item_speed_fps"
@@ -1785,6 +1794,15 @@
                         <TextView style="@style/SettingsItemDesc" android:text="@string/pref_diagnostics_desc" />
                     </LinearLayout>
                     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/ic_arrow_right" android:duplicateParentState="true" app:tint="@color/selector_settings_secondary" />
+                </LinearLayout>
+
+                <!-- Журнал воспроизведения для разработчика -->
+                <LinearLayout android:id="@+id/item_playback_log" style="@style/SettingsItemContainer">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">
+                        <TextView style="@style/SettingsItemTitle" android:text="@string/pref_playback_log" />
+                        <TextView style="@style/SettingsItemDesc" android:text="@string/pref_playback_log_desc" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_playback_log" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clickable="false" android:focusable="false" />
                 </LinearLayout>
 
                 <!-- Лицензии открытых компонентов -->

@@ -19,6 +19,15 @@ TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 
 mkdir -p "$BUILD"
 [ -d "$BUILD/dav1d" ] || git clone --depth 1 --branch "$DAV1D_TAG" https://code.videolan.org/videolan/dav1d.git "$BUILD/dav1d"
+# DDD: фильтры на ходу для облегчения AV1 (dav1d_jni.cc, nativeSetFilterCut). Гонки нет по смыслу: потоки dav1d
+# читают одно int-поле на каждой полосе кадра, смена посреди кадра дает лишь полосу с другими фильтрами
+grep -q dav1d_set_inloop_filters "$BUILD/dav1d/src/lib.c" || cat >> "$BUILD/dav1d/src/lib.c" <<'PATCH'
+
+void dav1d_set_inloop_filters(Dav1dContext *c, int inloop_filters);
+void dav1d_set_inloop_filters(Dav1dContext *const c, const int inloop_filters) {
+    c->inloop_filters = (enum Dav1dInloopFilterType) inloop_filters;
+}
+PATCH
 [ -d "$BUILD/cpu_features" ] || git clone --depth 1 --branch "$CPU_FEATURES_TAG" https://github.com/google/cpu_features.git "$BUILD/cpu_features"
 
 rm -rf "$BUILD/nativelib" "$BUILD/aar"
