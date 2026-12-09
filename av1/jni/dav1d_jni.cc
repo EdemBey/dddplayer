@@ -83,8 +83,8 @@
   JNIEXPORT RETURN_TYPE Java_androidx_media3_decoder_av1_Dav1dDecoder_##NAME( \
       JNIEnv* env, jobject thiz, ##__VA_ARGS__)
 
-// Тестовая сборка для слабых процессоров (ветка av1-weak-cpu), задается из Kotlin (Av1Tuning).
-// Фильтры - до создания декодера (-1 - значение dav1d по умолчанию). Облегчение меняется на ходу с потока
+// Облегчение dav1d на слабых процессорах, задается из Kotlin (Av1Tuning).
+// Фильтры - до создания декодера (-1 - значение dav1d по умолчанию; nativeSet приложение больше не вызывает). Облегчение меняется на ходу с потока
 // плеера, а читается на потоке декодера: при нем зерно не накладывается.
 static int g_inloop_filters = -1;
 static std::atomic<bool> g_light(false);

@@ -48,7 +48,6 @@ import top.rootu.dddplayer.logic.UpdateInfo
 import top.rootu.dddplayer.model.MenuItem
 import top.rootu.dddplayer.model.PlaybackSpeed
 import top.rootu.dddplayer.player.AudioOutputCapabilities
-import top.rootu.dddplayer.player.Av1Tuning
 import top.rootu.dddplayer.player.DoviBridge
 import top.rootu.dddplayer.ui.adapter.SideMenuAdapter
 import top.rootu.dddplayer.ui.calibration.CalibrationWizardActivity
@@ -618,20 +617,16 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         // Decoder
         itemDecoder.setOnClickListener { settingsViewModel.toggleVideoDecoderPriority() }
-        // Тестовая сборка: пункт на каждый переключатель dav1d, OK листает варианты
-        val av1Box = findViewById<LinearLayout>(R.id.container_av1_tuning)
-        val repo = SettingsRepository.getInstance(this)
-        for (o in Av1Tuning.ALL) {
-            val row = layoutInflater.inflate(R.layout.item_av1_tuning, av1Box, false)
-            val value = row.findViewById<TextView>(R.id.av1_value)
-            row.findViewById<TextView>(R.id.av1_title).text = o.title
-            value.text = Av1Tuning.label(repo, o)
-            row.setOnClickListener {
-                repo.setAv1Tuning(o.key, (Av1Tuning.index(repo, o) + 1) % o.values.size)
-                value.text = Av1Tuning.label(repo, o)
-            }
-            av1Box.addView(row)
+        val switchAv1Relief = findViewById<SwitchCompat>(R.id.switch_av1_relief)
+        findViewById<View>(R.id.item_av1_relief).setOnClickListener {
+            settingsViewModel.toggleAv1Relief(!switchAv1Relief.isChecked)
         }
+        settingsViewModel.isAv1Relief.observe(this) { switchAv1Relief.isChecked = it }
+        val switchPlaybackLog = findViewById<SwitchCompat>(R.id.switch_playback_log)
+        findViewById<View>(R.id.item_playback_log).setOnClickListener {
+            settingsViewModel.togglePlaybackLog(!switchPlaybackLog.isChecked)
+        }
+        settingsViewModel.isPlaybackLog.observe(this) { switchPlaybackLog.isChecked = it }
         findViewById<View>(R.id.item_audio_decoder).setOnClickListener { settingsViewModel.toggleAudioDecoderPriority() }
         itemAutoPip.setOnClickListener {
             settingsViewModel.toggleAutoPip(!switchAutoPip.isChecked)

@@ -1,6 +1,6 @@
 package top.rootu.dddplayer.logic
 
-/** Разбор /proc и итог журнала воспроизведения (тестовая сборка av1-weak-cpu). */
+/** Разбор /proc и итог журнала воспроизведения. */
 object PlaybackLogLogic {
 
     /** Строка "cpu  user nice system idle iowait irq softirq ..." из /proc/stat: (занято, всего) в тиках. */

@@ -441,9 +441,14 @@ class SettingsRepository private constructor(context: Context) {
         prefs.getInt("audio_decoder_priority", legacyDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER))
     fun setAudioDecoderPriority(mode: Int) = prefs.edit { putInt("audio_decoder_priority", mode) }
 
-    // Временные настройки dav1d для слабых процессоров (ветка av1-weak-cpu): индекс варианта в Av1Tuning
-    fun getAv1Tuning(key: String): Int = prefs.getInt("av1_tune_$key", 0)
-    fun setAv1Tuning(key: String, index: Int) = prefs.edit { putInt("av1_tune_$key", index) }
+    // dav1d при отставании пропускает неопорные кадры, зерно и фильтры (Av1LightRenderer). Срабатывает,
+    // только когда кадры уже опаздывают, поэтому включено по умолчанию
+    fun isAv1ReliefEnabled(): Boolean = prefs.getBoolean("av1_relief", true)
+    fun setAv1ReliefEnabled(enabled: Boolean) = prefs.edit { putBoolean("av1_relief", enabled) }
+
+    // Журнал воспроизведения в Download/DDD-logs (PlaybackDebugLog), для разработчика
+    fun isPlaybackLogEnabled(): Boolean = prefs.getBoolean("playback_log", false)
+    fun setPlaybackLogEnabled(enabled: Boolean) = prefs.edit { putBoolean("playback_log", enabled) }
 
     fun isTunnelingEnabled(): Boolean = prefs.getBoolean("tunneling_enabled", false)
 
@@ -986,7 +991,7 @@ class SettingsRepository private constructor(context: Context) {
 
     // Сигнатура настроек, требующих полного перезапуска плеера
     fun getHardSettingsSignature(): String {
-        val videoParams = "${getVideoDecoderPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}_${getSpeedFps()}"
+        val videoParams = "${getVideoDecoderPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}_${getSpeedFps()}_${isAv1ReliefEnabled()}_${isPlaybackLogEnabled()}"
         val audioMix = "${getAudioOutputChannels()}_${isAudioUpmixEnabled()}_${isAudioGenerateLfeEnabled()}_${getMixPreset()}_${getMixFront()}_${getMixCenter()}_${getMixRear()}_${getMixMiddle()}_${getMixLfe()}"
         val audioOutput = "${isAudioPassthroughEnabled()}_${getAudioPassthroughFormats().sorted()}_${getAudioTranscode()}" +
             "_${isAudioExpertMode()}_${getAudioSystem()}_${getVoiceBoostDb()}"

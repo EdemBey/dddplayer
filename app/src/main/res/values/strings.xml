@@ -663,4 +663,8 @@
     <string name="torrent_wait_seconds">%1$d s</string>
     <string name="torrent_wait_start_tv">OK: start now</string>
     <string name="torrent_wait_start_touch">Tap here to start now</string>
+    <string name="pref_av1_relief">AV1: lighten when behind</string>
+    <string name="pref_av1_relief_desc">When the built-in AV1 decoder (dav1d) cannot keep up, it skips frames nothing depends on, film grain and then in-loop filters, until it catches up. Helps weak TV boxes; on fast devices it never kicks in</string>
+    <string name="pref_playback_log">Playback log</string>
+    <string name="pref_playback_log_desc">For the developer: writes frames, CPU load and decoder events to Download/DDD-logs once per second while a video plays</string>
 </resources>

@@ -33,6 +33,12 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _isTunnelingEnabled = MutableLiveData(repository.isTunnelingEnabled())
     val isTunnelingEnabled: LiveData<Boolean> = _isTunnelingEnabled
 
+    private val _isAv1Relief = MutableLiveData(repository.isAv1ReliefEnabled())
+    val isAv1Relief: LiveData<Boolean> = _isAv1Relief
+
+    private val _isPlaybackLog = MutableLiveData(repository.isPlaybackLogEnabled())
+    val isPlaybackLog: LiveData<Boolean> = _isPlaybackLog
+
     private val _isHdr10PlusEnabled = MutableLiveData(repository.isHdr10PlusEnabled())
     val isHdr10PlusEnabled: LiveData<Boolean> = _isHdr10PlusEnabled
     // --- Режим настроек звука: простой (аудиосистема, усиление голоса) или экспертный ---
@@ -334,6 +340,16 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleTunneling(enabled: Boolean) {
         repository.setTunnelingEnabled(enabled)
         _isTunnelingEnabled.value = enabled
+    }
+
+    fun toggleAv1Relief(enabled: Boolean) {
+        repository.setAv1ReliefEnabled(enabled)
+        _isAv1Relief.value = enabled
+    }
+
+    fun togglePlaybackLog(enabled: Boolean) {
+        repository.setPlaybackLogEnabled(enabled)
+        _isPlaybackLog.value = enabled
     }
 
     fun toggleAudioPassthrough(enabled: Boolean) {

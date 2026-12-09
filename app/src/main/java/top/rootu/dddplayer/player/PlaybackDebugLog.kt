@@ -31,7 +31,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Журнал воспроизведения в текстовый файл (тестовая сборка av1-weak-cpu): устройство, формат, раз в секунду
+ * Журнал воспроизведения в текстовый файл: устройство, формат, раз в секунду
  * кадры, опоздание, буфер, загрузка процессора по потокам, частоты, температура, память, плюс события и итог.
  * По нему видно, во что упирается видео, без пересказа пользователя. Пишется на главном потоке раз в секунду:
  * чтение /proc и одна строка в файл занимают миллисекунды.
@@ -88,7 +88,7 @@ class PlaybackDebugLog(
         val f = openFile() ?: return
         file = f
         out = PrintWriter(f.bufferedWriter(), true)
-        write("DDD Player Plus ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), журнал воспроизведения (тестовая сборка)")
+        write("DDD Player Plus ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), журнал воспроизведения")
         write("Начало: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
         write("")
         runCatching { writeDevice() }.onFailure { write("Устройство: ошибка ${it.message}") }

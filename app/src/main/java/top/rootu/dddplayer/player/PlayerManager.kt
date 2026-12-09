@@ -154,7 +154,7 @@ class PlayerManager(
     private var currentWindowIndex = 0
     private var currentPosition = 0L
     private var currentMediaItems: List<Media3MediaItem> = emptyList()
-    // Тестовая сборка av1-weak-cpu: рендерер dav1d текущего плеера и журнал воспроизведения
+    // Рендерер dav1d текущего плеера (для журнала) и журнал воспроизведения
     private var av1Renderer: Av1LightRenderer? = null
     private var debugLog: PlaybackDebugLog? = null
     // Заголовки (Referer, Cookie, User-Agent и т.п.) каждого видео по mediaId: у элементов плейлиста они свои
@@ -487,14 +487,13 @@ class PlayerManager(
                 // на слабых ТВ-боксах (подход Just+ Player). Буферы растут вместе с конвейером
                 for (i in start until out.size) {
                     if (out[i] is Libdav1dVideoRenderer) {
-                        // Тестовая сборка: фильтры уходят в JNI, при отставании рендерер облегчает декодирование
-                        Av1Tuning.apply(settingsRepo)
+                        // При отставании рендерер облегчает декодирование (настройка "AV1: облегчать")
                         val renderer = Av1LightRenderer(
                             allowedVideoJoiningTimeMs, eventHandler, eventListener,
                             DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
                             Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
                             DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
-                            Av1Tuning.value(settingsRepo, Av1Tuning.AUTO) == 1
+                            settingsRepo.isAv1ReliefEnabled()
                         )
                         av1Renderer = renderer
                         out[i] = renderer
@@ -835,16 +834,16 @@ class PlayerManager(
             }
         })
 
-        // Тестовая сборка: журнал воспроизведения в файл
-        if (Av1Tuning.value(settingsRepo, Av1Tuning.LOG) == 1) {
+        // Журнал воспроизведения в файл (настройка для разработчика)
+        if (settingsRepo.isPlaybackLogEnabled()) {
             val priority = when (settingsRepo.getVideoDecoderPriority()) {
                 DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "только системные"
                 DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "HW+ (системные, потом dav1d)"
                 else -> "SW+ (сначала dav1d)"
             }
-            val tuning = Av1Tuning.ALL.joinToString("; ") { "${it.title}: ${Av1Tuning.label(settingsRepo, it)}" }
             debugLog = PlaybackDebugLog(
-                appContext, player, "Декодер видео (AV1): $priority; $tuning; туннелирование ${settingsRepo.isTunnelingEnabled()}"
+                appContext, player,
+                "Декодер видео (AV1): $priority; AV1: облегчать: ${settingsRepo.isAv1ReliefEnabled()}; туннелирование ${settingsRepo.isTunnelingEnabled()}"
             ) { av1Renderer }.also { it.start() }
         }
 

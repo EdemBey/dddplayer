@@ -643,4 +643,8 @@
     <string name="torrent_wait_seconds">%1$d 秒</string>
     <string name="torrent_wait_start_tv">OK：立即开始</string>
     <string name="torrent_wait_start_touch">点按此处立即开始</string>
+    <string name="pref_av1_relief">AV1：跟不上时减轻解码</string>
+    <string name="pref_av1_relief_desc">内置 AV1 解码器（dav1d）跟不上时，跳过不被其他帧参考的帧、胶片颗粒，然后是环路滤波，直到追上为止。适合性能较弱的电视盒子，在快速设备上不会触发</string>
+    <string name="pref_playback_log">播放日志</string>
+    <string name="pref_playback_log_desc">供开发者使用：播放视频时每秒将帧、CPU 负载和解码器事件写入 Download/DDD-logs</string>
 </resources>
