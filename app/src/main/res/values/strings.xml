@@ -552,12 +552,14 @@
     <string name="settings_auto_skip_op">Skip openings</string>
     <string name="settings_auto_skip_ed">Skip endings</string>
     <string name="settings_auto_skip_recap">Skip recaps</string>
+    <string name="settings_auto_skip_preview">Skip previews</string>
     <string name="settings_cat_segments">Segments</string>
     <string name="settings_skip_segments_marks">Segments on the seek bar</string>
     <string name="settings_skip_segments_marks_desc">Mark openings, endings and recaps on the seek bar</string>
     <string name="settings_skip_color_op">Opening color</string>
     <string name="settings_skip_color_ed">Ending color</string>
     <string name="settings_skip_color_recap">Recap color</string>
+    <string name="settings_skip_color_preview">Preview color</string>
     <string name="settings_skip_segments_button">Skip button</string>
     <string name="settings_skip_segments_button_desc">How long the button stays after a segment starts; OK still skips the whole segment</string>
     <string name="settings_auto_skip_delay">Auto-skip delay</string>
@@ -574,6 +576,8 @@
     <string name="chapter_episode">Episode</string>
     <string name="skip_recap">Skip recap</string>
     <string name="chapter_recap">Recap</string>
+    <string name="skip_preview">Skip preview</string>
+    <string name="chapter_preview">Preview</string>
     <string name="audio_output_ac3">AC3 (Dolby Digital)</string>
     <string name="audio_output_eac3">E-AC3 (Dolby Digital Plus)</string>
     <string name="pref_leaks">Memory leaks (LeakCanary)</string>

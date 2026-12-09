@@ -236,7 +236,7 @@ class SkipSegmentsLogicTest {
     }
 
     private fun merge(container: List<Chapter>, segments: List<SkipSegment>, durationMs: Long = 1_400_000) =
-        SkipSegmentsLogic.mergeChapters(container, segments, durationMs, "Opening", "Ending", "Recap", "Episode")
+        SkipSegmentsLogic.mergeChapters(container, segments, durationMs, "Opening", "Ending", "Recap", "Preview", "Episode")
 
     @Test
     fun `no segments leave chapters unchanged`() {
@@ -362,5 +362,25 @@ class SkipSegmentsLogicTest {
         assertEquals(90000L, SkipSegmentsLogic.skipTarget(90000L, 1441980L))
         assertEquals(1441000L, SkipSegmentsLogic.skipTarget(1441000L, C.TIME_UNSET))
         assertEquals(1441000L, SkipSegmentsLogic.skipTarget(1441000L, 0L))
+    }
+
+    @Test
+    fun `segments from file chapter titles`() {
+        // Главы реального релиза: Opening / Part A / Part B / Ending / Preview
+        val chapters = listOf(
+            Chapter(0, "Opening"), Chapter(91_008, "Part A"), Chapter(765_014, "Part B"),
+            Chapter(1266_015, "Ending"), Chapter(1356_021, " PREVIEW ")
+        )
+        assertEquals(
+            listOf(
+                SkipSegment("op", 0, 91_008), SkipSegment("ed", 1266_015, 1356_021),
+                SkipSegment("preview", 1356_021, 1372_040)
+            ),
+            SkipSegmentsLogic.fromChapters(chapters, 1372_040)
+        )
+        // Без длительности последняя глава не пропускается; «Intro to X» — не опенинг
+        assertEquals(listOf(SkipSegment("op", 0, 91_008)), SkipSegmentsLogic.fromChapters(chapters.take(2) + Chapter(200_000, "Preview"), 0))
+        assertEquals(emptyList<SkipSegment>(), SkipSegmentsLogic.fromChapters(listOf(Chapter(0, "Intro to Physics"), Chapter(5_000, "B")), 10_000))
+        assertEquals("op", SkipSegmentsLogic.fromChapters(listOf(Chapter(0, "OP 2"), Chapter(5_000, "B")), 0).single().type)
     }
 }

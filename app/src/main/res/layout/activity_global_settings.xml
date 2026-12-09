@@ -1183,6 +1183,31 @@
                         android:focusable="false" />
                 </LinearLayout>
 
+                <!-- Автопропуск: preview -->
+                <LinearLayout
+                    android:id="@+id/item_auto_skip_preview"
+                    style="@style/SettingsItemContainer">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/settings_auto_skip_preview" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_auto_skip_preview"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false" />
+                </LinearLayout>
+
                 <!-- Задержка перед автопропуском -->
                 <LinearLayout
                     android:id="@+id/item_auto_skip_delay"
@@ -1304,6 +1329,29 @@
 
                     <TextView
                         android:id="@+id/text_skip_color_recap_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="Жёлтый" />
+                </LinearLayout>
+
+                <!-- Цвет полосы: preview -->
+                <LinearLayout
+                    android:id="@+id/item_skip_color_preview"
+                    style="@style/SettingsItemContainer">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/settings_skip_color_preview" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/text_skip_color_preview_value"
                         style="@style/SettingsItemValue"
                         tools:text="Жёлтый" />
                 </LinearLayout>

@@ -1541,6 +1541,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                     when (segment.type) {
                         "ed" -> R.string.skip_ending
                         "recap" -> R.string.skip_recap
+                        "preview" -> R.string.skip_preview
                         else -> R.string.skip_opening
                     }
                 )

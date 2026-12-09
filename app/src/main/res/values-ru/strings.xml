@@ -549,12 +549,14 @@
     <string name="settings_auto_skip_op">Пропускать опенинги</string>
     <string name="settings_auto_skip_ed">Пропускать эндинги</string>
     <string name="settings_auto_skip_recap">Пропускать пересказы</string>
+    <string name="settings_auto_skip_preview">Пропускать превью</string>
     <string name="settings_cat_segments">Сегменты</string>
     <string name="settings_skip_segments_marks">Сегменты на полосе прокрутки</string>
     <string name="settings_skip_segments_marks_desc">Отмечать опенинги, эндинги и пересказы на полосе прокрутки</string>
     <string name="settings_skip_color_op">Цвет опенинга</string>
     <string name="settings_skip_color_ed">Цвет эндинга</string>
     <string name="settings_skip_color_recap">Цвет пересказа</string>
+    <string name="settings_skip_color_preview">Цвет превью</string>
     <string name="settings_skip_segments_button">Кнопка «Пропустить»</string>
     <string name="settings_skip_segments_button_desc">Сколько кнопка видна после начала сегмента; OK по-прежнему пропускает весь сегмент</string>
     <string name="settings_auto_skip_delay">Задержка автопропуска</string>
@@ -571,6 +573,8 @@
     <string name="chapter_episode">Эпизод</string>
     <string name="skip_recap">Пропустить пересказ</string>
     <string name="chapter_recap">Пересказ</string>
+    <string name="skip_preview">Пропустить превью</string>
+    <string name="chapter_preview">Превью</string>
     <string name="audio_output_ac3">AC3 (Dolby Digital)</string>
     <string name="audio_output_eac3">E-AC3 (Dolby Digital Plus)</string>
     <string name="pref_leaks">Утечки памяти (LeakCanary)</string>

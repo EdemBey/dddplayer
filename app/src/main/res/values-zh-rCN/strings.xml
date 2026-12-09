@@ -532,12 +532,14 @@
     <string name="settings_auto_skip_op">自动跳过片头</string>
     <string name="settings_auto_skip_ed">自动跳过片尾</string>
     <string name="settings_auto_skip_recap">自动跳过回顾</string>
+    <string name="settings_auto_skip_preview">自动跳过预告</string>
     <string name="settings_cat_segments">片段</string>
     <string name="settings_skip_segments_marks">进度条上的片段</string>
     <string name="settings_skip_segments_marks_desc">在进度条上标出片头、片尾和回顾</string>
     <string name="settings_skip_color_op">片头颜色</string>
     <string name="settings_skip_color_ed">片尾颜色</string>
     <string name="settings_skip_color_recap">回顾颜色</string>
+    <string name="settings_skip_color_preview">预告颜色</string>
     <string name="settings_skip_segments_button">跳过按钮</string>
     <string name="settings_skip_segments_button_desc">片段开始后按钮显示多久；按确认键仍会跳过整个片段</string>
     <string name="settings_auto_skip_delay">自动跳过延迟</string>
@@ -554,6 +556,8 @@
     <string name="chapter_episode">正片</string>
     <string name="skip_recap">跳过前情回顾</string>
     <string name="chapter_recap">前情回顾</string>
+    <string name="skip_preview">跳过预告</string>
+    <string name="chapter_preview">预告</string>
     <string name="audio_output_ac3">AC3 (Dolby Digital)</string>
     <string name="audio_output_eac3">E-AC3 (Dolby Digital Plus)</string>
     <string name="pref_leaks">内存泄漏 (LeakCanary)</string>

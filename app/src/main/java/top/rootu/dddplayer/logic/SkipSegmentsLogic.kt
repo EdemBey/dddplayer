@@ -152,6 +152,26 @@ object SkipSegmentsLogic {
         return (inline + extra).sortedBy { it.startMs }
     }
 
+    // Названия глав контейнера -> тип сегмента; название целиком (плюс номер), чтобы «Intro to X» не совпало
+    private val chapterTypes = listOf(
+        "op" to Regex("""(op|opening|intro|opening credits|опенинг|заставка)\s*\d*"""),
+        "ed" to Regex("""(ed|ending|outro|credits|end credits|ending credits|эндинг|титры)\s*\d*"""),
+        "recap" to Regex("""recap|previously|пересказ|ранее"""),
+        "preview" to Regex("""preview|next episode|next episode preview|превью|анонс""")
+    )
+
+    /**
+     * Сегменты по главам самого файла (Opening, Ending, Preview...): глава длится до следующей,
+     * последняя — до конца видео (без длительности ее пропускаем).
+     */
+    fun fromChapters(chapters: List<Chapter>, durationMs: Long): List<SkipSegment> =
+        chapters.mapIndexedNotNull { i, ch ->
+            val title = ch.title.trim().lowercase()
+            val type = chapterTypes.firstOrNull { it.second.matches(title) }?.first ?: return@mapIndexedNotNull null
+            val end = chapters.getOrNull(i + 1)?.startMs ?: durationMs
+            if (end > ch.startMs) SkipSegment(type, ch.startMs, end) else null
+        }
+
     /** Окно, в котором две главы считаются одной. */
     private const val NEAR_MS = 1500L
 
@@ -166,6 +186,7 @@ object SkipSegmentsLogic {
         openingTitle: String,
         endingTitle: String,
         recapTitle: String,
+        previewTitle: String,
         episodeTitle: String
     ): List<Chapter> {
         if (segments.isEmpty()) return container
@@ -177,6 +198,7 @@ object SkipSegmentsLogic {
             val title = when (seg.type) {
                 "ed" -> endingTitle
                 "recap" -> recapTitle
+                "preview" -> previewTitle
                 else -> openingTitle
             }
             if (!hasNear(seg.startMs)) result.add(Chapter(seg.startMs, title))
@@ -207,12 +229,13 @@ object SkipSegmentsLogic {
     fun normalizeButtonSeconds(seconds: Int): Int = if (seconds in BUTTON_SECONDS_OPTIONS) seconds else 0
 
     /** Типы сегментов; совпадают с суффиксами ключей настроек (`auto_skip_<тип>`, `skip_color_<тип>`). */
-    val TYPES = listOf("op", "ed", "recap")
+    val TYPES = listOf("op", "ed", "recap", "preview")
 
     /** Цвет полосы по умолчанию для типа: индекс в BAND_COLORS (опенинг жёлтый, эндинг красный, пересказ синий). */
     fun defaultColorIndex(type: String): Int = when (type) {
         "ed" -> 2
         "recap" -> 4
+        "preview" -> 5
         else -> 0
     }
 

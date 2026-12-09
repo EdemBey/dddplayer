@@ -518,12 +518,14 @@
     <string name="settings_auto_skip_op">Пропускати опенінги</string>
     <string name="settings_auto_skip_ed">Пропускати ендінги</string>
     <string name="settings_auto_skip_recap">Пропускати переказ</string>
+    <string name="settings_auto_skip_preview">Пропускати прев\'ю</string>
     <string name="settings_cat_segments">Сегменти</string>
     <string name="settings_skip_segments_marks">Сегменти на смузі перемотування</string>
     <string name="settings_skip_segments_marks_desc">Позначати опенінги, ендінги та перекази на смузі перемотування</string>
     <string name="settings_skip_color_op">Колір опенінга</string>
     <string name="settings_skip_color_ed">Колір ендінга</string>
     <string name="settings_skip_color_recap">Колір переказу</string>
+    <string name="settings_skip_color_preview">Колір прев\'ю</string>
     <string name="settings_skip_segments_button">Кнопка «Пропустити»</string>
     <string name="settings_skip_segments_button_desc">Скільки кнопка видна після початку сегмента; OK, як і раніше, пропускає весь сегмент</string>
     <string name="settings_auto_skip_delay">Затримка автопропуску</string>
@@ -540,6 +542,8 @@
     <string name="chapter_episode">Епізод</string>
     <string name="skip_recap">Пропустити переказ</string>
     <string name="chapter_recap">Переказ</string>
+    <string name="skip_preview">Пропустити прев\'ю</string>
+    <string name="chapter_preview">Прев\'ю</string>
     <string name="audio_output_ac3">AC3 (Dolby Digital)</string>
     <string name="audio_output_eac3">E-AC3 (Dolby Digital Plus)</string>
     <string name="pref_leaks">Витоки пам\'яті (LeakCanary)</string>

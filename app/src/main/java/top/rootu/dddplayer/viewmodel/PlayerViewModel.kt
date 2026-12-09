@@ -234,6 +234,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val activeSkipSegment: LiveData<SkipSegment?> = _activeSkipSegment
     private var skipSegmentsJob: kotlinx.coroutines.Job? = null
     private var skipSegmentsItemId: String? = null
+    // Сегменты из интента и скачанные; к ним добавляются сегменты по главам файла (publishSkipSegments)
+    private var externalSkipSegments: List<SkipSegment> = emptyList()
     // Автопропуск срабатывает на сегмент один раз: перемотка назад в опенинг не выкидывает из него снова
     private val autoSkipped = mutableSetOf<SkipSegment>()
     private val _playlistUiState = MutableLiveData(PlaylistUiState())
@@ -692,8 +694,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 ioRetryCount = 0 // Сброс счетчика, если видео успешно заиграло
                 cdnFailoverCount = 0
                 _duration.value = player?.duration
-                // Конец эндинга у самого конца видео не получает главу: нужна длительность
-                if (_skipSegments.value.orEmpty().isNotEmpty()) rebuildChapters()
+                // Нужна длительность: конец эндинга у конца видео не получает главу, последняя глава-превью — конец
+                if (_skipSegments.value.orEmpty().isNotEmpty() || containerChapters.isNotEmpty()) publishSkipSegments()
                 // После буферизации или старта обновляем инфо
                 player?.videoFormat?.let { updateVideoInfoBadge(it) }
             }
@@ -2011,8 +2013,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         skipSegmentsJob?.cancel()
         autoSkipped.clear()
         _activeSkipSegment.value = null
-        _skipSegments.value = item?.skipSegments.orEmpty()
-        rebuildChapters()
+        externalSkipSegments = item?.skipSegments.orEmpty()
+        publishSkipSegments()
         val urls = item?.skipSegmentsUrls.orEmpty()
         val aniskip = item?.skipAniskipUrls.orEmpty()
         if (item == null || urls.isEmpty() && aniskip.isEmpty()) return
@@ -2046,9 +2048,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // Встроенные (тайминги того же релиза, Kodik) главнее AniSkip при перекрытии.
             // autoSkipped не сбрасываем: встроенные сегменты в объединенном списке те же, повторно не пропускаются
             val combined = SkipSegmentsLogic.combine(SkipSegmentsLogic.combine(inline, matched), list)
-            if (skipSegmentsItemId == item.uuid && combined != _skipSegments.value) {
-                _skipSegments.value = combined
-                rebuildChapters()
+            if (skipSegmentsItemId == item.uuid && combined != externalSkipSegments) {
+                externalSkipSegments = combined
+                publishSkipSegments()
             }
         }
     }
@@ -2130,6 +2132,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun setContainerChapters(list: List<Chapter>) {
         containerChapters = list
+        publishSkipSegments()
+    }
+
+    /** Сегменты по главам файла (Opening/Ending/Preview) главнее внешних при перекрытии, как встроенные. */
+    private fun publishSkipSegments() {
+        val merged = SkipSegmentsLogic.combine(
+            SkipSegmentsLogic.fromChapters(containerChapters, playbackDurationMs()),
+            externalSkipSegments
+        )
+        if (merged != _skipSegments.value) _skipSegments.value = merged
         rebuildChapters()
     }
 
@@ -2143,6 +2155,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             app.getString(R.string.chapter_opening),
             app.getString(R.string.chapter_ending),
             app.getString(R.string.chapter_recap),
+            app.getString(R.string.chapter_preview),
             app.getString(R.string.chapter_episode)
         )
         // Только главный поток; без изменений не будим наблюдателей: пересборка идет и на каждом READY

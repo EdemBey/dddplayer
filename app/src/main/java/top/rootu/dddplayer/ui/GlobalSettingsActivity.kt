@@ -73,7 +73,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private val skipSegmentViews = mapOf(
         "op" to SkipSegmentViews(R.id.item_auto_skip_op, R.id.switch_auto_skip_op, R.id.item_skip_color_op, R.id.text_skip_color_op_value, R.string.settings_skip_color_op),
         "ed" to SkipSegmentViews(R.id.item_auto_skip_ed, R.id.switch_auto_skip_ed, R.id.item_skip_color_ed, R.id.text_skip_color_ed_value, R.string.settings_skip_color_ed),
-        "recap" to SkipSegmentViews(R.id.item_auto_skip_recap, R.id.switch_auto_skip_recap, R.id.item_skip_color_recap, R.id.text_skip_color_recap_value, R.string.settings_skip_color_recap)
+        "recap" to SkipSegmentViews(R.id.item_auto_skip_recap, R.id.switch_auto_skip_recap, R.id.item_skip_color_recap, R.id.text_skip_color_recap_value, R.string.settings_skip_color_recap),
+        "preview" to SkipSegmentViews(R.id.item_auto_skip_preview, R.id.switch_auto_skip_preview, R.id.item_skip_color_preview, R.id.text_skip_color_preview_value, R.string.settings_skip_color_preview)
     )
 
     private val categories = listOf(
