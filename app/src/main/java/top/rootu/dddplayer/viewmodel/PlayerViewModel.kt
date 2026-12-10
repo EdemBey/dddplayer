@@ -1115,9 +1115,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     val saved = repository.getVideoSettings(settingsKey)
                     if (saved != null) {
                         applySettings(saved)
-                        // Сохраняем ID из базы как отложенные
-                        pendingAudioId = saved.audioTrackId
-                        pendingSubtitleId = saved.subtitleTrackId
+                        // Сохраняем ID из базы как отложенные.
+                        // Дорожки, выбранные в этом плейлисте, важнее сохраненных для видео: смена серии их не сбрасывает.
+                        // Исключение - озвучка в режиме "не запоминать": тогда работает сохраненная для серии
+                        val keepSavedAudio = sessionAudioSignature == null ||
+                            repository.getAudioTrackMemoryMode() == SettingsRepository.AUDIO_MEMORY_OFF
+                        pendingAudioId = if (keepSavedAudio) saved.audioTrackId else null
+                        pendingSubtitleId = if (sessionSubtitleSignature == null) saved.subtitleTrackId else null
 
                         isSettingsLoadedFromDb = true
                     } else {
@@ -1458,9 +1462,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         // Субтитры, выбранные пользователем в этом плейлисте (форсированные, язык или "выкл"): важнее
-        // автовключения, но не сохраненных для видео. Ждем дорожки субтитров, если ищем включенные
+        // сохраненных для видео и автовключения. Ждем дорожки субтитров, если ищем включенные
         val sessionSubs = sessionSubtitleSignature
-        if (!subtitleResolved && videoSettingsChecked && pendingSubtitleId == null && pendingSubtitleLabel == null &&
+        if (!subtitleResolved && pendingSubtitleLabel == null &&
             sessionSubs != null && (sessionSubs == TrackLogic.SUBTITLE_OFF || subtitleOptions.any { !it.isOff })
         ) {
             TrackLogic.findSubtitleIndex(subtitleOptions, sessionSubs)?.let { idx ->

@@ -146,6 +146,27 @@ class TrackLogicTest {
     }
 
     @Test
+    fun `same position wins among subtitle tracks of one language when names differ`() {
+        fun namedAt(index: Int, name: String) =
+            TrackOption(
+                Format.Builder().setLabel(name).setLanguage("ru")
+                    .setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).build(),
+                null, index, null, 0
+            )
+        val chosen = TrackLogic.subtitleTrackSignature(namedAt(4, "Русский (SDH)"))!!
+        val next = listOf(
+            option(null, isOff = true),
+            namedAt(1, "Russian"), namedAt(2, "Russian 2"), namedAt(3, "Russian 3"), namedAt(4, "Russian 4")
+        )
+        assertEquals(4, TrackLogic.findSubtitleIndex(next, chosen))
+        // Такой дорожки по счету нет - берем первую подходящую по языку и виду
+        assertEquals(1, TrackLogic.findSubtitleIndex(next.take(3), chosen))
+        // Название совпало, а номер дорожки сместился: находим по названию
+        val moved = listOf(option(null, isOff = true), namedAt(1, "Русский (SDH)"), namedAt(2, "Русский (SDH) full"))
+        assertEquals(1, TrackLogic.findSubtitleIndex(moved, chosen))
+    }
+
+    @Test
     fun `exact subtitle match wins and off is remembered`() {
         val options = listOf(option(null, isOff = true), named("A", "en"), named("B", "en"))
         val chosen = TrackLogic.subtitleTrackSignature(options[2])!!

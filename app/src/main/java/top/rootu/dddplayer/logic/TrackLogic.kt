@@ -173,35 +173,52 @@ object TrackLogic {
 
     /**
      * Подпись субтитров, выбранных пользователем: по ней в следующих элементах плейлиста ищутся такие же.
-     * Название, язык и вид (форсированные или полные); [SUBTITLE_OFF] - субтитры выключены.
+     * Название, язык, вид (форсированные или полные) и номер дорожки среди субтитров;
+     * [SUBTITLE_OFF] - субтитры выключены.
      */
     fun subtitleTrackSignature(option: TrackOption): String? {
         if (option.isOff) return SUBTITLE_OFF
         val format = option.format ?: return null
-        val name = option.nameFromMeta?.trim()?.ifEmpty { null } ?: format.label?.trim().orEmpty()
-        return listOf(name, format.language ?: "und", subtitleKind(format))
+        return listOf(subtitleName(option), format.language ?: "und", subtitleKind(format), option.index.toString())
             .joinToString("|")
-            .replace('\n', ' ')
     }
 
     /**
-     * Субтитры по подписи [subtitleTrackSignature]: сначала точное совпадение, иначе тот же язык и вид
-     * (у серий название дорожки бывает разным). null - подходящих нет.
+     * Субтитры по подписи [subtitleTrackSignature]. Порядок: та же дорожка целиком, затем по названию
+     * (номер мог сместиться), затем та же по номеру среди субтитров того же языка и вида (у серий название
+     * дорожки бывает разным), затем первая подходящая по языку и виду. null - подходящих нет.
      */
     fun findSubtitleIndex(options: List<TrackOption>, signature: String): Int? {
         if (signature == SUBTITLE_OFF) return options.indexOfFirst { it.isOff }.takeIf { it != -1 }
-        options.indexOfFirst { !it.isOff && subtitleTrackSignature(it) == signature }
-            .takeIf { it != -1 }?.let { return it }
-        // Название может содержать "|", поэтому язык и вид берем с конца
+        // Название может содержать "|", поэтому язык, вид и номер дорожки берем с конца
         val parts = signature.split('|')
-        if (parts.size < 3) return null
-        val language = parts[parts.size - 2]
-        val kind = parts.last()
-        return options.indexOfFirst { option ->
-            val format = option.format
-            !option.isOff && format != null && sameLanguage(format.language, language) && subtitleKind(format) == kind
-        }.takeIf { it != -1 }
+        if (parts.size < 4) return null
+        val index = parts.last().toIntOrNull() ?: return null
+        val kind = parts[parts.size - 2]
+        val language = parts[parts.size - 3]
+        val name = parts.dropLast(3).joinToString("|")
+        return options.indexOfFirst { isSameSubtitle(it, name, language, kind, index) }.takeIf { it != -1 }
+            ?: options.indexOfFirst { isSameSubtitle(it, name, language, kind, null) }.takeIf { it != -1 }
+            ?: options.indexOfFirst { isSameSubtitle(it, null, language, kind, index) }.takeIf { it != -1 }
+            ?: options.indexOfFirst { isSameSubtitle(it, null, language, kind, null) }.takeIf { it != -1 }
     }
+
+    private fun isSameSubtitle(
+        option: TrackOption,
+        name: String?,
+        language: String,
+        kind: String,
+        index: Int?
+    ): Boolean {
+        val format = option.format ?: return false
+        if (option.isOff || !sameLanguage(format.language, language) || subtitleKind(format) != kind) return false
+        if (index != null && option.index != index) return false
+        return name == null || subtitleName(option) == name
+    }
+
+    /** Название дорожки: из метаданных файла, иначе подпись плеера. */
+    private fun subtitleName(option: TrackOption): String =
+        (option.nameFromMeta?.trim()?.ifEmpty { null } ?: option.format?.label?.trim().orEmpty()).replace('\n', ' ')
 
     private fun subtitleKind(format: Format): String =
         if (format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) "forced" else "full"
