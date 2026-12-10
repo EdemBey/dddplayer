@@ -130,6 +130,16 @@ Both headers are removed from headers.
   the video, playing the music in sync with the position, pause and seeking. Segments shorter than 87 seconds and segments other than `ed`
   are ignored, the replacement is no longer than 90 seconds. The header is removed from headers.
 
+### Audio track names and the track to start with
+
+- `X-DDD-Audio` — `{"0":{"names":["Рус. Дублированный","Кравец-Рекордз","Eng.Original"],"pick":2}}`:
+  "index of the item in `video_list`" → the stream's audio track names in the stream's order and the track (from 0) to turn on
+  at start (`MediaItem.audioNames` / `audioPick`); both keys are optional. A name is used where the file's metadata has none
+  (HLS renditions named `rus0`, `rus1`…). One track on several servers (an HLS failover group) is one track: one name, one menu
+  line, and choosing it keeps every copy, so the player can still move to the backup server. A track the user chooses by hand in
+  this playlist wins over `pick`. Non-ASCII may be sent as JSON `\uXXXX` escapes (header values are ASCII). The header is removed
+  from headers.
+
 ### Skipping the opening, ending and recap
 
 - `X-DDD-Segments` — `{"0":[{"type":"op","startTime":0,"endTime":89},{"type":"ed","startTime":1273,"endTime":1372}],"1":"https://..."}`:

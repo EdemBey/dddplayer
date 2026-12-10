@@ -89,7 +89,9 @@ data class TrackOption(
     val index: Int, // Порядковый номер (для генерации "Track 1")
     val group: Tracks.Group?,
     val trackIndex: Int,
-    val isOff: Boolean = false
+    val isOff: Boolean = false,
+    // Все форматы группы с той же дорожкой (HLS: основной и запасной сервер): выбор включает их все
+    val trackIndices: List<Int> = listOf(trackIndex)
 )
 
 data class VideoQualityOption(
@@ -99,7 +101,9 @@ data class VideoQualityOption(
     val bitrate: Int,
     val group: Tracks.Group?,
     val trackIndex: Int,
-    val isAuto: Boolean = false
+    val isAuto: Boolean = false,
+    // Все форматы группы с тем же видео (HLS: основной и запасной сервер): выбор включает их все
+    val trackIndices: List<Int> = listOf(trackIndex)
 )
 
 /** Вопрос "выключить на этот сеанс плеера": скорость при битстриме, масштаб при туннелировании. */
@@ -1383,7 +1387,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val metadata = playerManager.getTrackMetadata()
 
         // 1. Аудио
-        val (audio, audioIdx) = TrackLogic.extractAudioTracks(tracks, metadata)
+        val hintItem = _currentPlaylist.value?.find { it.uuid == player?.currentMediaItem?.mediaId }
+        val (audio, audioIdx) = TrackLogic.extractAudioTracks(tracks, metadata, hintItem?.audioNames.orEmpty())
         audioOptions = audio
         // Пытаемся применить отложенную аудиодорожку
         var finalAudioIdx = audioIdx
@@ -1393,6 +1398,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 finalAudioIdx = foundIdx
                 selectTrackByIndex(C.TRACK_TYPE_AUDIO, foundIdx)
                 audioTrackResolved = true
+            }
+        }
+        // Дорожка от приложения (X-DDD-Audio, 0 — первая настоящая дорожка, пункт "Выкл." не считается).
+        // Выбор руками в этом плейлисте (sessionAudioSignature) сильнее: он переносится на следующие серии
+        if (!audioTrackResolved && !audioChosenByUser && sessionAudioSignature == null) {
+            val idx = hintItem?.audioPick?.let { TrackLogic.hintPickIndex(audioOptions, it) }
+            if (idx != null) {
+                audioTrackResolved = true
+                if (idx != finalAudioIdx) {
+                    finalAudioIdx = idx
+                    selectTrackByIndex(C.TRACK_TYPE_AUDIO, idx)
+                }
             }
         }
         // Иначе ищем дорожку, выбранную в этом плейлисте, а затем (экспериментально) среди наиболее используемых.
@@ -2492,7 +2509,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         builder.setOverrideForType(
                             TrackSelectionOverride(
                                 it.mediaTrackGroup,
-                                option.trackIndex
+                                option.trackIndices
                             )
                         )
                     }
@@ -2693,7 +2710,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 option.group?.let {
-                    builder.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, option.trackIndex))
+                    builder.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, option.trackIndices))
                 }
             }
             p.trackSelectionParameters = builder.build()

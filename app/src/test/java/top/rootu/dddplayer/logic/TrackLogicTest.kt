@@ -3,6 +3,8 @@ package top.rootu.dddplayer.logic
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
@@ -161,5 +163,32 @@ class TrackLogicTest {
         assertEquals(false, TrackLogic.canExcludeFailedDecoder("c2.android.hevc.decoder", decoders, setOf("c2.goldfish.hevc.decoder")))
         assertEquals(false, TrackLogic.canExcludeFailedDecoder("c2.goldfish.hevc.decoder", listOf("c2.goldfish.hevc.decoder"), emptySet()))
         assertEquals(false, TrackLogic.canExcludeFailedDecoder(null, decoders, emptySet()))
+    }
+
+    // HLS Collaps: каждая дорожка есть в основной и запасной группе, ExoPlayer дает одну группу с двумя форматами
+    private fun hlsAudio(vararg labels: String) = Tracks(labels.mapIndexed { n, l ->
+        val f = { id: String -> audio(l, "ru", MimeTypes.AUDIO_AAC, 2).buildUpon().setId(id).build() }
+        Tracks.Group(TrackGroup("$n", f("a$n"), f("f$n")), true, intArrayOf(C.FORMAT_HANDLED, C.FORMAT_HANDLED), booleanArrayOf(n == 0, false))
+    })
+
+    @Test
+    fun `app audio names go by stream track, not by failover format`() {
+        val (options, _) = TrackLogic.extractAudioTracks(hlsAudio("rus0", "rus1", "eng2"), emptyMap(), listOf("Дубляж", "Гаврилов", "Eng.Original"))
+        assertEquals(listOf("Дубляж", "Гаврилов", "Eng.Original"), options.drop(1).map { it.nameFromMeta })
+        assertEquals(listOf(0, 1), options[1].trackIndices)
+        assertEquals(3, TrackLogic.hintPickIndex(options, 2))
+        assertEquals(1, TrackLogic.hintPickIndex(options, 0))
+        assertNull(TrackLogic.hintPickIndex(options, 3))
+    }
+
+    @Test
+    fun `one quality on two servers is one menu line that selects both`() {
+        val v = { id: String, h: Int -> Format.Builder().setId(id).setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(h * 16 / 9).setHeight(h).setAverageBitrate(h * 1000).build() }
+        val group = Tracks.Group(TrackGroup("v", v("a720", 720), v("f720", 720), v("a360", 360), v("f360", 360)), true,
+            IntArray(4) { C.FORMAT_HANDLED }, BooleanArray(4))
+        val options = TrackLogic.extractVideoTracks(Tracks(listOf(group)))
+        assertEquals(listOf("Auto", "720p", "360p"), options.map { it.name })
+        assertEquals(listOf(0, 1), options[1].trackIndices)
+        assertEquals(listOf(2, 3), options[2].trackIndices)
     }
 }

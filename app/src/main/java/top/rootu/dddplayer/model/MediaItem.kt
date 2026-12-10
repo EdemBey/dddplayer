@@ -35,6 +35,9 @@ data class MediaItem(
     val skipSegmentsUrls: List<String> = emptyList(),
     // Адреса AniSkip (серия и соседние): берутся результаты с длиной этого видео (X-DDD-Segments, "aniskip")
     val skipAniskipUrls: List<String> = emptyList(),
+    // Названия звуковых дорожек в порядке потока и номер дорожки для старта (X-DDD-Audio)
+    val audioNames: List<String> = emptyList(),
+    val audioPick: Int? = null,
     // Уникальный ID для DiffUtil, генерируется автоматически при создании объекта
     val uuid: String = UUID.randomUUID().toString()
 )

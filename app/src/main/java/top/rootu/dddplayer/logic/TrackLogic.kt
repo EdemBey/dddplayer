@@ -19,20 +19,27 @@ object TrackLogic {
         val options = mutableListOf<VideoQualityOption>()
         for (group in tracks.groups) {
             if (group.type == C.TRACK_TYPE_VIDEO) {
+                // Одно видео на двух серверах (HLS failover) - одна строка, выбор включает обе копии
+                val byKey = linkedMapOf<List<Any?>, MutableList<Int>>()
                 for (i in 0 until group.length) {
                     val format = group.getTrackFormat(i)
                     if (format.width > 0 && format.height > 0) {
-                        options.add(
-                            VideoQualityOption(
-                                "${format.height}p",
-                                format.width,
-                                format.height,
-                                format.bitrate,
-                                group,
-                                i
-                            )
-                        )
+                        byKey.getOrPut(listOf(format.width, format.height, format.bitrate, format.codecs, format.frameRate)) { mutableListOf() }.add(i)
                     }
+                }
+                for (indices in byKey.values) {
+                    val format = group.getTrackFormat(indices[0])
+                    options.add(
+                        VideoQualityOption(
+                            "${format.height}p",
+                            format.width,
+                            format.height,
+                            format.bitrate,
+                            group,
+                            indices[0],
+                            trackIndices = indices
+                        )
+                    )
                 }
             }
         }
@@ -43,7 +50,8 @@ object TrackLogic {
 
     fun extractAudioTracks(
         tracks: Tracks,
-        metadata: Map<Int, UnifiedMetadataReader.TrackInfo>
+        metadata: Map<Int, UnifiedMetadataReader.TrackInfo>,
+        hintNames: List<String> = emptyList()
     ): Pair<List<TrackOption>, Int> {
         val audioList = mutableListOf<TrackOption>()
         // Добавляем пункт "Выкл."
@@ -60,10 +68,20 @@ object TrackLogic {
         audioMetadata.forEach { Log.d("TrackLogic", "  Meta: ID=${it.trackId}, Name=${it.name}") }
 
         var audioTrackCounter = 0 // Глобальный счетчик аудио треков в ExoPlayer
+        var audioGroupCounter = 0 // Счетчик аудиогрупп: имена X-DDD-Audio идут по дорожкам потока, а не по форматам
 
         for (group in tracks.groups) {
             if (group.type == C.TRACK_TYPE_AUDIO) {
+                // В HLS одна дорожка из основной и запасной (failover) группы - одна группа ExoPlayer с несколькими форматами
+                val hintName = hintNames.getOrNull(audioGroupCounter++)?.takeIf { it.isNotBlank() }
+                // Одна дорожка на двух серверах (HLS failover) - одна строка, выбор включает обе копии
+                val copies = linkedMapOf<List<Any?>, MutableList<Int>>()
                 for (i in 0 until group.length) {
+                    val f = group.getTrackFormat(i)
+                    copies.getOrPut(listOf(f.label, f.language, f.sampleMimeType, f.channelCount, f.bitrate)) { mutableListOf() }.add(i)
+                }
+                for (indices in copies.values) {
+                    val i = indices[0]
                     val format = group.getTrackFormat(i)
 
                     // Пытаемся найти имя
@@ -77,14 +95,18 @@ object TrackLogic {
                         nameFromMeta = audioMetadata[audioTrackCounter].name
                     }
 
+                    // 2а. Имена от приложения (X-DDD-Audio), по порядку дорожек в потоке
+                    if (nameFromMeta == null) nameFromMeta = hintName
+
                     // 3. Добавляем
-                    if (group.isTrackSelected(i)) selectedAudioIdx = audioList.size
+                    if (indices.any { group.isTrackSelected(it) }) selectedAudioIdx = audioList.size
                     audioList.add(TrackOption(
                         format = format,
                         nameFromMeta = nameFromMeta,
                         index = ++audioTrackCounter,
                         group = group,
-                        trackIndex = i
+                        trackIndex = i,
+                        trackIndices = indices
                     ))
                 }
             }
@@ -240,6 +262,21 @@ object TrackLogic {
         if (code.isNullOrBlank()) return null
         val normalized = Util.normalizeLanguageCode(code.trim())?.substringBefore('-')?.lowercase()
         return normalized?.takeIf { it.isNotEmpty() && it != "und" && it != "ext" }
+    }
+
+    /** Пункт audioOptions для дорожки [pick] из X-DDD-Audio (0 - первая дорожка потока): первый формат ее группы. */
+    fun hintPickIndex(options: List<TrackOption>, pick: Int): Int? {
+        if (pick < 0) return null
+        var seen = -1
+        var last: Any? = null
+        options.forEachIndexed { idx, o ->
+            if (o.isOff || o.group == null) return@forEachIndexed
+            if (o.group !== last) {
+                last = o.group
+                if (++seen == pick) return idx
+            }
+        }
+        return null
     }
 
     fun buildTrackLabel(option: TrackOption, context: Context): String {

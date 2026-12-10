@@ -28,6 +28,7 @@ object IntentUtils {
     const val AUDIO_OVERLAY_HEADER = "X-DDD-Audio-Overlay"
     const val SEGMENTS_HEADER = "X-DDD-Segments"
     const val VOICEOVER_PATH_HEADER = "X-DDD-Voiceover-Path"
+    const val AUDIO_HEADER = "X-DDD-Audio"
 
     // Внутренние ключи стартового экрана (FileBrowserActivity -> PlayerActivity), внешним приложениям не нужны
     const val EXTRA_HISTORY_KIND = "top.rootu.dddplayer.history_kind"
@@ -98,6 +99,7 @@ object IntentUtils {
         val urlQualities = parseUrlQualities(extras).ifEmpty { parseUrlQualitiesFromHeaders(headers) }
         val audioOverlays = parseAudioOverlays(headers)
         val skipSegments = parseSkipSegments(headers)
+        val audioHints = parseAudioHints(headers)
 
         val item = MediaItem(
             uri = uri,
@@ -115,7 +117,9 @@ object IntentUtils {
             endingOverlay = audioOverlays[0],
             skipSegments = skipSegments[0]?.segments.orEmpty(),
             skipSegmentsUrls = skipSegments[0]?.urls.orEmpty(),
-            skipAniskipUrls = skipSegments[0]?.aniskip.orEmpty()
+            skipAniskipUrls = skipSegments[0]?.aniskip.orEmpty(),
+            audioNames = audioHints[0]?.names.orEmpty(),
+            audioPick = audioHints[0]?.pick
         )
 
         // A single URL may point at an M3U list; keep the caller's start index
@@ -141,6 +145,7 @@ object IntentUtils {
         val itemPositions = parseItemPositions(headers)
         val audioOverlays = parseAudioOverlays(headers)
         val skipSegments = parseSkipSegments(headers)
+        val audioHints = parseAudioHints(headers)
         val cleanHeaders = stripQualityHeaders(headers)
 
         val playlist = mutableListOf<MediaItem>()
@@ -183,7 +188,9 @@ object IntentUtils {
                     endingOverlay = audioOverlays[i],
                     skipSegments = skipSegments[i]?.segments.orEmpty(),
                     skipSegmentsUrls = skipSegments[i]?.urls.orEmpty(),
-                    skipAniskipUrls = skipSegments[i]?.aniskip.orEmpty()
+                    skipAniskipUrls = skipSegments[i]?.aniskip.orEmpty(),
+                    audioNames = audioHints[i]?.names.orEmpty(),
+                    audioPick = audioHints[i]?.pick
                 )
             )
         }
@@ -250,7 +257,8 @@ object IntentUtils {
                 !it.equals(POSITIONS_HEADER, ignoreCase = true) &&
                 !it.equals(AUDIO_OVERLAY_HEADER, ignoreCase = true) &&
                 !it.equals(SEGMENTS_HEADER, ignoreCase = true) &&
-                !it.equals(VOICEOVER_PATH_HEADER, ignoreCase = true)
+                !it.equals(VOICEOVER_PATH_HEADER, ignoreCase = true) &&
+                !it.equals(AUDIO_HEADER, ignoreCase = true)
         }
     }
 
@@ -322,6 +330,29 @@ object IntentUtils {
             if (music.isNotBlank() && segments.isNotBlank()) {
                 result[index] = EndingOverlay(music, segments)
             }
+        }
+        return result
+    }
+
+    /**
+     * X-DDD-Audio: {"0":{"names":["Рус. Дублированный","Eng.Original"],"pick":1}} — для элемента плейлиста
+     * названия звуковых дорожек в порядке потока (HLS-рендишены без имен в метаданных) и номер дорожки (с 0),
+     * которую включить при старте. Оба ключа необязательны; пустая или битая запись — ничего.
+     */
+    private class AudioHint(val names: List<String>, val pick: Int?)
+
+    private fun parseAudioHints(headers: Map<String, String>): Map<Int, AudioHint> {
+        val obj = headerJson(headers, AUDIO_HEADER) ?: return emptyMap()
+        val result = mutableMapOf<Int, AudioHint>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val index = key.toIntOrNull() ?: continue
+            val value = obj.optJSONObject(key) ?: continue
+            val arr = value.optJSONArray("names")
+            val names = if (arr == null) emptyList() else (0 until arr.length()).map { arr.optString(it, "") }
+            val pick = if (value.has("pick")) value.optInt("pick", -1).takeIf { it >= 0 } else null
+            if (names.any { it.isNotBlank() } || pick != null) result[index] = AudioHint(names, pick)
         }
         return result
     }

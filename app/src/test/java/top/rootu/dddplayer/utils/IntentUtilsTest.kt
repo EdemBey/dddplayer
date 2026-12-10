@@ -382,6 +382,49 @@ class IntentUtilsTest {
     }
 
     @Test
+    fun `audio header gives items track names and a pick, bad entries give nothing, header is not sent to the server`() {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = videos[0]
+            putExtra("video_list", videos)
+            putExtra(
+                "headers",
+                arrayOf(
+                    "X-DDD-Audio",
+                    """{"0":{"names":["Рус. Дублированный","Кравец-Рекордз"],"pick":1},"1":{"names":["A"]},"2":{"pick":-3}}"""
+                )
+            )
+        }
+
+        val (items, _) = IntentUtils.parseIntent(context, intent)
+
+        assertEquals(listOf("Рус. Дублированный", "Кравец-Рекордз"), items[0].audioNames)
+        assertEquals(1, items[0].audioPick)
+        // Без pick остаются одни имена
+        assertEquals(listOf("A"), items[1].audioNames)
+        assertEquals(null, items[1].audioPick)
+        // Отрицательный pick и пустая запись — ничего
+        assertEquals(emptyList<String>(), items[2].audioNames)
+        assertEquals(null, items[2].audioPick)
+        items.forEach { item ->
+            assertTrue(item.headers.keys.none { it.startsWith("X-DDD-", true) })
+        }
+    }
+
+    @Test
+    fun `audio header with bad json gives nothing`() {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            data = videos[0]
+            putExtra("video_list", videos)
+            putExtra("headers", arrayOf("X-DDD-Audio", "{not json"))
+        }
+
+        val (items, _) = IntentUtils.parseIntent(context, intent)
+
+        assertEquals(emptyList<String>(), items[0].audioNames)
+        assertEquals(null, items[0].audioPick)
+    }
+
+    @Test
     fun `voiceover path header gives every item its own address and is not sent to the server`() {
         val streams = arrayOf(
             Uri.parse("https://helper.example/play.m3u8?q=1080&url=https%3A%2F%2Fsite%2F%3Fepisode%3D1%26audio%3DA%2520B"),
