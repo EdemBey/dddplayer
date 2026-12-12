@@ -1817,6 +1817,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
                 // 4. Отправляем команду демону tvQuickActions
                 TvQuickActions.sendStartAFR(requireContext(), format.frameRate, format.height)
+
+                // 5. Проброс звука мог уйти в декодер при смене режима HDMI
+                viewModel.checkAudioAfterAfr(settingsRepo.getAfrPauseMs())
             }
         }
 

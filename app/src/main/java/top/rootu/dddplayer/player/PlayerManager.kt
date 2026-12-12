@@ -183,6 +183,22 @@ class PlayerManager(
     var isDirectAudioOutput = false
         private set
 
+    // Что настройки разрешают пробрасывать; null - проброс выключен
+    private var passthroughPolicy: ((Format) -> Boolean)? = null
+    // Звук идет через декодер (у рендерера проброса декодера нет)
+    private var audioDecoderActive = false
+
+    /**
+     * Звук декодируется, хотя настройки разрешают проброс и выход снова его принимает. Так бывает после
+     * смены режима HDMI (AFR): AudioTrack обрывается, Media3 считает выход стерео PCM до следующего
+     * события HDMI, а Amlogic его не присылает.
+     */
+    fun isPassthroughLostToDecoder(): Boolean {
+        val format = exoPlayer?.audioFormat ?: return false
+        if (!audioDecoderActive || isDirectAudioOutput || passthroughPolicy?.invoke(format) != true) return false
+        return AudioOutputCapabilities.acceptsBitstream(appContext, format)
+    }
+
     private val resolvedMediaTypes = ConcurrentHashMap<String, String>()
 
     private val trustAllCerts = arrayOf<TrustManager>(@SuppressLint("CustomX509TrustManager")
@@ -658,9 +674,11 @@ class PlayerManager(
                 transcodingSink = transcoder
                 // Снаружи всего - выбор, какой сжатый звук пробрасывать; остальное декодируется
                 // Один общий sink на все аудиорендереры (проброс, MediaCodec, FFmpeg); снаружи него - задержка звука
-                val policySink = PassthroughPolicySink(transcoder ?: iec ?: baseSink) { format ->
+                val policy = { format: Format ->
                     AudioPassthroughLogic.isAllowed(format.sampleMimeType, passthrough, passthroughFormats)
                 }
+                passthroughPolicy = if (passthrough) policy else null
+                val policySink = PassthroughPolicySink(transcoder ?: iec ?: baseSink, policy)
                 val finalSink = DelayedAudioSink(policySink).also {
                     it.delayUs = audioDelayMs * 1000L
                     audioSinks.add(it)
@@ -782,6 +800,19 @@ class PlayerManager(
                 initializationDurationMs: Long
             ) {
                 if (decoderName.contains("dav1d")) surfaceHeldBySoftwareDecoder = true
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                audioDecoderActive = true
+            }
+
+            override fun onAudioDecoderReleased(eventTime: AnalyticsListener.EventTime, decoderName: String) {
+                audioDecoderActive = false
             }
 
             override fun onVideoInputFormatChanged(
@@ -1269,6 +1300,7 @@ class PlayerManager(
     }
 
     fun releasePlayer(isFinalRelease: Boolean = false, saveState: Boolean = true) {
+        audioDecoderActive = false
         audioRouteWatcher.stop()
         audioRefreshHandler.removeCallbacksAndMessages(null)
         exoPlayer?.let { player ->
