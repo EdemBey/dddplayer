@@ -1037,12 +1037,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // playlist reload used for a host switch keeps its failed-host set.
         val newUri = mediaItem?.localConfiguration?.uri?.toString()
         if (newUri != currentUri) {
+            // Перезапуск ради звука после AFR - один на видео, перезапуск плеера его не сбрасывает
+            afrAudioRestartDone = false
             urlQualityBeforeSwitch = null
             failedCdnHosts.clear()
             cdnFailoverCount = 0
             playerManager.clearFailedVideoDecoders()
         }
         afrAppliedForCurrentItem = false
+        handler.removeCallbacks(afrAudioCheck)
         fpsDetector.stop()
         fpsDetector.reset() // Сброс для нового видео
 
@@ -3019,6 +3022,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // Проверка звука после AFR: один перезапуск на видео, чтобы не зациклиться
+    private var afrAudioRestartDone = false
+    private val afrAudioCheck = Runnable {
+        if (!afrAudioRestartDone && playerManager.isPassthroughLostToDecoder()) {
+            afrAudioRestartDone = true
+            Log.i("PlayerViewModel", "AFR: проброс звука ушел в декодер, перезапуск плеера")
+            restartPlayer()
+        }
+    }
+
+    /**
+     * После смены частоты экрана проброс может уйти в декодер до пересоздания плеера (Amlogic).
+     * [pauseMs] - пауза AFR: пока она идет, звук не пишется и обрыв еще не случился.
+     * shortcut: одна проверка через 6 с после паузы; если ТВ переключается дольше, звук останется как раньше.
+     */
+    fun checkAudioAfterAfr(pauseMs: Int) {
+        handler.removeCallbacks(afrAudioCheck)
+        handler.postDelayed(afrAudioCheck, 6000L + pauseMs.coerceAtLeast(0))
+    }
+
     fun restartPlayer() {
         // Слушатель кадров детектора FPS не должен оставаться на старом плеере
         fpsDetector.stop()
@@ -3034,6 +3057,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         handler.removeCallbacks(progressUpdater)
+        handler.removeCallbacks(afrAudioCheck)
         fpsDetector.stop()
         playerManager.releasePlayer(isFinalRelease = true, saveState = false)
         // Скачанные куски раздачи не храним: закрыли плеер - удаляем
