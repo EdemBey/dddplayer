@@ -187,16 +187,24 @@ class PlayerManager(
     private var passthroughPolicy: ((Format) -> Boolean)? = null
     // Звук идет через декодер (у рендерера проброса декодера нет)
     private var audioDecoderActive = false
+    // За это видео проброс уже работал. Достовернее, чем опрос AudioCapabilities: на Android 6-9 он
+    // собирается по системным флагам, и те могут врать в обе стороны.
+    private var sawDirectAudio = false
 
     /**
-     * Звук декодируется, хотя настройки разрешают проброс и выход снова его принимает. Так бывает после
+     * Звук декодируется, хотя до этого шел напрямую и настройки разрешают проброс. Так бывает после
      * смены режима HDMI (AFR): AudioTrack обрывается, Media3 считает выход стерео PCM до следующего
      * события HDMI, а Amlogic его не присылает.
      */
     fun isPassthroughLostToDecoder(): Boolean {
         val format = exoPlayer?.audioFormat ?: return false
-        if (!audioDecoderActive || isDirectAudioOutput || passthroughPolicy?.invoke(format) != true) return false
-        return AudioOutputCapabilities.acceptsBitstream(appContext, format)
+        if (!audioDecoderActive || isDirectAudioOutput || !sawDirectAudio) return false
+        return passthroughPolicy?.invoke(format) == true
+    }
+
+    /** Новое видео: проброс считается не виденным, пока не откроется прямой выход. */
+    fun resetDirectAudioSeen() {
+        sawDirectAudio = false
     }
 
     private val resolvedMediaTypes = ConcurrentHashMap<String, String>()
@@ -832,6 +840,7 @@ class PlayerManager(
                 // Если это AC3, DTS и т.д., значит работает Passthrough.
                 // Несущая IEC 61937 учитывается как PCM 16 бит, поэтому спрашиваем и ее
                 isDirectAudioOutput = !Util.isEncodingLinearPcm(config.encoding) || iecSink?.isCarrierActive == true
+                if (isDirectAudioOutput) sawDirectAudio = true
                 // На несущей AudioTrack видит PCM 16 бит 7.1, а на ресивер уходит TrueHD или DTS-HD как есть
                 // Бейдж: дорожка > маршрут ("проброс", "AC3 5.1" при перекодировании, "PCM 2.0")
                 val passthroughLabel = appContext.getString(R.string.audio_route_passthrough)
@@ -1301,6 +1310,7 @@ class PlayerManager(
 
     fun releasePlayer(isFinalRelease: Boolean = false, saveState: Boolean = true) {
         audioDecoderActive = false
+        sawDirectAudio = false
         audioRouteWatcher.stop()
         audioRefreshHandler.removeCallbacksAndMessages(null)
         exoPlayer?.let { player ->

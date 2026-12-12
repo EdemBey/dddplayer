@@ -1043,6 +1043,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             failedCdnHosts.clear()
             cdnFailoverCount = 0
             playerManager.clearFailedVideoDecoders()
+            playerManager.resetDirectAudioSeen()
         }
         afrAppliedForCurrentItem = false
         handler.removeCallbacks(afrAudioCheck)
