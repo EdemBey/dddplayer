@@ -3,7 +3,6 @@ package top.rootu.dddplayer.player
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
@@ -21,11 +20,6 @@ object AudioOutputCapabilities {
                     IecCarrierOutput.isRouteAvailable(context, key == AudioPassthroughLogic.DTS_HD))
         }.toSet()
     }
-
-    /** Выход прямо сейчас примет [format] как есть (свежий опрос, без кэша Media3). */
-    fun acceptsBitstream(context: Context, format: Format): Boolean =
-        AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null)
-            .isPassthroughPlaybackSupported(format, AudioAttributes.DEFAULT)
 
     /** Кодировщик AC3/E-AC3 собран под это устройство. */
     val isEncoderAvailable: Boolean get() = AudioEncoderJni.isAvailable
