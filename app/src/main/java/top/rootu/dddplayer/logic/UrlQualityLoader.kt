@@ -4,6 +4,7 @@ import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +34,7 @@ class UrlQualityLoader(private val client: OkHttpClient = defaultClient()) {
         const val MAX_BODY_BYTES = 2L * 1024 * 1024
 
         private fun defaultClient() = OkHttpClient.Builder()
+            .withLegacyTrust()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)

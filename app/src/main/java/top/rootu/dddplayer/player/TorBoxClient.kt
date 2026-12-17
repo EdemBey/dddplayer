@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import top.rootu.dddplayer.logic.TorBoxApiException
@@ -32,6 +33,7 @@ object TorBoxClient {
     private val downloadUrlCache = ConcurrentHashMap<Pair<Int, Int>, CachedUrl>()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .withLegacyTrust()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

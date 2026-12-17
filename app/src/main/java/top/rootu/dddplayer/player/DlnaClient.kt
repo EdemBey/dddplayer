@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import top.rootu.dddplayer.logic.DlnaEntry
@@ -30,6 +31,7 @@ class DlnaClient(context: Context) {
 
     private val appContext = context.applicationContext
     private val http = OkHttpClient.Builder()
+        .withLegacyTrust()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()

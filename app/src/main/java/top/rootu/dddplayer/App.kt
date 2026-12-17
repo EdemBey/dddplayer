@@ -8,9 +8,11 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.ui.PipReturnCallbacks
 import top.rootu.dddplayer.utils.CrashHandler
+import top.rootu.dddplayer.utils.LegacyTls
 import java.util.concurrent.TimeUnit
 
 class App : Application(), ImageLoaderFactory {
@@ -23,6 +25,7 @@ class App : Application(), ImageLoaderFactory {
     override fun onCreate() {
         instance = this
         CrashHandler.init(this)
+        LegacyTls.install()
         applyAppLanguage()
         super.onCreate()
         registerActivityLifecycleCallbacks(PipReturnCallbacks())
@@ -45,6 +48,7 @@ class App : Application(), ImageLoaderFactory {
         return ImageLoader.Builder(this)
             .okHttpClient {
                 OkHttpClient.Builder()
+                    .withLegacyTrust()
                     // Разрешаем редиректы
                     .followRedirects(true)
                     .followSslRedirects(true)

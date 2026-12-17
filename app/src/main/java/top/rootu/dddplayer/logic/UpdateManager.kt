@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,7 +25,7 @@ data class UpdateInfo(
 
 class UpdateManager(private val context: Context) {
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder().withLegacyTrust().build()
     private val repoUrl = "https://api.github.com/repos/$REPO/releases"
 
     /**

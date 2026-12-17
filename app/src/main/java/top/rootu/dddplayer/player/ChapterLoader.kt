@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import okhttp3.OkHttpClient
+import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import okhttp3.Request
 import okio.Buffer
 import top.rootu.dddplayer.logic.Chapter
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit
 class ChapterLoader {
 
     private val client = OkHttpClient.Builder()
+        .withLegacyTrust()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         // A dead TorBox node must not keep the chapter request alive for tens
