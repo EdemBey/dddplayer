@@ -164,15 +164,37 @@ object TorrentLogic {
             .sortedWith { a, b -> FileBrowserLogic.naturalCompare(paths[a], paths[b]) }
 
     const val MAX_POSTER_BYTES = 5L * 1024 * 1024
-    private val POSTER_NAME = Regex("(^|[^a-z])(poster|cover|folder|front)([^a-z]|$)", RegexOption.IGNORE_CASE)
-    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+    // Best first: Kodi/Plex/Jellyfin names (poster, folder, cover, movie, show, thumb...), box art, other languages
+    private val POSTER_WORDS = listOf(
+        "poster", "cover", "folder", "front", "movie", "show", "season", "keyart", "key art", "boxart", "box art",
+        "dvdcover", "bdcover", "jaquette", "affiche", "cartel", "portada", "locandina", "copertina",
+        "обложка", "постер", "плакат", "afisha", "default", "thumb", "thumbnail", "landscape", "banner"
+    ).map { Regex("(^|[^\\p{L}])${Regex.escape(it)}s?([^\\p{L}]|$)", RegexOption.IGNORE_CASE) }
+    // .tbn is Kodi's thumbnail (a JPEG)
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "tbn")
+    // Screenshots and samples are frames, not posters
+    private val NOT_POSTER_DIR = Regex("(^|/)(screens?|screenshots?|scr|shots|samples?|extras?|скрин[^/]*|кадры)/", RegexOption.IGNORE_CASE)
 
-    /** A poster shipped in the torrent: an image named poster/cover/folder/front, the one nearest the root. */
-    fun posterFileIndex(paths: List<String>, sizes: List<Long>): Int? = paths.indices.filter { i ->
-        val name = paths[i].substringAfterLast('/')
-        name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS && sizes[i] in 1..MAX_POSTER_BYTES &&
-            POSTER_NAME.containsMatchIn(name.substringBeforeLast('.'))
-    }.minByOrNull { paths[it].count { c -> c == '/' } }
+    /** How good a name is for a poster (0 best), null if it is not a poster's name. */
+    fun posterRank(name: String): Int? {
+        val base = name.substringAfterLast('/').substringBeforeLast('.')
+        return POSTER_WORDS.indexOfFirst { it.containsMatchIn(base) }.takeIf { it >= 0 }
+    }
+
+    /**
+     * A poster shipped in the torrent: an image with a poster's name, or named like a video (Movie.mkv and Movie.jpg),
+     * not in a screenshots folder. The best name wins, then the one nearest the root.
+     */
+    fun posterFileIndex(paths: List<String>, sizes: List<Long>): Int? {
+        val videos = paths.filter { FileBrowserLogic.isVideo(it) }.map { it.substringBeforeLast('.').lowercase() }.toSet()
+        return paths.indices.mapNotNull { i ->
+            val path = paths[i]
+            if (path.substringAfterLast('.', "").lowercase() !in IMAGE_EXTENSIONS || sizes[i] !in 1..MAX_POSTER_BYTES) return@mapNotNull null
+            if (NOT_POSTER_DIR.containsMatchIn(path)) return@mapNotNull null
+            val rank = posterRank(path) ?: (POSTER_WORDS.size.takeIf { path.substringBeforeLast('.').lowercase() in videos })
+            rank?.let { Triple(i, it, path.count { c -> c == '/' }) }
+        }.minWithOrNull(compareBy({ it.second }, { it.third }))?.first
+    }
 
     /** Кусок раздачи, в котором лежит байт [position] файла, начинающегося с [fileOffset]. */
     fun pieceAt(fileOffset: Long, position: Long, pieceLength: Int): Int =

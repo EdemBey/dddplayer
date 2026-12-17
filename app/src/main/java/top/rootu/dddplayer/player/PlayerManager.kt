@@ -88,6 +88,7 @@ import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorBoxApiException
 import top.rootu.dddplayer.logic.TorBoxLogic
 import top.rootu.dddplayer.logic.TorBoxTorrent
+import top.rootu.dddplayer.logic.MkvCover
 import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.UnifiedMetadataReader
 import top.rootu.dddplayer.model.MediaItem
@@ -1293,13 +1294,24 @@ class PlayerManager(
     /** No poster from the app: a poster image shipped in the torrent becomes one, downloaded in the background. */
     private fun fetchTorrentPoster(hash: String, paths: List<String>, sizes: List<Long>) {
         if (settingsRepo.getTorrentPoster(hash).isNotBlank()) return
-        val index = TorrentLogic.posterFileIndex(paths, sizes) ?: return
+        val index = TorrentLogic.posterFileIndex(paths, sizes)
+        // Else a cover attached to the first MKV (mkvmerge's cover.jpg)
+        val mkv = if (index == null) TorrentLogic.videoFileIndices(paths).firstOrNull()?.takeIf { paths[it].endsWith(".mkv", true) } else null
+        if (index == null && mkv == null) return
         thread(isDaemon = true, name = "torrent-poster") {
             try {
-                val bytes = TorrentEngine.readSmallFile(hash, index, TORRENT_POSTER_TIMEOUT_MS) ?: return@thread
+                val (bytes, ext) = if (index != null) {
+                    (TorrentEngine.readSmallFile(hash, index, TORRENT_POSTER_TIMEOUT_MS) ?: return@thread) to
+                        paths[index].substringAfterLast('.').lowercase().replace("tbn", "jpg")
+                } else {
+                    TorrentEngine.readFile(hash, mkv!!, TORRENT_POSTER_TIMEOUT_MS) { size, read ->
+                        val cover = MkvCover.find(size, read)?.takeIf { it.length <= TorrentLogic.MAX_POSTER_BYTES }
+                        cover?.let { read(it.offset, it.length.toInt()) to (it.mime.substringAfter('/').replace("jpeg", "jpg")) }
+                    } ?: return@thread
+                }
                 // shortcut: cached, so clearing the cache loses it (the row shows the icon); reopening fetches it again
                 val dir = File(appContext.cacheDir, "torrent_posters").apply { mkdirs() }
-                val file = File(dir, "$hash.${paths[index].substringAfterLast('.').lowercase()}")
+                val file = File(dir, "$hash.$ext")
                 file.writeBytes(bytes)
                 settingsRepo.recordTorrentPoster(hash, Uri.fromFile(file).toString())
             } catch (e: Exception) {

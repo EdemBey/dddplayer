@@ -340,6 +340,46 @@ object TorrentEngine {
     }
 
     /**
+     * Reads parts of a torrent's file (a cover inside an MKV) without switching the played file.
+     * [block] gets a reader of exact byte ranges; null if the reading takes longer than [timeoutMs].
+     */
+    fun <T> readFile(hash: String, fileIndex: Int, timeoutMs: Long, block: (size: Long, read: (Long, Int) -> ByteArray) -> T): T? {
+        val handle = awaitHandle(hash)
+        val info = awaitMetadata(handle)
+        val torrent = torrents[hash] ?: return null
+        if (fileIndex >= info.numFiles()) return null
+        handle.filePriority(fileIndex, Priority.DEFAULT)
+        val stream = FileStream(handle, torrent, info, fileIndex, File(handle.savePath(), info.files().filePath(fileIndex)))
+        // FileStream.read waits for pieces as long as needed: a watchdog interrupts it after the timeout
+        val reader = Thread.currentThread()
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val watchdog = thread(isDaemon = true, name = "torrent-read-timeout") {
+            try { Thread.sleep(timeoutMs) } catch (_: InterruptedException) { return@thread }
+            if (!done.get()) reader.interrupt()
+        }
+        try {
+            return block(stream.size) { position, length ->
+                val n = min(length.toLong(), stream.size - position).toInt().coerceAtLeast(0)
+                val out = ByteArray(n)
+                var got = 0
+                while (got < n) {
+                    val r = stream.read(out, got, n - got, position + got)
+                    if (r <= 0) break
+                    got += r
+                }
+                if (got == n) out else out.copyOf(got)
+            }
+        } catch (_: InterruptedException) {
+            return null
+        } finally {
+            done.set(true)
+            watchdog.interrupt()
+            Thread.interrupted() // a late interrupt must not leak to the caller
+            stream.close()
+        }
+    }
+
+    /**
      * Состояние раздачи для экрана плеера: скорость (байт/с), пиры, скачано из файла и его размер,
      * скачано подряд от места просмотра.
      */

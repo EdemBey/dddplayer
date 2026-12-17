@@ -234,5 +234,10 @@ class TorrentLogicTest {
         assertEquals(2, TorrentLogic.posterFileIndex(paths, sizes))
         assertEquals(null, TorrentLogic.posterFileIndex(listOf("a.mkv", "discover.jpg", "poster.txt"), listOf(1L, 1L, 1L)))
         assertEquals(null, TorrentLogic.posterFileIndex(listOf("poster.jpg"), listOf(TorrentLogic.MAX_POSTER_BYTES + 1)))
+        // Other names: Kodi's folder/thumb, Russian, an image named like the video; screenshots are skipped
+        assertEquals(1, TorrentLogic.posterFileIndex(listOf("Film/Film.mkv", "Film/Обложка.png"), listOf(1L, 1L)))
+        assertEquals(1, TorrentLogic.posterFileIndex(listOf("Film.2019.mkv", "Film.2019.jpg", "Screenshots/01.jpg"), listOf(1L, 1L, 1L)))
+        assertEquals(2, TorrentLogic.posterFileIndex(listOf("a.mkv", "a-thumb.tbn", "Covers/front.jpg"), listOf(1L, 1L, 1L)))
+        assertEquals(null, TorrentLogic.posterFileIndex(listOf("a.mkv", "Screens/poster.jpg", "shot01.jpg"), listOf(1L, 1L, 1L)))
     }
 }
