@@ -308,6 +308,38 @@ object TorrentEngine {
     }
 
     /**
+     * Downloads a small file of an open torrent (a poster next to the video) without switching the played file.
+     * Null if it is too big or did not arrive in [timeoutMs].
+     */
+    fun readSmallFile(hash: String, fileIndex: Int, timeoutMs: Long): ByteArray? {
+        val handle = awaitHandle(hash)
+        val info = awaitMetadata(handle)
+        val torrent = torrents[hash] ?: return null
+        val storage = info.files()
+        val size = storage.fileSize(fileIndex)
+        if (fileIndex >= info.numFiles() || size <= 0 || size > TorrentLogic.MAX_POSTER_BYTES) return null
+        val path = File(handle.savePath(), storage.filePath(fileIndex))
+        // Pieces of a priority-0 file go to .parts, not to the file (see openFile)
+        handle.filePriority(fileIndex, Priority.DEFAULT)
+        // The stream's edge ranges cover a small file whole, with top priority and deadlines
+        val stream = FileStream(handle, torrent, info, fileIndex, path)
+        try {
+            val offset = storage.fileOffset(fileIndex)
+            val pieces = TorrentLogic.pieceAt(offset, 0, info.pieceLength())..TorrentLogic.pieceAt(offset, size - 1, info.pieceLength())
+            val end = System.currentTimeMillis() + timeoutMs
+            synchronized(signal) {
+                while (pieces.any { !handle.havePiece(it) }) {
+                    if (!handle.isValid || System.currentTimeMillis() > end) return null
+                    signal.wait(WAIT_STEP_MS)
+                }
+            }
+            return path.readBytes()
+        } finally {
+            stream.close()
+        }
+    }
+
+    /**
      * Состояние раздачи для экрана плеера: скорость (байт/с), пиры, скачано из файла и его размер,
      * скачано подряд от места просмотра.
      */

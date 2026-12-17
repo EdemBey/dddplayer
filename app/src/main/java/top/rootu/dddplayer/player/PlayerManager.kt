@@ -2,6 +2,7 @@ package top.rootu.dddplayer.player
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.hardware.display.DisplayManager
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
@@ -92,8 +93,10 @@ import top.rootu.dddplayer.logic.UnifiedMetadataReader
 import top.rootu.dddplayer.model.MediaItem
 import top.rootu.dddplayer.model.SubtitleItem
 import top.rootu.dddplayer.utils.MediaFormatHelper
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import kotlin.concurrent.thread
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
@@ -111,6 +114,7 @@ private const val DAV1D_INPUT_BUFFERS = 8
 private const val DAV1D_OUTPUT_BUFFERS = 6
 // shortcut: the number of subtitles shown at once is capped by the text renderers built with the player; raise if users need more
 private const val TEXT_RENDERER_COUNT = 16
+private const val TORRENT_POSTER_TIMEOUT_MS = 60_000L
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
 private const val AUDIO_REFRESH_DELAY_MS = 300L
 
@@ -1259,6 +1263,7 @@ class PlayerManager(
             val historyUri = if (scheme == "magnet" || scheme == "http" || scheme == "https") item.uri.toString()
             else TorrentLogic.magnetForHash(hash)
             item.posterUri?.toString()?.let { settingsRepo.recordTorrentPoster(hash, it) }
+                ?: fetchTorrentPoster(hash, paths, (0 until storage.numFiles()).map { storage.fileSize(it) })
             settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
             val indices = TorrentLogic.videoFileIndices(paths)
             val names = indices.map { storage.fileName(it) }
@@ -1282,6 +1287,24 @@ class PlayerManager(
             Log.e("PlayerManager", "Torrent engine failed to load", e)
             torrentEngineFailed = true
             null
+        }
+    }
+
+    /** No poster from the app: a poster image shipped in the torrent becomes one, downloaded in the background. */
+    private fun fetchTorrentPoster(hash: String, paths: List<String>, sizes: List<Long>) {
+        if (settingsRepo.getTorrentPoster(hash).isNotBlank()) return
+        val index = TorrentLogic.posterFileIndex(paths, sizes) ?: return
+        thread(isDaemon = true, name = "torrent-poster") {
+            try {
+                val bytes = TorrentEngine.readSmallFile(hash, index, TORRENT_POSTER_TIMEOUT_MS) ?: return@thread
+                // shortcut: cached, so clearing the cache loses it (the row shows the icon); reopening fetches it again
+                val dir = File(appContext.cacheDir, "torrent_posters").apply { mkdirs() }
+                val file = File(dir, "$hash.${paths[index].substringAfterLast('.').lowercase()}")
+                file.writeBytes(bytes)
+                settingsRepo.recordTorrentPoster(hash, Uri.fromFile(file).toString())
+            } catch (e: Exception) {
+                Log.w("PlayerManager", "Torrent poster not fetched: ${e.message}")
+            }
         }
     }
 

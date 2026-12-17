@@ -163,6 +163,17 @@ object TorrentLogic {
         paths.indices.filter { FileBrowserLogic.isVideo(paths[it]) }
             .sortedWith { a, b -> FileBrowserLogic.naturalCompare(paths[a], paths[b]) }
 
+    const val MAX_POSTER_BYTES = 5L * 1024 * 1024
+    private val POSTER_NAME = Regex("(^|[^a-z])(poster|cover|folder|front)([^a-z]|$)", RegexOption.IGNORE_CASE)
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+    /** A poster shipped in the torrent: an image named poster/cover/folder/front, the one nearest the root. */
+    fun posterFileIndex(paths: List<String>, sizes: List<Long>): Int? = paths.indices.filter { i ->
+        val name = paths[i].substringAfterLast('/')
+        name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS && sizes[i] in 1..MAX_POSTER_BYTES &&
+            POSTER_NAME.containsMatchIn(name.substringBeforeLast('.'))
+    }.minByOrNull { paths[it].count { c -> c == '/' } }
+
     /** Кусок раздачи, в котором лежит байт [position] файла, начинающегося с [fileOffset]. */
     fun pieceAt(fileOffset: Long, position: Long, pieceLength: Int): Int =
         ((fileOffset + position) / pieceLength).toInt()

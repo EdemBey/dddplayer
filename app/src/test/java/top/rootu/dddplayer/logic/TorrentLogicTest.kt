@@ -226,4 +226,13 @@ class TorrentLogicTest {
             TorrentLogic.videoTitles("Movie", listOf("Movie.mkv"), "Video")
         )
     }
+
+    @Test
+    fun `poster image in the torrent`() {
+        val paths = listOf("Sintel/Sintel.mp4", "Sintel/Screens/cover.jpg", "Sintel/poster.jpg", "Sintel/discover.jpg")
+        val sizes = listOf(100_000_000L, 1000L, 1000L, 1000L)
+        assertEquals(2, TorrentLogic.posterFileIndex(paths, sizes))
+        assertEquals(null, TorrentLogic.posterFileIndex(listOf("a.mkv", "discover.jpg", "poster.txt"), listOf(1L, 1L, 1L)))
+        assertEquals(null, TorrentLogic.posterFileIndex(listOf("poster.jpg"), listOf(TorrentLogic.MAX_POSTER_BYTES + 1)))
+    }
 }
