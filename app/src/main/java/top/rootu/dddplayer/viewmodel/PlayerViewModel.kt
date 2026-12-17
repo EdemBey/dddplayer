@@ -2020,6 +2020,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (TorrentLogic.isMagnet(item.uri.toString())) return // a lazy item not opened yet
         val isLive = p.isCurrentMediaItemLive
         val duration = p.duration.takeIf { it > 0 && it != C.TIME_UNSET && !isLive } ?: 0L
+        val poster = item.posterUri?.toString()?.takeIf { it.isNotBlank() }
+            ?: TorrentLogic.parseUri(item.uri)?.infoHash?.let { repository.getTorrentPoster(it) }
+            ?: repository.getWatchHistory().firstOrNull { it.kind == source.kind && it.source == source.source }?.poster
+            ?: ""
         repository.recordWatchHistory(
             HistoryEntry(
                 kind = source.kind,
@@ -2029,7 +2033,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 uri = item.uri.toString(),
                 positionMs = if (isLive) 0L else p.currentPosition.coerceAtLeast(0L),
                 durationMs = duration,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                poster = poster
             )
         )
     }

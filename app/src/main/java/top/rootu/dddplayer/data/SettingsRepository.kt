@@ -27,6 +27,7 @@ import top.rootu.dddplayer.model.SubtitleStyle
 import top.rootu.dddplayer.player.NetworkBufferLoadControl
 import top.rootu.dddplayer.renderer.StereoRenderer
 import top.rootu.dddplayer.viewmodel.GlassesGroup
+import java.util.Locale
 import java.util.UUID
 
 class SettingsRepository private constructor(context: Context) {
@@ -167,10 +168,11 @@ class SettingsRepository private constructor(context: Context) {
         const val TORBOX_PREFS = "torbox_prefs"
         // Раздач за неделю - до сотни
         const val MAX_TORRENT_HISTORY = 100
+        const val MAX_TORRENT_POSTERS = 200
 
         val USER_DATA_KEYS = setOf(
-            "watch_history", "torrent_history", "saved_playlists", "startup_playlist_uri", "last_channel_uri",
-            "last_update_check", "last_update_info_json"
+            "watch_history", "torrent_history", "torrent_posters", "saved_playlists", "startup_playlist_uri",
+            "last_channel_uri", "last_update_check", "last_update_info_json"
         )
         const val RENDER_API_GLES2 = 1
 
@@ -334,7 +336,8 @@ class SettingsRepository private constructor(context: Context) {
                     uri = obj.getString("uri"),
                     positionMs = obj.optLong("position"),
                     durationMs = obj.optLong("duration"),
-                    updatedAt = obj.optLong("updatedAt")
+                    updatedAt = obj.optLong("updatedAt"),
+                    poster = obj.optString("poster")
                 )
             }
         } catch (e: JSONException) {
@@ -348,7 +351,7 @@ class SettingsRepository private constructor(context: Context) {
             array.put(
                 JSONObject().put("kind", it.kind).put("source", it.source).put("sourceName", it.sourceName)
                     .put("title", it.title).put("uri", it.uri).put("position", it.positionMs)
-                    .put("duration", it.durationMs).put("updatedAt", it.updatedAt)
+                    .put("duration", it.durationMs).put("updatedAt", it.updatedAt).put("poster", it.poster)
             )
         }
         prefs.edit { putString("watch_history", array.toString()) }
@@ -384,6 +387,29 @@ class SettingsRepository private constructor(context: Context) {
         saveTorrentHistory((listOf(entry) + getTorrentHistory().filter { it.hash != entry.hash }).take(MAX_TORRENT_HISTORY))
 
     fun removeTorrentHistory(hash: String) = saveTorrentHistory(getTorrentHistory().filter { it.hash != hash })
+
+    // Posters of torrents (by info hash), from the app that launched playback (e.g. Lampa's thumbnail extra).
+    private fun readTorrentPosters(): JSONObject = try {
+        JSONObject(prefs.getString("torrent_posters", "{}") ?: "{}")
+    } catch (e: JSONException) {
+        JSONObject()
+    }
+
+    fun getTorrentPoster(hash: String): String {
+        if (hash.isBlank()) return ""
+        return readTorrentPosters().optString(hash.lowercase(Locale.ROOT), "")
+    }
+
+    /** Stores a poster for a torrent; an empty poster keeps the old one (reopening from history has none). */
+    fun recordTorrentPoster(hash: String, poster: String) {
+        val key = hash.lowercase(Locale.ROOT)
+        if (key.isBlank() || poster.isBlank()) return
+        val posters = readTorrentPosters()
+        if (posters.optString(key) == poster) return
+        posters.put(key, poster)
+        while (posters.length() > MAX_TORRENT_POSTERS) posters.remove(posters.keys().next())
+        prefs.edit { putString("torrent_posters", posters.toString()) }
+    }
 
     // --- TorBox ---
     fun getTorBoxApiKey(): String = torBoxPrefs.getString("api_key", "")?.trim().orEmpty()

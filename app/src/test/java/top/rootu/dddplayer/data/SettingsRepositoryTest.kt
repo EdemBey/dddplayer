@@ -497,6 +497,27 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `watch history keeps the poster`() {
+        val repo = repo()
+        repo.recordWatchHistory(
+            HistoryEntry(HistoryEntry.KIND_TORRENT, "m", "S", "T", "torrent://h/0/T.mkv", 1000, 2000, 1, "https://img/p.jpg")
+        )
+        assertEquals("https://img/p.jpg", repo.getWatchHistory().single().poster)
+    }
+
+    @Test
+    fun `torrent poster is stored by hash and kept when reopened without one`() {
+        val repo = repo()
+        repo.recordTorrentPoster("AA", "https://img/poster.jpg")
+        assertEquals("https://img/poster.jpg", repo.getTorrentPoster("aa"))
+        assertEquals("", repo.getTorrentPoster("bb"))
+
+        repo.recordTorrentPoster("aa", "")
+        repo.recordTorrentPoster("aa", "https://img/other.jpg")
+        assertEquals("https://img/other.jpg", repo.getTorrentPoster("AA"))
+    }
+
+    @Test
     fun `remote keys default to the old key behaviour`() {
         assertEquals("page_up", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.NEXT_SEGMENT))
         assertEquals("page_down", repo().getRemoteKeyId(top.rootu.dddplayer.logic.RemoteKeyLogic.Slot.PREV_SEGMENT))

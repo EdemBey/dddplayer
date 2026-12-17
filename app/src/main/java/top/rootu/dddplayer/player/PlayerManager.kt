@@ -1258,13 +1258,18 @@ class PlayerManager(
             val scheme = item.uri.scheme?.lowercase()
             val historyUri = if (scheme == "magnet" || scheme == "http" || scheme == "https") item.uri.toString()
             else TorrentLogic.magnetForHash(hash)
+            item.posterUri?.toString()?.let { settingsRepo.recordTorrentPoster(hash, it) }
             settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
-            val items = TorrentLogic.videoFileIndices(paths).map { index ->
-                val name = storage.fileName(index)
+            val indices = TorrentLogic.videoFileIndices(paths)
+            val names = indices.map { storage.fileName(it) }
+            val titles = TorrentLogic.videoTitles(item.title, names, appContext.getString(R.string.video_default_title))
+            val items = indices.mapIndexed { i, index ->
+                val name = names[i]
                 MediaItem(
                     uri = TorrentLogic.buildUri(hash, index, name),
-                    title = name.substringBeforeLast('.'),
-                    filename = name
+                    title = titles[i],
+                    filename = name,
+                    posterUri = item.posterUri
                 )
             }
             if (items.isEmpty()) null else TorrentExpansion.Local(items, hash)
@@ -1371,6 +1376,7 @@ class PlayerManager(
 
             val resolved = torrent
                 ?: return TorrentExpansion.Error(appContext.getString(R.string.torbox_error_not_found))
+            item.posterUri?.toString()?.let { settingsRepo.recordTorrentPoster(resolved.hash.ifBlank { hash.orEmpty() }, it) }
             if (!resolved.isReady) {
                 return TorrentExpansion.Error(
                     appContext.getString(R.string.torbox_status_added_downloading, resolved.progressPercent)
@@ -1380,7 +1386,8 @@ class PlayerManager(
             if (videos.isEmpty()) {
                 return TorrentExpansion.Error(appContext.getString(R.string.torbox_no_videos))
             }
-            val mediaItems = videos.map { file ->
+            val titles = TorrentLogic.videoTitles(item.title, videos.map { it.displayName }, appContext.getString(R.string.video_default_title))
+            val mediaItems = videos.mapIndexed { i, file ->
                 val subs = TorBoxLogic.subtitlesFor(file, resolved.files).map { sub ->
                     SubtitleItem(
                         uri = TorBoxLogic.buildUri(resolved.id, sub.id, sub.displayName),
@@ -1390,8 +1397,9 @@ class PlayerManager(
                 }
                 MediaItem(
                     uri = TorBoxLogic.buildUri(resolved.id, file.id, file.displayName),
-                    title = file.displayName.substringBeforeLast('.'),
+                    title = titles[i],
                     filename = file.displayName,
+                    posterUri = item.posterUri,
                     subtitles = subs
                 )
             }

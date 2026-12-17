@@ -192,4 +192,38 @@ class TorrentLogicTest {
         assertEquals(0, TorrentLogic.pickFile(idx, names, null, "zzz"))
         assertEquals(-1, TorrentLogic.pickFile(emptyList(), emptyList(), 1, "a"))
     }
+
+    @Test
+    fun `single torrent title prefers the caller title`() {
+        assertEquals("Spider-Man: Brand New Day", TorrentLogic.videoTitle("Spider-Man: Brand New Day", "Spider.mp4", "Video", true))
+        assertEquals("Show · S3 E3", TorrentLogic.videoTitle("Show · S3 E3", "Show.S03E03.mkv", "Video", true))
+        // generic/default titles, file names and a pack's files fall back to the file name
+        assertEquals("Movie", TorrentLogic.videoTitle("Video", "Movie.mkv", "Video", true))
+        assertEquals("Movie", TorrentLogic.videoTitle("Movie.torrent", "Movie.mkv", "Video", true))
+        assertEquals("Movie", TorrentLogic.videoTitle("magnet:?xt=urn:btih:AA", "Movie.mkv", "Video", true))
+        assertEquals("Movie", TorrentLogic.videoTitle("", "Movie.mkv", "Video", true))
+        assertEquals("Episode 2", TorrentLogic.videoTitle("Show", "Episode 2.mkv", "Video", false))
+    }
+
+    @Test
+    fun `season pack gets clean episode titles from the caller heading`() {
+        val names = listOf(
+            "Dexter.Resurrection.2025.S01E01.1080p.mkv",
+            "Dexter.Resurrection.2025.S01E02.1080p.mkv",
+            "Extras - Behind the scenes.mp4"
+        )
+        assertEquals(
+            listOf("Dexter: Resurrection · S1 E1", "Dexter: Resurrection · S1 E2", "Extras - Behind the scenes"),
+            TorrentLogic.videoTitles("Dexter: Resurrection · S1 E1", names, "Video")
+        )
+        // a caller title without the episode heading (file name, film name) leaves the pack's file names
+        assertEquals(
+            listOf("Dexter.Resurrection.2025.S01E01.1080p", "Dexter.Resurrection.2025.S01E02.1080p", "Extras - Behind the scenes"),
+            TorrentLogic.videoTitles("Dexter.Resurrection.2025.S01E01.1080p.mkv", names, "Video")
+        )
+        assertEquals(
+            listOf("Movie"),
+            TorrentLogic.videoTitles("Movie", listOf("Movie.mkv"), "Video")
+        )
+    }
 }

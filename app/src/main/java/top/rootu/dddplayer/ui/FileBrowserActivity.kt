@@ -33,6 +33,8 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ import top.rootu.dddplayer.logic.SmbLogic
 import top.rootu.dddplayer.logic.TorBoxFile
 import top.rootu.dddplayer.logic.TorBoxLogic
 import top.rootu.dddplayer.logic.TorBoxTorrent
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.model.HistoryEntry
 import top.rootu.dddplayer.model.HistorySource
 import top.rootu.dddplayer.model.SavedPlaylist
@@ -84,7 +87,8 @@ class FileBrowserActivity : AppCompatActivity() {
         val title: String,
         val details: String,
         val path: String,
-        val data: Any? = null
+        val data: Any? = null,
+        val poster: String = ""
     )
 
     /** Где мы: главный экран, локальная папка или папка медиасервера. */
@@ -357,8 +361,18 @@ class FileBrowserActivity : AppCompatActivity() {
         }
     }
 
+    // Poster for "Continue watching": stored with the entry, or the torrent's poster saved before it existed
+    private fun historyPoster(entry: HistoryEntry): String {
+        if (entry.poster.isNotBlank()) return entry.poster
+        if (entry.kind == HistoryEntry.KIND_TORRENT) {
+            return TorrentLogic.parseUri(Uri.parse(entry.uri))?.infoHash?.let { repository.getTorrentPoster(it) }.orEmpty()
+        }
+        return ""
+    }
+
     private fun torrentRow(entry: TorrentHistoryEntry) =
-        Row(RowType.TORRENT, entry.name.ifEmpty { entry.hash }, entry.uri, "torrent:${entry.hash}", entry)
+        Row(RowType.TORRENT, entry.name.ifEmpty { entry.hash }, entry.uri, "torrent:${entry.hash}", entry,
+            repository.getTorrentPoster(entry.hash))
 
     private fun torrentRows(): List<Row> =
         listOf(Row(RowType.PARENT, "..", getString(R.string.app_name), "")) + repository.getTorrentHistory().map(::torrentRow)
@@ -374,7 +388,7 @@ class FileBrowserActivity : AppCompatActivity() {
             visible.forEach { entry ->
                 val progress = HomeLogic.progressLabel(entry.positionMs, entry.durationMs)
                 val details = listOf(entry.sourceName, progress).filter { it.isNotEmpty() }.joinToString(" · ")
-                result.add(Row(RowType.HISTORY, entry.title, details, entry.key, entry))
+                result.add(Row(RowType.HISTORY, entry.title, details, entry.key, entry, historyPoster(entry)))
             }
             if (history.size > HomeLogic.HISTORY_PREVIEW) {
                 val title = if (historyExpanded) getString(R.string.home_history_collapse)
@@ -955,7 +969,10 @@ class FileBrowserActivity : AppCompatActivity() {
             result.add(Row(RowType.HEADER, getString(R.string.torbox_empty), "", ""))
         }
         torrents?.forEach { torrent ->
-            result.add(Row(RowType.TORBOX_TORRENT, torrent.name, torBoxTorrentDetails(torrent), "torbox:${torrent.id}", torrent))
+            result.add(
+                Row(RowType.TORBOX_TORRENT, torrent.name, torBoxTorrentDetails(torrent), "torbox:${torrent.id}", torrent,
+                    repository.getTorrentPoster(torrent.hash))
+            )
         }
         result.add(Row(RowType.TORBOX_REFRESH, getString(R.string.torbox_refresh), "", "torbox_refresh"))
         val routingState = getString(
@@ -1180,6 +1197,19 @@ class FileBrowserActivity : AppCompatActivity() {
             holder.title.text = row.title
             holder.details.text = row.details
             holder.details.isVisible = row.details.isNotEmpty()
+            bindPoster(holder, row)
+            holder.itemView.setOnClickListener { onRowClick(row) }
+            holder.itemView.setOnLongClickListener { onRowLongClick(row) }
+        }
+
+        private fun bindIcon(holder: Holder, row: Row) {
+            val density = holder.itemView.resources.displayMetrics.density
+            holder.icon.layoutParams = holder.icon.layoutParams.apply {
+                width = (28 * density).toInt()
+                height = (28 * density).toInt()
+            }
+            holder.icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            holder.icon.imageTintList = ContextCompat.getColorStateList(this@FileBrowserActivity, R.color.selector_category_text)
             holder.icon.setImageResource(
                 when (row.type) {
                     RowType.HEADER, RowType.HISTORY -> R.drawable.ic_play_arrow
@@ -1210,8 +1240,29 @@ class FileBrowserActivity : AppCompatActivity() {
                     RowType.VIDEO, RowType.DLNA_VIDEO, RowType.SMB_VIDEO -> R.drawable.ic_video_file
                 }
             )
-            holder.itemView.setOnClickListener { onRowClick(row) }
-            holder.itemView.setOnLongClickListener { onRowLongClick(row) }
+        }
+
+        private fun bindPoster(holder: Holder, row: Row) {
+            holder.icon.dispose()
+            val poster = row.poster
+            if (poster.isBlank()) {
+                bindIcon(holder, row)
+                return
+            }
+            val density = holder.itemView.resources.displayMetrics.density
+            holder.icon.layoutParams = holder.icon.layoutParams.apply {
+                width = (40 * density).toInt()
+                height = (60 * density).toInt()
+            }
+            holder.icon.scaleType = ImageView.ScaleType.CENTER_CROP
+            holder.icon.imageTintList = null
+            holder.icon.load(poster) {
+                crossfade(true)
+                listener(onError = { _, _ ->
+                    val pos = holder.bindingAdapterPosition
+                    if (pos >= 0 && rows.getOrNull(pos) == row) bindIcon(holder, row)
+                })
+            }
         }
     }
 }

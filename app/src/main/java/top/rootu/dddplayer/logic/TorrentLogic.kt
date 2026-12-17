@@ -120,6 +120,44 @@ object TorrentLogic {
     /** Magnet только по хешу: метаданные найдутся через DHT (раздача из прошлого запуска). */
     fun magnetForHash(infoHash: String): String = "magnet:?xt=urn:btih:$infoHash"
 
+    private val EPISODE_HEADING = Regex("^(.*?)\\s*·\\s*[SsСс](\\d+)\\s*[EeЕе](\\d+)\\s*$")
+    private val EPISODE_IN_NAME = Regex("(?i)(?:^|[^a-z0-9])s(\\d{1,2})[ ._-]*e(\\d{1,3})(?!\\d)")
+
+    /**
+     * Titles of a torrent's videos: one video uses the caller's title when it is a real one, a pack keeps its
+     * file names unless the caller passed a clean episode heading ("Show · S1 E2") — then every file with an
+     * episode number gets the same clean heading with its own season/episode.
+     */
+    fun videoTitles(callerTitle: String?, fileNames: List<String>, defaultTitle: String): List<String> {
+        if (fileNames.size == 1) return listOf(videoTitle(callerTitle, fileNames.first(), defaultTitle, true))
+        val raw = callerTitle?.trim().orEmpty()
+        val heading = EPISODE_HEADING.matchEntire(raw)
+        if (heading == null || raw == defaultTitle || raw.startsWith("magnet:", ignoreCase = true) ||
+            raw.contains("urn:btih", ignoreCase = true)
+        ) return fileNames.map { it.substringBeforeLast('.') }
+        val base = heading.groupValues[1].trim().ifEmpty { return fileNames.map { it.substringBeforeLast('.') } }
+        return fileNames.map { name ->
+            val ep = EPISODE_IN_NAME.find(name)
+            if (ep != null) "$base · S${ep.groupValues[1].toInt()} E${ep.groupValues[2].toInt()}"
+            else name.substringBeforeLast('.')
+        }
+    }
+
+    /**
+     * Title of a torrent file: for a single video the caller's title (Lampa's film/episode name) wins
+     * over the file name; a magnet/URL or default title does not, and every file of a pack keeps its name.
+     */
+    fun videoTitle(callerTitle: String?, filename: String?, defaultTitle: String, single: Boolean): String {
+        val fallback = filename.orEmpty().substringBeforeLast('.')
+        if (!single) return fallback
+        val raw = callerTitle?.trim().orEmpty()
+        val title = if (raw.endsWith(".torrent", ignoreCase = true)) raw.dropLast(".torrent".length) else raw
+        if (title.isEmpty() || title == defaultTitle || title == filename ||
+            raw.startsWith("magnet:", ignoreCase = true) || raw.contains("urn:btih", ignoreCase = true)
+        ) return fallback
+        return title
+    }
+
     /** Индексы видеофайлов раздачи по путям, в естественном порядке (серия 2 раньше серии 10). */
     fun videoFileIndices(paths: List<String>): List<Int> =
         paths.indices.filter { FileBrowserLogic.isVideo(paths[it]) }

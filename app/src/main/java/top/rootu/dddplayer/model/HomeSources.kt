@@ -42,7 +42,8 @@ data class HistoryEntry(
     val uri: String,
     val positionMs: Long,
     val durationMs: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val poster: String = ""
 ) {
     val key: String get() = "$kind:$source"
 
