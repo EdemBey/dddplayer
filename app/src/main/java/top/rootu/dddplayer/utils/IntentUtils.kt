@@ -88,7 +88,8 @@ object IntentUtils {
         val extras = intent.extras ?: Bundle.EMPTY
 
         // Пытаемся найти заголовок в Extras (некоторые приложения передают его)
-        var title = extras.getString("title") ?: extras.getString("android.intent.extra.TITLE")
+        // NUM marks its titles with "[NUM] " for TorrServe's list
+        var title = (extras.getString("title") ?: extras.getString("android.intent.extra.TITLE"))?.removePrefix("[NUM] ")
 
         // Если заголовка нет, пытаемся получить имя файла из URI
         val filename = resolveFileName(context, uri)
@@ -98,8 +99,8 @@ object IntentUtils {
         }
 
         val startPosition = getLongExtraCompat(extras, "position")
-        // Single poster
-        val singlePoster = extras.getString("thumbnail")
+        // Single poster; "poster" is the TorrServe key (NUM sends it)
+        val singlePoster = extras.getString("thumbnail") ?: extras.getString("poster")
         // Single Video Subtitles
         val singleSubs = parseSubtitles(extras, "subs")
 

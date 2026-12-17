@@ -111,6 +111,7 @@ A single link to an `.m3u`/`.m3u8` file is checked automatically: an M3U channel
 | :--- | :--- | :--- |
 | `title` | String | Video title displayed in the UI (`android.intent.extra.TITLE` is also accepted). If missing, the file name is used. |
 | `thumbnail` | String | URL of the poster image. |
+| `poster` | String | Poster URL if `thumbnail` is absent (the TorrServe key, sent by NUM). |
 | `position` | Long / Int / String | Start position in milliseconds. Depending on the "Position from another app" setting it is applied immediately (default) or offered in the resume dialog. |
 | `headers` | String[] | HTTP headers as an array: `["Key1", "Val1", "Key2", "Val2"]`. |
 | `return_result`| Boolean | If true, the player returns the playback result to the calling app (see below). |

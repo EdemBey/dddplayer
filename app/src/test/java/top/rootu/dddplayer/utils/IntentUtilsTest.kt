@@ -41,6 +41,17 @@ class IntentUtilsTest {
     }
 
     @Test
+    fun `poster extra is a fallback for thumbnail`() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("magnet:?xt=urn:btih:abc")).apply {
+            putExtra("poster", "http://example.com/num.jpg")
+            putExtra("title", "[NUM] Sintel (2010) 1080p")
+        }
+        val item = IntentUtils.parseIntent(context, intent).first.single()
+        assertEquals("http://example.com/num.jpg", item.posterUri.toString())
+        assertEquals("Sintel (2010) 1080p", item.title)
+    }
+
+    @Test
     fun `single file without title uses the file name`() {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com/path/My%20Movie.mkv"))
         val (items, _) = IntentUtils.parseIntent(context, intent)

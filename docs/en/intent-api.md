@@ -32,6 +32,7 @@ and to force-check a playlist link for M3U.
 | `title` / `android.intent.extra.TITLE` | String | `title` (otherwise the file name from `OpenableColumns.DISPLAY_NAME` or the last path segment) |
 | `position` | Int / Long / String | `startPositionMs` (`getLongExtraCompat`) |
 | `thumbnail` | String | `posterUri` |
+| `poster` | String | `posterUri` when `thumbnail` is absent (the TorrServe key, sent by NUM) |
 | `headers` | String[] / ArrayList<String> | `headers` (name-value pairs) |
 | `subs`, `subs.name`, `subs.filename` | Uri[] (or ArrayList), String[] | `subtitles`. If not passed, for `file://` files next to the video are searched (`SubtitleFinder`) |
 | `ddd_quality` / `quality` | String (JSON) or Bundle | Alternative URLs of one video: `[{"name":"1080p","url":"..."}]` or `{"1080p":"..."}`. The quality button is shown if there is more than one option |

@@ -32,6 +32,7 @@ HLS (`application/vnd.apple.mpegurl`, `application/x-mpegURL`), `application/das
 | `title` / `android.intent.extra.TITLE` | String | `title` (иначе имя файла из `OpenableColumns.DISPLAY_NAME` или последний сегмент пути) |
 | `position` | Int / Long / String | `startPositionMs` (`getLongExtraCompat`) |
 | `thumbnail` | String | `posterUri` |
+| `poster` | String | `posterUri`, если нет `thumbnail` (ключ TorrServe, его передает NUM) |
 | `headers` | String[] / ArrayList<String> | `headers` (пары имя-значение) |
 | `subs`, `subs.name`, `subs.filename` | Uri[] (или ArrayList), String[] | `subtitles`. Если не переданы, для `file://` ищутся файлы рядом с видео (`SubtitleFinder`) |
 | `ddd_quality` / `quality` | String (JSON) или Bundle | Альтернативные URL одного видео: `[{"name":"1080p","url":"..."}]` или `{"1080p":"..."}`. Кнопка качества показывается, если вариантов больше одного |
