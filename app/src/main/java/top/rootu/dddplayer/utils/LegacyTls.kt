@@ -68,11 +68,12 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     private val trust: Trust? by lazy {
         if (Build.VERSION.SDK_INT >= 25) return@lazy null
         try {
-            // Only the system's roots: AndroidCAStore also lists user-installed CAs ("user:").
+            // The system's roots and the user-installed ones ("user:"): res/xml/network_security_config.xml trusts
+            // user CAs (home servers with their own CA), so they stay trusted here too.
             val system = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
             val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null) }
             for (alias in system.aliases()) {
-                if (alias.startsWith("system:")) system.getCertificate(alias)?.let { store.setCertificateEntry(alias, it) }
+                system.getCertificate(alias)?.let { store.setCertificateEntry(alias, it) }
             }
             store.setCertificateEntry("isrgrootx1", isrgRootX1())
             val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
