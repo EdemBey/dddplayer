@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
+import java.util.Locale
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -161,20 +162,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // TorBox CDN nodes are interchangeable for the same /dld/<id>?token=... path.
     // When the node assigned to the current stream dies mid-playback, retry the
     // same file on another node instead of failing the whole playback.
-    private val TB_CDN_HOSTS = listOf(
-        "nexus-316.ceur.tb-cdn.st",
-        "nexus-319.ceur.tb-cdn.st",
-        "nexus-321.ceur.tb-cdn.st",
-        "nexus-322.ceur.tb-cdn.st",
-        "nexus-324.ceur.tb-cdn.st",
-        "nexus-326.ceur.tb-cdn.st",
-        "nexus-328.ceur.tb-cdn.st",
-        "nexus-329.ceur.tb-cdn.st",
-        "nexus-330.ceur.tb-cdn.st",
-        "nexus-331.ceur.tb-cdn.st"
-    )
-    private val tbCdnHostRegex = Regex("^nexus-\\d+\\.ceur\\.tb-cdn\\.st$", RegexOption.IGNORE_CASE)
-    private val failedCdnHosts = mutableSetOf<String>()
+    private val failedCdnHosts get() = TorBoxClient.failedCdnHosts
     private var cdnFailoverCount = 0
     private val MAX_CDN_FAILOVERS = 6
 
@@ -860,17 +848,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         val current = p.currentMediaItem ?: return false
         val uri = current.localConfiguration?.uri ?: return false
-        val oldHost = uri.host ?: return false
-        if (!tbCdnHostRegex.matches(oldHost)) return false
+        // torbox:// items resolve to a CDN URL on open: mark the node failed and TorBoxClient swaps it on reload
+        val torBoxRef = TorBoxLogic.parseUri(uri)
+        val oldHost = (if (torBoxRef != null) {
+            TorBoxClient.getCachedDownloadUrl(torBoxRef.torrentId, torBoxRef.fileId)?.toUri()?.host
+        } else {
+            uri.host
+        })?.lowercase(Locale.ROOT) ?: return false
+        if (!TorBoxLogic.isCdnHost(oldHost)) return false
 
         failedCdnHosts.add(oldHost)
-        val newHost = TB_CDN_HOSTS.firstOrNull { it !in failedCdnHosts } ?: return false
-        val newUri = uri.buildUpon().authority(newHost).build()
+        val newHost = TorBoxLogic.CDN_HOSTS.firstOrNull { it !in failedCdnHosts } ?: return false
+        val newUri = if (torBoxRef != null) uri else uri.buildUpon().authority(newHost).build()
+        torBoxRef?.let { TorBoxClient.invalidateDownloadUrl(it.torrentId, it.fileId) }
 
         val newItems = (0 until p.mediaItemCount).map { index ->
             val item = p.getMediaItemAt(index)
             val itemUri = item.localConfiguration?.uri
-            if (itemUri?.host.equals(oldHost, ignoreCase = true)) {
+            if (torBoxRef == null && itemUri?.host.equals(oldHost, ignoreCase = true)) {
                 item.buildUpon()
                     .setUri(itemUri!!.buildUpon().authority(newHost).build())
                     .build()

@@ -2,6 +2,7 @@ package top.rootu.dddplayer.player
 
 import android.os.SystemClock
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -31,6 +32,9 @@ object TorBoxClient {
     private data class CachedUrl(val url: String, val expiresAtMs: Long)
 
     private val downloadUrlCache = ConcurrentHashMap<Pair<Int, Int>, CachedUrl>()
+
+    /** CDN nodes that failed during playback; shared with PlayerViewModel, read on the loader thread. */
+    val failedCdnHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .withLegacyTrust()
@@ -134,7 +138,7 @@ object TorBoxClient {
         val cacheKey = torrentId to fileId
         val now = SystemClock.elapsedRealtime()
         if (!forceRefresh) {
-            downloadUrlCache[cacheKey]?.takeIf { now < it.expiresAtMs }?.let { return it.url }
+            downloadUrlCache[cacheKey]?.takeIf { now < it.expiresAtMs }?.let { return avoidFailedCdnHost(it.url) }
         }
         val url = "${TorBoxLogic.API_BASE}/torrents/requestdl".toHttpUrl().newBuilder()
             .addQueryParameter("token", key)
@@ -142,7 +146,7 @@ object TorBoxClient {
             .addQueryParameter("file_id", fileId.toString())
             .build()
         val request = Request.Builder().url(url).build()
-        val directUrl = TorBoxLogic.parseRequestDl(execute(request))
+        val directUrl = avoidFailedCdnHost(TorBoxLogic.parseRequestDl(execute(request)))
         downloadUrlCache[cacheKey] = CachedUrl(directUrl, SystemClock.elapsedRealtime() + DOWNLOAD_URL_TTL_MS)
         return directUrl
     }
@@ -151,6 +155,13 @@ object TorBoxClient {
     fun getCachedDownloadUrl(torrentId: Int, fileId: Int): String? {
         val entry = downloadUrlCache[torrentId to fileId] ?: return null
         return if (SystemClock.elapsedRealtime() < entry.expiresAtMs) entry.url else null
+    }
+
+    // requestdl keeps handing out the same node for a file, even one the network can't reach
+    private fun avoidFailedCdnHost(url: String): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        val host = TorBoxLogic.replacementCdnHost(parsed.host, failedCdnHosts) ?: return url
+        return parsed.newBuilder().host(host).build().toString()
     }
 
     fun invalidateDownloadUrl(torrentId: Int, fileId: Int) {

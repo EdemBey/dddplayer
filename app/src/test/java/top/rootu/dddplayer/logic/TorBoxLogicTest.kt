@@ -196,4 +196,13 @@ class TorBoxLogicTest {
         assertEquals("••••", TorBoxLogic.maskApiKey("short"))
         assertEquals("abcd…6789", TorBoxLogic.maskApiKey("abcd-efgh-1234-6789"))
     }
+
+    @Test
+    fun `replacementCdnHost swaps only a failed CDN node`() {
+        val failed = setOf("nexus-319.ceur.tb-cdn.st")
+        assertEquals("nexus-316.ceur.tb-cdn.st", TorBoxLogic.replacementCdnHost("nexus-319.ceur.tb-cdn.st", failed))
+        assertNull(TorBoxLogic.replacementCdnHost("nexus-321.ceur.tb-cdn.st", failed))
+        assertNull(TorBoxLogic.replacementCdnHost("example.com", setOf("example.com")))
+        assertNull(TorBoxLogic.replacementCdnHost("nexus-319.ceur.tb-cdn.st", TorBoxLogic.CDN_HOSTS.toSet()))
+    }
 }

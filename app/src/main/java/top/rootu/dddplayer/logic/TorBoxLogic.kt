@@ -87,6 +87,27 @@ object TorBoxLogic {
     const val SCHEME = "torbox"
     const val API_BASE = "https://api.torbox.app/v1/api"
 
+    // TorBox CDN nodes are interchangeable for the same /dld/<id>?token=... path.
+    val CDN_HOSTS = listOf(
+        "nexus-316.ceur.tb-cdn.st",
+        "nexus-319.ceur.tb-cdn.st",
+        "nexus-321.ceur.tb-cdn.st",
+        "nexus-322.ceur.tb-cdn.st",
+        "nexus-324.ceur.tb-cdn.st",
+        "nexus-326.ceur.tb-cdn.st",
+        "nexus-328.ceur.tb-cdn.st",
+        "nexus-329.ceur.tb-cdn.st",
+        "nexus-330.ceur.tb-cdn.st",
+        "nexus-331.ceur.tb-cdn.st"
+    )
+    private val CDN_HOST_REGEX = Regex("^nexus-\\d+\\.ceur\\.tb-cdn\\.st$", RegexOption.IGNORE_CASE)
+
+    fun isCdnHost(host: String): Boolean = CDN_HOST_REGEX.matches(host)
+
+    /** A live node to use instead of [host] when it is a failed CDN node, else null (keep [host]). */
+    fun replacementCdnHost(host: String, failed: Set<String>): String? =
+        if (isCdnHost(host) && host.lowercase(Locale.ROOT) in failed) CDN_HOSTS.firstOrNull { it !in failed } else null
+
     private val MAGNET_BTIH_HEX = Regex("(?i)(?:^|[?&])xt=urn:btih:([0-9a-f]{40})(?:&|$)")
     private val MAGNET_BTIH_B32 = Regex("(?i)(?:^|[?&])xt=urn:btih:([a-z2-7]{32})(?:&|$)")
 
