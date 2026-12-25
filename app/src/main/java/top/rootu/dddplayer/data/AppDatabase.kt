@@ -48,7 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java, "ddd_player_db"
                 )
                     .addMigrations(MIGRATION_1_2) // Добавляем миграцию
-                    .fallbackToDestructiveMigrationOnDowngrade(true) // На случай отката версий
+                    .fallbackToDestructiveMigrationOnDowngrade() // На случай отката версий
                     .build().also { instance = it }
             }
         }

@@ -1,10 +1,8 @@
 package top.rootu.dddplayer.player
 
-import android.text.TextUtils
 import androidx.media3.common.C
-import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 
@@ -30,44 +28,24 @@ class NetworkBufferLoadControl private constructor(
 ) : DefaultLoadControl(
     bufferAllocator,
     streamingMinBufferMs,
-    MIN_BUFFER_MS,
     streamingMaxBufferMs,
-    MAX_BUFFER_MS,
     BUFFER_FOR_PLAYBACK_MS,
-    BUFFER_FOR_PLAYBACK_MS,
-    BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
     BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
     C.LENGTH_UNSET,
     streamingPrioritizeTime,
-    // Время не приоритетнее объема: иначе буфер растет до 15 с, даже если не помещается в память
-    false,
     DefaultLoadControl.DEFAULT_BACK_BUFFER_DURATION_MS,
-    DefaultLoadControl.DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME,
-    emptyMap()
+    DefaultLoadControl.DEFAULT_RETAIN_BACK_BUFFER_FROM_KEYFRAME
 ) {
-    private val window = Timeline.Window()
-    private val period = Timeline.Period()
-
     override fun calculateTargetBufferBytes(
-        parameters: LoadControl.Parameters,
-        trackSelectionArray: Array<out ExoTrackSelection?>
+        renderers: Array<out Renderer>,
+        trackSelectionArray: Array<out ExoTrackSelection>
     ): Int {
-        val target = if (networkTargetBufferBytes != C.LENGTH_UNSET && !isLocalPlayback(parameters)) {
+        val target = if (networkTargetBufferBytes != C.LENGTH_UNSET) {
             networkTargetBufferBytes
         } else {
-            super.calculateTargetBufferBytes(parameters, trackSelectionArray)
+            super.calculateTargetBufferBytes(renderers, trackSelectionArray)
         }
         return target.coerceAtMost(maxBufferBytesForHeap())
-    }
-
-    // Повторяет логику DefaultLoadControl.isLocalPlayback (она private)
-    private fun isLocalPlayback(parameters: LoadControl.Parameters): Boolean {
-        val windowIndex = parameters.timeline
-            .getPeriodByUid(parameters.mediaPeriodId.periodUid, period).windowIndex
-        val uri = parameters.timeline.getWindow(windowIndex, window).mediaItem
-            .localConfiguration?.uri ?: return false
-        val scheme = uri.scheme
-        return TextUtils.isEmpty(scheme) || DefaultLoadControl.LOCAL_PLAYBACK_SCHEMES.contains(scheme)
     }
 
     companion object {

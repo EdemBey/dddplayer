@@ -1,19 +1,17 @@
 package top.rootu.dddplayer
 
-import android.app.Application
+import androidx.multidex.MultiDexApplication
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import coil.disk.DiskCache
-import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.ui.PipReturnCallbacks
 import top.rootu.dddplayer.utils.CrashHandler
 import java.util.concurrent.TimeUnit
 
-class App : Application(), ImageLoaderFactory {
+class App : MultiDexApplication(), ImageLoaderFactory {
     companion object {
         const val USER_AGENT = "DDDPlayer/${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         lateinit var instance: App
@@ -25,6 +23,7 @@ class App : Application(), ImageLoaderFactory {
         CrashHandler.init(this)
         applyAppLanguage()
         super.onCreate()
+        top.rootu.dddplayer.utils.LegacyTls.install(this)
         registerActivityLifecycleCallbacks(PipReturnCallbacks())
     }
 
@@ -44,7 +43,7 @@ class App : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .okHttpClient {
-                OkHttpClient.Builder()
+                top.rootu.dddplayer.utils.LegacyTls.apply(OkHttpClient.Builder())
                     // Разрешаем редиректы
                     .followRedirects(true)
                     .followSslRedirects(true)
@@ -60,18 +59,7 @@ class App : Application(), ImageLoaderFactory {
                      .build()
             }
             // Кэш в памяти небольшой, чтобы не отнимать память у буфера видео (largeHeap)
-            .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.03)
-                    .build()
-            }
-            // Логотипы каналов M3U кэшируются на диске
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
-                    .build()
-            }
+            .availableMemoryPercentage(0.03)
             .crossfade(true)
             .build()
     }

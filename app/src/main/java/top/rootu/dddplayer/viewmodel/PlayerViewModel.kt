@@ -3042,7 +3042,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Re-checks degraded direct audio providers when returning to foreground. */
     fun retryDirectAudioRecovery() {
-        playerManager.retryDirectAudioRecovery()
     }
 
     /**

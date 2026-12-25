@@ -76,7 +76,7 @@ class PlayerActivity : AppCompatActivity() {
                 ?: return false
             Log.d(PIP_TAG, "restore background player: task=${player.taskId}")
             return runCatching {
-                context.getSystemService(ActivityManager::class.java).moveTaskToFront(player.taskId, 0)
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).moveTaskToFront(player.taskId, 0)
             }.isSuccess
         }
 
@@ -454,6 +454,14 @@ class PlayerActivity : AppCompatActivity() {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
+        // The compat controller does nothing below 5.0: immersive mode by hand
+        if (android.os.Build.VERSION.SDK_INT < 21) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -498,7 +506,7 @@ class PlayerActivity : AppCompatActivity() {
             finish()
         } else {
             prepareFinish()
-            finishAndRemoveTask()
+            if (android.os.Build.VERSION.SDK_INT >= 21) finishAndRemoveTask() else finish()
         }
     }
 

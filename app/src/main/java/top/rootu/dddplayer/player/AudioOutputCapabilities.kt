@@ -17,7 +17,7 @@ object AudioOutputCapabilities {
         return AudioPassthroughLogic.ALL_FORMATS.filter { key ->
             AudioPassthroughLogic.encodings(key).any { caps.supportsEncoding(it) } ||
                 (iec && (key == AudioPassthroughLogic.DTS_HD || key == AudioPassthroughLogic.TRUEHD) &&
-                    IecCarrierOutput.isRouteAvailable(context, key == AudioPassthroughLogic.DTS_HD))
+                    false)
         }.toSet()
     }
 

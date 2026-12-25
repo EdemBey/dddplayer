@@ -465,8 +465,8 @@
     <string name="home_unavailable">Джерело недоступне (наприклад, USB-диск від’єднано)</string>
     <string name="home_network">Мережа</string>
     <string name="home_url_open">Відкрити відео за посиланням</string>
-    <string name="home_url_open_desc">Пряме посилання на відео, потік HLS/DASH, M3U або magnet</string>
-    <string name="home_url_hint">https://… або magnet:?…</string>
+    <string name="home_url_open_desc">Пряме посилання на відео, потік HLS/DASH, M3U</string>
+    <string name="home_url_hint">https://…</string>
     <string name="home_url_paste">Вставити</string>
     <string name="home_url_play">Відкрити</string>
     <string name="home_url_empty">Вкажіть посилання на відео</string>

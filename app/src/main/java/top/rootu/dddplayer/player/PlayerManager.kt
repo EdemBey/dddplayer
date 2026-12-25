@@ -19,13 +19,13 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.decoder.av1.Libdav1dVideoRenderer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -33,7 +33,6 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
@@ -47,7 +46,6 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
-import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
@@ -63,10 +61,9 @@ import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.libtorrent4j.TorrentInfo
 import top.rootu.dddplayer.App.Companion.USER_AGENT
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
@@ -94,14 +91,12 @@ import javax.net.ssl.X509TrustManager
 import androidx.media3.common.MediaItem as Media3MediaItem
 
 private const val MAX_PROBE_BYTES = 32 * 1024 * 1024 // Ограничение размера проверяемого плейлиста
-private const val DAV1D_MAX_FRAME_DELAY = 4 // Кадров в работе у dav1d (по умолчанию 2)
-private const val DAV1D_INPUT_BUFFERS = 8
-private const val DAV1D_OUTPUT_BUFFERS = 6
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
 private const val AUDIO_REFRESH_DELAY_MS = 300L
 
 // Счетчик для уникальных ID MediaSession (общий для всех экземпляров PlayerManager в процессе)
 private val sessionCounter = AtomicInteger()
+private val LOCAL_SCHEMES = setOf("file", "content", "data", "android.resource", "rawresource", "asset")
 
 class PlayerManager(
     context: Context,
@@ -114,7 +109,6 @@ class PlayerManager(
     init {
         // Учетные данные сетевых папок SMB берутся из настроек
         SmbConnections.init(appContext)
-        TorrentEngine.init(appContext)
     }
 
     var exoPlayer: ExoPlayer? = null
@@ -126,9 +120,7 @@ class PlayerManager(
     private var bufferAllocator: DefaultAllocator? = null
     private var networkBufferBytes: Int = C.LENGTH_UNSET
     private var loudnessEnhancer: LoudnessEnhancer? = null
-    private var iecSink: IecCarrierSink? = null
     private var transcodingSink: TranscodingAudioSink? = null
-    private val directAudioRecoveryProviders = mutableListOf<DirectAudioRecoveryProvider>()
 
     // Задержки звука и субтитров (мс) живут в менеджере, чтобы переживать пересоздание плеера
     private val audioSinks = mutableListOf<DelayedAudioSink>()
@@ -155,8 +147,7 @@ class PlayerManager(
     private var currentWindowIndex = 0
     private var currentPosition = 0L
     private var currentMediaItems: List<Media3MediaItem> = emptyList()
-    // Рендерер dav1d текущего плеера (для журнала) и журнал воспроизведения
-    private var av1Renderer: Av1LightRenderer? = null
+    // Журнал воспроизведения
     private var debugLog: PlaybackDebugLog? = null
     // Заголовки (Referer, Cookie, User-Agent и т.п.) каждого видео по mediaId: у элементов плейлиста они свои
     private var headersByMediaId: Map<String, Map<String, String>> = emptyMap()
@@ -209,11 +200,6 @@ class PlayerManager(
         return passthroughPolicy?.invoke(format) == true
     }
 
-    /** Re-checks degraded direct audio providers on foreground resume (e.g. from Global Settings). */
-    fun retryDirectAudioRecovery() {
-        directAudioRecoveryProviders.forEach { it.retryRecoveryIfNeeded() }
-    }
-
     /** New video: direct output is treated as unseen until a bitstream track opens. */
     fun resetDirectAudioSeen() {
         sawDirectAudio = false
@@ -252,14 +238,14 @@ class PlayerManager(
         // Используем Application Interceptor, чтобы поймать оригинальный URL
         .addInterceptor { chain ->
             val request = chain.request()
-            val originalUrl = request.url.toString()
+            val originalUrl = request.url().toString()
 
             // Выполняем запрос (включая все редиректы)
             val response = chain.proceed(request)
 
             // Получаем заголовки и финальный URL (после редиректов)
             val contentType = response.header("Content-Type")
-            val finalUrl = response.request.url.toString()
+            val finalUrl = response.request().url().toString()
 
             val exoMimeType = StreamTypeLogic.fromResponse(contentType, finalUrl.toUri().path)
 
@@ -322,10 +308,6 @@ class PlayerManager(
     private val defaultExtractorsFactory = DefaultExtractorsFactory()
         .setTsExtractorFlags(tsExtractorFlags)
         .setTsExtractorTimestampSearchBytes(5000 * TsExtractor.TS_PACKET_SIZE)
-        .setMp4ExtractorFlags(
-            Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES or
-                    Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES_H265
-        )
         // Включаем поиск метаданных в начале каждого чанка для MKV
         .setMatroskaExtractorFlags(0)
         .setConstantBitrateSeekingEnabled(true)
@@ -351,9 +333,6 @@ class PlayerManager(
 
         override fun setSubtitleParserFactory(subtitleParserFactory: SubtitleParser.Factory): ExtractorsFactory =
             apply { defaultExtractorsFactory.setSubtitleParserFactory(subtitleParserFactory) }
-
-        override fun experimentalSetCodecsToParseWithinGopSampleDependencies(codecFlags: Int): ExtractorsFactory =
-            apply { defaultExtractorsFactory.experimentalSetCodecsToParseWithinGopSampleDependencies(codecFlags) }
     }
 
     private fun wrapDovi(extractors: Array<Extractor>): Array<Extractor> {
@@ -486,7 +465,7 @@ class PlayerManager(
 
         val subPref = settingsRepo.getPreferredSubLang()
         if (subPref == SettingsRepository.TRACK_DEVICE && captioningManager?.locale != null) {
-            parametersBuilder.setPreferredTextLanguage(captioningManager.locale?.toLanguageTag())
+            parametersBuilder.setPreferredTextLanguage(captioningManager.locale?.language)
         } else {
             when (subPref) {
                 SettingsRepository.TRACK_DEFAULT -> parametersBuilder.setPreferredTextLanguages()
@@ -499,7 +478,11 @@ class PlayerManager(
 
         val renderersFactory = object : DefaultRenderersFactory(appContext) {
             init {
-                setMediaCodecSelector(mediaCodecSelector)
+                // a decoder that died mid-video is not asked again (Media3 only skips the ones that fail to configure)
+                setMediaCodecSelector { mimeType, secure, tunneling ->
+                    mediaCodecSelector.getDecoderInfos(mimeType, secure, tunneling)
+                        .filter { it.name !in failedVideoDecoders }
+                }
             }
 
             override fun buildVideoRenderers(
@@ -512,45 +495,9 @@ class PlayerManager(
                 allowedVideoJoiningTimeMs: Long,
                 out: ArrayList<Renderer>
             ) {
-                val start = out.size
-                // Приоритет встроенного AV1 (dav1d) - своя настройка видео, общий режим фабрики не используется
                 super.buildVideoRenderers(
                     context, settingsRepo.getVideoDecoderPriority(), mediaCodecSelector, enableDecoderFallback,
                     eventHandler, eventListener, allowedVideoJoiningTimeMs, out
-                )
-                // dav1d: стандартный рендерер держит в работе только 2 кадра, а у 1-плиточного AV1
-                // (обычные релизы) потоки параллелятся именно между кадрами. 4 кадра заметно быстрее
-                // на слабых ТВ-боксах (подход Just+ Player). Буферы растут вместе с конвейером
-                for (i in start until out.size) {
-                    if (out[i] is Libdav1dVideoRenderer) {
-                        // При отставании рендерер облегчает декодирование (настройка "AV1: облегчать")
-                        val renderer = Av1LightRenderer(
-                            allowedVideoJoiningTimeMs, eventHandler, eventListener,
-                            DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
-                            Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
-                            DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
-                            settingsRepo.isAv1ReliefEnabled()
-                        )
-                        av1Renderer = renderer
-                        out[i] = renderer
-                    }
-                }
-                // Стандартный рендерер заменяем своим с теми же параметрами (как в DefaultRenderersFactory):
-                // подмена DV на HEVC только для профилей с совместимым слоем HEVC и пересоздание декодера
-                // HiSilicon при смене поверхности (иначе зеленый экран после настроек), см. PlayerVideoRenderer
-                val index = (start until out.size).firstOrNull { out[it] is MediaCodecVideoRenderer } ?: return
-                out[index] = PlayerVideoRenderer(
-                    MediaCodecVideoRenderer.Builder(context)
-                        .setCodecAdapterFactory(getCodecAdapterFactory())
-                        .setMediaCodecSelector(mediaCodecSelector)
-                        .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
-                        .setEnableDecoderFallback(enableDecoderFallback)
-                        .setEventHandler(eventHandler)
-                        .setEventListener(eventListener)
-                        .setMaxDroppedFramesToNotify(DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY),
-                    mapDvToHevc,
-                    settingsRepo.getSpeedFps(),
-                    failedVideoDecoders
                 )
             }
 
@@ -570,25 +517,6 @@ class PlayerManager(
                     }
                 }
             }
-
-            // Default sink with custom output provider: in-place passthrough recovery after AudioTrack
-            // death (AFR) and the Android 6-7 32-bit AudioTrackThread busy-spin workaround.
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioOutputPlaybackParams: Boolean
-            ): AudioSink? =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-                    .setAudioOutputProvider(
-                        DirectAudioRecoveryProvider.wrap(
-                            context = appContext,
-                            createDelegate = { AudioTrackWakeFix.defaultProvider(context) },
-                            onLog = { msg -> debugLog?.logEvent("DirectAudioRecovery: $msg") }
-                        ).also { directAudioRecoveryProviders.add(it) }
-                    )
-                    .build()
 
             override fun buildAudioRenderers(
                 context: Context,
@@ -647,38 +575,17 @@ class PlayerManager(
                     }
 
                     val sinkBuilder = DefaultAudioSink.Builder(appContext)
-                        .setEnableAudioOutputPlaybackParameters(true)
+                        .setEnableAudioTrackPlaybackParams(true)
                         .setEnableFloatOutput(false) // Важно для стабильности Downmix на старых чипах
-                        .setAudioOutputProvider(
-                            DirectAudioRecoveryProvider.wrap(
-                                context = appContext,
-                                createDelegate = {
-                                    AudioTrackWakeFix.wrap(
-                                        AudioTrackAudioOutputProvider.Builder(appContext)
-                                            .setAudioTrackBufferSizeProvider(bufferSizeProvider)
-                                            .build()
-                                    )
-                                },
-                                onLog = { msg -> debugLog?.logEvent("DirectAudioRecovery: $msg") }
-                            ).also { directAudioRecoveryProviders.add(it) }
-                        ) // Ограничиваем аудиобуффер, чтобы не упасть по памяти
+                        .setAudioTrackBufferSizeProvider(bufferSizeProvider)
 
                     val mixingProcessor = ChannelMixingAudioProcessor()
-                    AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, generateLfe)
+                    AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, false) // no low-pass, no LFE
                         .forEach { matrix -> mixingProcessor.putChannelMixingMatrix(matrix) }
 
-                    // Созданный LFE - через ФНЧ 120 Гц после микшера, в конце мягкий ограничитель
-                    // (усиление голоса и уровень даунмикса могут перегрузить канал)
-                    // Микшер считает во float (без обрезки), ограничитель возвращает 16 бит
-                    val processors = if (generateLfe) {
-                        val probe = LfeLowPassAudioProcessor.Probe()
-                        arrayOf(
-                            SoftLimitAudioProcessor.ToFloat(), probe, mixingProcessor,
-                            LfeLowPassAudioProcessor(probe, channelsSetting, maxPcmChannels), SoftLimitAudioProcessor()
-                        )
-                    } else {
-                        arrayOf(SoftLimitAudioProcessor.ToFloat(), mixingProcessor, SoftLimitAudioProcessor())
-                    }
+                    // shortcut: Media3 1.4.1's mixer takes 16 bit only, so no float chain, soft limiter or made-up LFE:
+                    // a loud downmix is clipped; back when the build moves to a newer Media3
+                    val processors = arrayOf<AudioProcessor>(mixingProcessor)
                     sinkBuilder.setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(*processors)
                     )
@@ -687,14 +594,11 @@ class PlayerManager(
                 } else {
                     audioSink
                 }
-                // DTS-HD MA и TrueHD через несущую IEC 61937 - часть проброса
-                val iec = if (passthrough && config.hdAudioIec) IecCarrierOutput.wrap(appContext, baseSink) else null
-                iecSink = iec
                 // Декодированный звук -> AC3/E-AC3 для проброса, тем же микшером. Снаружи микшера PCM:
                 // берет звук до его процессоров
                 val transcoder = if (transcode != SettingsRepository.AUDIO_TRANSCODE_OFF) {
                     TranscodingAudioSink(
-                        iec ?: baseSink,
+                        baseSink,
                         TranscodingAudioSink.Config(
                             eac3 = transcode == SettingsRepository.AUDIO_TRANSCODE_EAC3,
                             channelsSetting = channelsSetting,
@@ -711,7 +615,7 @@ class PlayerManager(
                     AudioPassthroughLogic.isAllowed(format.sampleMimeType, passthrough, passthroughFormats)
                 }
                 passthroughPolicy = if (passthrough) policy else null
-                val policySink = PassthroughPolicySink(transcoder ?: iec ?: baseSink, policy)
+                val policySink = PassthroughPolicySink(transcoder ?: baseSink, policy)
                 val finalSink = DelayedAudioSink(policySink).also {
                     it.delayUs = audioDelayMs * 1000L
                     audioSinks.add(it)
@@ -754,13 +658,13 @@ class PlayerManager(
         } else {
             C.LENGTH_UNSET
         }
-        // Окно загрузки торрента - тот же объем (на диске, поэтому без ограничения кучей)
-        TorrentEngine.windowBytes = if (networkBufferMB > 0) networkBufferMB * 1024L * 1024 else TorrentLogic.DEFAULT_WINDOW_BYTES
         val loadControl = NetworkBufferLoadControl.create(networkBufferMB)
         bufferAllocator = loadControl.bufferAllocator
 
         // Build Player
         val player = ExoPlayer.Builder(appContext, renderersFactory)
+            .setSeekBackIncrementMs(15000)
+            .setSeekForwardIncrementMs(15000)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(
@@ -787,18 +691,10 @@ class PlayerManager(
         audioRouteWatcher.start()
 
         // Seek Parameters
-        player.setSeekBackIncrementMs(15000)
-        player.setSeekForwardIncrementMs(15000)
-
         // --- LoudnessEnhancer ---
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 initLoudnessEnhancer(audioSessionId)
-            }
-
-            override fun onMediaItemTransition(mediaItem: Media3MediaItem?, reason: Int) {
-                // Новое видео снова может идти через несущую, даже если прошлое не подошло
-                iecSink?.beginMediaItem()
             }
         })
         if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
@@ -865,15 +761,11 @@ class PlayerManager(
                 // Если это AC3, DTS и т.д., значит работает Passthrough.
                 // Несущая IEC 61937 учитывается как PCM 16 бит, поэтому спрашиваем и ее
                 activeAudioTrackCount++
-                isDirectAudioOutput = !Util.isEncodingLinearPcm(config.encoding) || iecSink?.isCarrierActive == true
+                isDirectAudioOutput = !Util.isEncodingLinearPcm(config.encoding)
                 if (isDirectAudioOutput) sawDirectAudio = true
-                // На несущей AudioTrack видит PCM 16 бит 7.1, а на ресивер уходит TrueHD или DTS-HD как есть
                 // Бейдж: дорожка > маршрут ("проброс", "AC3 5.1" при перекодировании, "PCM 2.0")
                 val passthroughLabel = appContext.getString(R.string.audio_route_passthrough)
-                val carrierCodec = iecSink?.carrierCodecLabel
-                if (carrierCodec != null) {
-                    onAudioOutputFormatChanged?.invoke("$passthroughLabel (IEC 61937)")
-                } else if (!Util.isEncodingLinearPcm(config.encoding) && transcodingSink?.isTranscoding != true) {
+                if (!Util.isEncodingLinearPcm(config.encoding) && transcodingSink?.isTranscoding != true) {
                     onAudioOutputFormatChanged?.invoke(passthroughLabel)
                 } else {
                     val encodingName = MediaFormatHelper.getAudioCodecName(config.encoding)
@@ -902,7 +794,7 @@ class PlayerManager(
         })
 
         // Журнал воспроизведения в файл (настройка для разработчика)
-        if (settingsRepo.isPlaybackLogEnabled()) {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && settingsRepo.isPlaybackLogEnabled()) {
             val priority = when (settingsRepo.getVideoDecoderPriority()) {
                 DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "только системные"
                 DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "HW+ (системные, потом dav1d)"
@@ -911,7 +803,7 @@ class PlayerManager(
             debugLog = PlaybackDebugLog(
                 appContext, player,
                 "Декодер видео (AV1): $priority; AV1: облегчать: ${settingsRepo.isAv1ReliefEnabled()}; туннелирование ${settingsRepo.isTunnelingEnabled()}"
-            ) { av1Renderer }.also { it.start() }
+            ) { null }.also { it.start() }
         }
 
         this.exoPlayer = player
@@ -954,6 +846,8 @@ class PlayerManager(
         // Передаем false вторым параметром. Это заставит плеер скачать первый .ts файл
         // и проанализировать его структуру, вместо того чтобы гадать по пустому m3u8.
         val hlsExtractorFactory = DefaultHlsExtractorFactory(tsExtractorFlags, false)
+            // Media3 1.4.1 sets this up for its own factory only; without it in-stream subtitles stop playback
+            .experimentalParseSubtitlesDuringExtraction(true)
 
         // Фабрики по набору заголовков: обычно он один на весь плейлист
         val hlsFactories = HashMap<Map<String, String>, HlsMediaSource.Factory>()
@@ -1068,7 +962,7 @@ class PlayerManager(
 
     // Тип запоминается по URL из OkHttp: он может быть перекодирован (кириллица, пробелы, "|")
     private fun resolvedTypeFor(url: String): String? =
-        resolvedMediaTypes[url] ?: url.toHttpUrlOrNull()?.toString()?.let { resolvedMediaTypes[it] }
+        resolvedMediaTypes[url] ?: url.let(HttpUrl::parse)?.toString()?.let { resolvedMediaTypes[it] }
 
     /**
      * Если передана одна ссылка на .m3u/.m3u8, проверяет, не плейлист ли это (IPTV/список файлов).
@@ -1104,69 +998,14 @@ class PlayerManager(
         }
     }
 
-    /** Одна ссылка magnet: или файл .torrent - ее нужно раскрыть в видео раздачи. */
+    /** DDD Legacy has no torrent engine (see LegacyStubs). */
     fun isTorrentCandidate(items: List<MediaItem>): Boolean {
         val item = items.singleOrNull() ?: return false
-        // content:// от файлового менеджера часто без имени .torrent в пути, тогда по MIME
-        val mime = if (item.uri.scheme == "content") {
-            runCatching { appContext.contentResolver.getType(item.uri) }.getOrNull()
-        } else null
+        val mime = if (item.uri.scheme == "content") runCatching { appContext.contentResolver.getType(item.uri) }.getOrNull() else null
         return TorrentLogic.isTorrentLink(item.uri, item.filename ?: item.title, mime)
     }
-
-    /**
-     * Раскрывает magnet/.torrent в плейлист видеофайлов раздачи (torrent://...).
-     * @return null - метаданные не получены или в раздаче нет видео.
-     */
-    suspend fun expandTorrent(item: MediaItem): List<MediaItem>? = withContext(Dispatchers.IO) {
-        try {
-            val (hash, info) = if (item.uri.scheme.equals("magnet", ignoreCase = true)) {
-                TorrentEngine.openMagnet(item.uri.toString())
-            } else {
-                val info = readTorrentFile(item)?.let { TorrentInfo(it) } ?: return@withContext null
-                TorrentEngine.openTorrent(info) to info
-            }
-            val storage = info.files()
-            val paths = (0 until storage.numFiles()).map { storage.filePath(it) }
-            // Файл .torrent из content:// после перезапуска не откроется: в историю - magnet по хешу
-            val scheme = item.uri.scheme?.lowercase()
-            val historyUri = if (scheme == "magnet" || scheme == "http" || scheme == "https") item.uri.toString()
-            else TorrentLogic.magnetForHash(hash)
-            settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
-            TorrentLogic.videoFileIndices(paths).map { index ->
-                val name = storage.fileName(index)
-                MediaItem(
-                    uri = TorrentLogic.buildUri(hash, index, name),
-                    title = name.substringBeforeLast('.'),
-                    filename = name
-                )
-            }.ifEmpty { null }
-        } catch (e: Exception) {
-            Log.w("PlayerManager", "Torrent open failed: ${e.message}")
-            null
-        } catch (e: LinkageError) {
-            // Нативный libtorrent4j не загрузился (старый Android без нужных функций libc): без этого плеер падал целиком
-            Log.e("PlayerManager", "Torrent engine failed to load", e)
-            torrentEngineFailed = true
-            null
-        }
-    }
-
-    /** Торрент-движок не загрузился на этом устройстве. */
-    @Volatile var torrentEngineFailed = false
-        private set
-
-    private fun readTorrentFile(item: MediaItem): ByteArray? {
-        val scheme = item.uri.scheme?.lowercase()
-        if (scheme == "http" || scheme == "https") {
-            val builder = Request.Builder().url(item.uri.toString())
-            requestHeaders(item.headers).forEach { (k, v) -> builder.header(k, v) }
-            return okHttpClient.newCall(builder.build()).execute().use { response ->
-                if (response.isSuccessful) readLimited(response.body.byteStream()) else null
-            }
-        }
-        return appContext.contentResolver.openInputStream(item.uri)?.use { readLimited(it) }
-    }
+    suspend fun expandTorrent(item: MediaItem): List<MediaItem>? = null
+    val torrentEngineFailed = true // the player then says torrents do not work on this device
 
     /** Одна ссылка на .m3u/.m3u8 - ее нужно проверить на плейлист M3U. */
     fun isM3uCandidate(items: List<MediaItem>): Boolean {
@@ -1195,17 +1034,17 @@ class PlayerManager(
             if (!response.isSuccessful) return null
             // Видео/аудио по ссылке .m3u - не плейлист, плеер откроет его сам (audio/x-mpegurl - плейлист)
             if (M3uParser.isMediaContentType(response.header("Content-Type"))) return null
-            val contentLength = response.body.contentLength()
+            val contentLength = response.body()!!.contentLength()
             if (contentLength > MAX_PROBE_BYTES) return null
 
-            val data = readLimited(response.body.byteStream()) ?: return null
+            val data = readLimited(response.body()!!.byteStream()) ?: return null
             val text = data.toString(Charsets.UTF_8)
 
             if (!M3uParser.isPlaylist(text)) {
                 // HLS и прочее: отдаем плееру уже скачанный ответ
                 prefetchStore.put(
                     uriString,
-                    PrefetchedResponse(data, response.request.url.toString().toUri(), response.headers.toMultimap())
+                    PrefetchedResponse(data, response.request().url().toString().toUri(), response.headers().toMultimap())
                 )
                 if (text.contains("#EXT-X-")) {
                     probedMediaTypes[uriString] = MimeTypes.APPLICATION_M3U8
@@ -1287,8 +1126,6 @@ class PlayerManager(
         currentWindowIndex = safeStartIndex
         currentPosition = if (startPosMs <= 0L) C.TIME_UNSET else startPosMs
         playWhenReady = true
-        // Новый плейлист снова может идти через несущую, даже если прошлое видео не подошло
-        iecSink?.beginMediaItem()
 
         if (exoPlayer == null) {
             initializePlayer()
@@ -1362,7 +1199,6 @@ class PlayerManager(
         exoPlayer = null
         audioSinks.clear()
         textRenderers.clear()
-        directAudioRecoveryProviders.clear()
 
         // Зануляем коллбеки ТОЛЬКО если это полное уничтожение плеера (выход из приложения),
         // чтобы не сломать "горячую перезагрузку" при смене настроек.
@@ -1387,7 +1223,7 @@ class PlayerManager(
         val allocator = bufferAllocator ?: return null
         if (networkBufferBytes == C.LENGTH_UNSET) return null
         val scheme = player.currentMediaItem?.localConfiguration?.uri?.scheme
-        if (scheme.isNullOrEmpty() || scheme in DefaultLoadControl.LOCAL_PLAYBACK_SCHEMES) return null
+        if (scheme.isNullOrEmpty() || scheme in LOCAL_SCHEMES) return null
         return ((allocator.totalBytesAllocated * 100L) / networkBufferBytes).toInt().coerceIn(0, 100)
     }
 

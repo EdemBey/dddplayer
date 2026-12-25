@@ -78,7 +78,7 @@ object MediaFormatHelper {
             "dovi", "dv" -> MimeTypes.VIDEO_DOLBY_VISION
 
             // Матричные видеоформаты
-            "mvhevc" -> MimeTypes.VIDEO_MV_HEVC
+            "mvhevc" -> "video/mv-hevc"
 
             // Приложение-контейнеры
             "matroska" -> MimeTypes.APPLICATION_MATROSKA
