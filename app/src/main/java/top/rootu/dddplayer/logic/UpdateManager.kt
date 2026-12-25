@@ -1,8 +1,10 @@
 package top.rootu.dddplayer.logic
 
-import top.rootu.dddplayer.BuildConfig
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import top.rootu.dddplayer.utils.LegacyTls
 import android.os.Environment
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +26,8 @@ data class UpdateInfo(
 
 class UpdateManager(private val context: Context) {
 
-    private val client = OkHttpClient()
-    private val repoUrl = "https://api.github.com/repos/$REPO/releases"
+    private val client = LegacyTls.apply(OkHttpClient.Builder()).build() // GitHub's roots are newer than 4.4
+    private val repoUrl = "https://api.github.com/repos/$REPO/releases?per_page=100" // Lite shares the list
 
     /**
      * Возвращает информацию о более новом релизе или null, если обновлений нет.
@@ -33,7 +35,6 @@ class UpdateManager(private val context: Context) {
      * мог отличить "нет обновлений" от "не удалось проверить".
      */
     suspend fun checkForUpdates(currentVersionName: String?): UpdateInfo? = withContext(Dispatchers.IO) {
-        if (BuildConfig.VERSION_CODE > 0) return@withContext null // DDD Legacy: the releases are the main app\'s, Android 6+
         val request = Request.Builder().url(repoUrl).build()
         val json = client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
@@ -41,14 +42,12 @@ class UpdateManager(private val context: Context) {
         }
 
         val releases = JSONArray(json)
-        // Берем первый опубликованный стабильный релиз (без черновиков и pre-release)
-        val latest = (0 until releases.length())
-            .map { releases.getJSONObject(it) }
-            .firstOrNull { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
-            ?: return@withContext null
+        val latest = liteRelease(releases) ?: return@withContext null
 
-        val tagName = latest.getString("tag_name") // e.g. "v1.0.1"
-        if (currentVersionName != null && !isNewer(tagName, currentVersionName)) {
+        val tagName = latest.getString("tag_name") // e.g. "lite-v1.0.1"
+        if (currentVersionName != null &&
+            !isNewer(tagName, currentVersionName)
+        ) {
             return@withContext null
         }
 
@@ -104,7 +103,9 @@ class UpdateManager(private val context: Context) {
     }
 
     fun installApk(file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        // Android 4.4's installer takes file: only
+        val uri = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) Uri.fromFile(file)
+        else FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -148,8 +149,8 @@ class UpdateManager(private val context: Context) {
      * Именные теги (например, "jojo-adhd-edition") считаются новее, если отличаются от текущего.
      */
     fun isNewer(remote: String, current: String): Boolean {
-        val tag = remote.trim().removePrefix("v")
-        val cur = current.trim().removePrefix("v").replace(DESCRIBE_SUFFIX, "")
+        val tag = remote.trim().removePrefix(LITE_TAG).removePrefix("v")
+        val cur = current.trim().removePrefix(LITE_TAG).removePrefix("v").replace(DESCRIBE_SUFFIX, "")
         if (cur == tag) return false
         if (!NUMERIC.matches(tag) || !NUMERIC.matches(cur)) return true
         val r = parseVersion(tag) ?: return true
@@ -160,6 +161,15 @@ class UpdateManager(private val context: Context) {
         }
         return false
     }
+
+    /**
+     * Релизы DDD Lite лежат рядом с основными под тегами lite-*, помеченные pre-release:
+     * основное приложение pre-release пропускает и чужой APK не поставит.
+     */
+    fun liteRelease(releases: JSONArray): JSONObject? =
+        (0 until releases.length())
+            .map { releases.getJSONObject(it) }
+            .firstOrNull { !it.optBoolean("draft") && it.optString("tag_name").startsWith(LITE_TAG) }
 
     /** Устанавливать можно только .apk: релиз без него обновлением не считается. */
     fun apkAsset(assets: JSONArray): JSONObject? =
@@ -179,6 +189,7 @@ class UpdateManager(private val context: Context) {
 
     private companion object {
         const val REPO = "EdemBey/dddplayer"
+        const val LITE_TAG = "lite-"
         val NUMERIC = Regex("""^\d+(\.\d+)*$""")
         val DESCRIBE_SUFFIX = Regex("""(-\d+-g[0-9a-f]+)?(-dirty)?$""")
         val VERSION_REGEX = Regex("""^\d+(\.\d+)*""")

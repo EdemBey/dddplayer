@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.player
 
+import androidx.media3.decoder.av1.Libdav1dVideoRenderer
 import android.annotation.SuppressLint
 import android.content.Context
 import android.hardware.display.DisplayManager
@@ -20,7 +21,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
-import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -64,6 +64,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.libtorrent4j.TorrentInfo
 import top.rootu.dddplayer.App.Companion.USER_AGENT
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
@@ -91,6 +92,9 @@ import javax.net.ssl.X509TrustManager
 import androidx.media3.common.MediaItem as Media3MediaItem
 
 private const val MAX_PROBE_BYTES = 32 * 1024 * 1024 // Ограничение размера проверяемого плейлиста
+private const val DAV1D_MAX_FRAME_DELAY = 4 // Кадров в работе у dav1d (по умолчанию 2)
+private const val DAV1D_INPUT_BUFFERS = 8
+private const val DAV1D_OUTPUT_BUFFERS = 6
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
 private const val AUDIO_REFRESH_DELAY_MS = 300L
 
@@ -109,6 +113,7 @@ class PlayerManager(
     init {
         // Учетные данные сетевых папок SMB берутся из настроек
         SmbConnections.init(appContext)
+        TorrentEngine.init(appContext)
     }
 
     var exoPlayer: ExoPlayer? = null
@@ -147,7 +152,8 @@ class PlayerManager(
     private var currentWindowIndex = 0
     private var currentPosition = 0L
     private var currentMediaItems: List<Media3MediaItem> = emptyList()
-    // Журнал воспроизведения
+    // Рендерер dav1d текущего плеера (для журнала) и журнал воспроизведения
+    private var av1Renderer: Av1LightRenderer? = null
     private var debugLog: PlaybackDebugLog? = null
     // Заголовки (Referer, Cookie, User-Agent и т.п.) каждого видео по mediaId: у элементов плейлиста они свои
     private var headersByMediaId: Map<String, Map<String, String>> = emptyMap()
@@ -495,10 +501,27 @@ class PlayerManager(
                 allowedVideoJoiningTimeMs: Long,
                 out: ArrayList<Renderer>
             ) {
+                val start = out.size
                 super.buildVideoRenderers(
                     context, settingsRepo.getVideoDecoderPriority(), mediaCodecSelector, enableDecoderFallback,
                     eventHandler, eventListener, allowedVideoJoiningTimeMs, out
                 )
+                // Приоритет встроенного AV1 (dav1d) - своя настройка видео. Фабрика Media3 1.4.1 про dav1d
+                // не знает, поэтому рендерер добавляем сами: "SW+" - перед системными, "HW+" - после.
+                // 4 кадра в работе вместо 2: у 1-плиточного AV1 потоки параллелятся именно между кадрами
+                val priority = settingsRepo.getVideoDecoderPriority()
+                if (priority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF) return
+                // При отставании рендерер облегчает декодирование (настройка "AV1: облегчать")
+                val renderer = Av1LightRenderer(
+                    allowedVideoJoiningTimeMs, eventHandler, eventListener,
+                    DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+                    Libdav1dVideoRenderer.THREAD_COUNT_DECODER_DEFAULT,
+                    DAV1D_MAX_FRAME_DELAY, DAV1D_INPUT_BUFFERS, DAV1D_OUTPUT_BUFFERS,
+                    settingsRepo.isAv1ReliefEnabled()
+                )
+                av1Renderer = renderer
+                val prefer = priority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                out.add(if (prefer) start else out.size, renderer)
             }
 
             override fun buildTextRenderers(
@@ -579,13 +602,18 @@ class PlayerManager(
                         .setEnableFloatOutput(false) // Важно для стабильности Downmix на старых чипах
                         .setAudioTrackBufferSizeProvider(bufferSizeProvider)
 
-                    val mixingProcessor = ChannelMixingAudioProcessor()
-                    AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, false) // no low-pass, no LFE
-                        .forEach { matrix -> mixingProcessor.putChannelMixingMatrix(matrix) }
-
-                    // shortcut: Media3 1.4.1's mixer takes 16 bit only, so no float chain, soft limiter or made-up LFE:
-                    // a loud downmix is clipped; back when the build moves to a newer Media3
-                    val processors = arrayOf<AudioProcessor>(mixingProcessor)
+                    val mixingProcessor = SoftLimitMixingProcessor(
+                        AudioMixerLogic.createMatrices(mixParams, channelsSetting, maxPcmChannels, upmix, generateLfe)
+                    )
+                    // Созданный LFE - через ФНЧ 120 Гц после микшера
+                    val processors = if (generateLfe) {
+                        val probe = LfeLowPassAudioProcessor.Probe()
+                        arrayOf<AudioProcessor>(
+                            probe, mixingProcessor, LfeLowPassAudioProcessor(probe, channelsSetting, maxPcmChannels)
+                        )
+                    } else {
+                        arrayOf<AudioProcessor>(mixingProcessor)
+                    }
                     sinkBuilder.setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(*processors)
                     )
@@ -658,6 +686,7 @@ class PlayerManager(
         } else {
             C.LENGTH_UNSET
         }
+        TorrentEngine.windowBytes = if (networkBufferMB > 0) networkBufferMB * 1024L * 1024 else TorrentLogic.DEFAULT_WINDOW_BYTES
         val loadControl = NetworkBufferLoadControl.create(networkBufferMB)
         bufferAllocator = loadControl.bufferAllocator
 
@@ -803,7 +832,7 @@ class PlayerManager(
             debugLog = PlaybackDebugLog(
                 appContext, player,
                 "Декодер видео (AV1): $priority; AV1: облегчать: ${settingsRepo.isAv1ReliefEnabled()}; туннелирование ${settingsRepo.isTunnelingEnabled()}"
-            ) { null }.also { it.start() }
+            ) { av1Renderer }.also { it.start() }
         }
 
         this.exoPlayer = player
@@ -998,14 +1027,69 @@ class PlayerManager(
         }
     }
 
-    /** DDD Legacy has no torrent engine (see LegacyStubs). */
+    /** Одна ссылка magnet: или файл .torrent - ее нужно раскрыть в видео раздачи. */
     fun isTorrentCandidate(items: List<MediaItem>): Boolean {
         val item = items.singleOrNull() ?: return false
-        val mime = if (item.uri.scheme == "content") runCatching { appContext.contentResolver.getType(item.uri) }.getOrNull() else null
+        // content:// от файлового менеджера часто без имени .torrent в пути, тогда по MIME
+        val mime = if (item.uri.scheme == "content") {
+            runCatching { appContext.contentResolver.getType(item.uri) }.getOrNull()
+        } else null
         return TorrentLogic.isTorrentLink(item.uri, item.filename ?: item.title, mime)
     }
-    suspend fun expandTorrent(item: MediaItem): List<MediaItem>? = null
-    val torrentEngineFailed = true // the player then says torrents do not work on this device
+
+    /**
+     * Раскрывает magnet/.torrent в плейлист видеофайлов раздачи (torrent://...).
+     * @return null - метаданные не получены или в раздаче нет видео.
+     */
+    suspend fun expandTorrent(item: MediaItem): List<MediaItem>? = withContext(Dispatchers.IO) {
+        try {
+            val (hash, info) = if (item.uri.scheme.equals("magnet", ignoreCase = true)) {
+                TorrentEngine.openMagnet(item.uri.toString())
+            } else {
+                val info = readTorrentFile(item)?.let { TorrentInfo(it) } ?: return@withContext null
+                TorrentEngine.openTorrent(info) to info
+            }
+            val storage = info.files()
+            val paths = (0 until storage.numFiles()).map { storage.filePath(it) }
+            // Файл .torrent из content:// после перезапуска не откроется: в историю - magnet по хешу
+            val scheme = item.uri.scheme?.lowercase()
+            val historyUri = if (scheme == "magnet" || scheme == "http" || scheme == "https") item.uri.toString()
+            else TorrentLogic.magnetForHash(hash)
+            settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
+            TorrentLogic.videoFileIndices(paths).map { index ->
+                val name = storage.fileName(index)
+                MediaItem(
+                    uri = TorrentLogic.buildUri(hash, index, name),
+                    title = name.substringBeforeLast('.'),
+                    filename = name
+                )
+            }.ifEmpty { null }
+        } catch (e: Exception) {
+            Log.w("PlayerManager", "Torrent open failed: ${e.message}")
+            null
+        } catch (e: LinkageError) {
+            // Нативный libtorrent4j не загрузился (старый Android без нужных функций libc): без этого плеер падал целиком
+            Log.e("PlayerManager", "Torrent engine failed to load", e)
+            torrentEngineFailed = true
+            null
+        }
+    }
+
+    /** Торрент-движок не загрузился на этом устройстве. */
+    @Volatile var torrentEngineFailed = false
+        private set
+
+    private fun readTorrentFile(item: MediaItem): ByteArray? {
+        val scheme = item.uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            val builder = Request.Builder().url(item.uri.toString())
+            requestHeaders(item.headers).forEach { (k, v) -> builder.header(k, v) }
+            return okHttpClient.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) readLimited(response.body()!!.byteStream()) else null
+            }
+        }
+        return appContext.contentResolver.openInputStream(item.uri)?.use { readLimited(it) }
+    }
 
     /** Одна ссылка на .m3u/.m3u8 - ее нужно проверить на плейлист M3U. */
     fun isM3uCandidate(items: List<MediaItem>): Boolean {

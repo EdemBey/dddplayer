@@ -54,7 +54,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.edembey.dddplayer"
+        applicationId = "io.github.edembey.dddplayer.lite" // installs next to the main app
         minSdk = 19
         multiDexEnabled = true
         targetSdk = 34
@@ -63,6 +63,7 @@ android {
         // Выводим в консоль при сборке
         println("Building Version: $versionName ($versionCode)")
 
+        ndk { abiFilters += listOf("armeabi-v7a", "x86") } // no 64-bit Android 4.4 exists
         vectorDrawables.useSupportLibrary = false // Android 4.4 cannot draw vectors: the build makes PNGs
     }
 
@@ -137,6 +138,11 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.okhttp)
+    compileOnly("org.checkerframework:checker-qual:3.43.0") // annotations of the FFmpeg extension sources
+    compileOnly("com.google.errorprone:error_prone_annotations:2.15.0")
+    implementation(libs.libtorrent4j)
+    implementation(libs.libtorrent4j.android.arm)
+    implementation(libs.libtorrent4j.android.x86)
     implementation(libs.smbj)
     implementation(libs.conscrypt) // TLS 1.2 and AES-GCM for Android 4.4
 

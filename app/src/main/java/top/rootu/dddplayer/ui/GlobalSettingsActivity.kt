@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -281,10 +282,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
         setupListeners()
         if (narrow) setupNarrowLayout(savedInstanceState?.getBoolean(STATE_DETAIL) ?: false)
         observeViewModel()
-        // DDD Legacy: nothing behind these (no FFmpeg/dav1d, IEC, frame skipping or releases of its own)
-        listOf(itemDecoder, findViewById<View>(R.id.item_av1_relief), findViewById<View>(R.id.item_audio_decoder),
-            findViewById<View>(R.id.item_speed_fps), findViewById<View>(R.id.item_playback_log), itemHdAudioIec,
-            itemAudioGenerateLfe, itemUpdate, itemUpdateCheck).forEach { it.visibility = View.GONE }
+        // DDD Lite: nothing behind these on Android 4.4 (no IEC or frame skipping, the log needs 6)
+        listOf(findViewById<View>(R.id.item_speed_fps), findViewById<View>(R.id.item_playback_log), itemHdAudioIec)
+            .forEach { it.visibility = View.GONE }
+        if (Build.VERSION.SDK_INT < 21) itemTunneling.visibility = View.GONE
+        if (Build.VERSION.SDK_INT < 23) itemAfr.visibility = View.GONE
+        if (Build.VERSION.SDK_INT < 26) itemAutoPip.visibility = View.GONE
         // После пересоздания (смена языка) пункт из интента повторно не открываем
         handleInitialFocus(if (savedInstanceState == null) intent.getIntExtra("FOCUS_ITEM_ID", 0) else 0)
 
@@ -1069,7 +1072,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
             textAfrDesc.setText(settingsViewModel.getAfrDescResId(enabled))
 
             // Показываем под-настройки только если AFR включен
-            val visibility = if (enabled) View.VISIBLE else View.GONE
+            val visibility = if (Build.VERSION.SDK_INT >= 23 && enabled) View.VISIBLE else View.GONE
             itemAfrResolution.visibility = visibility
             itemAfrFpsCorrection.visibility = visibility
             itemAfrDoubleRefresh.visibility = visibility

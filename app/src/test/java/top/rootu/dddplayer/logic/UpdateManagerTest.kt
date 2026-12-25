@@ -70,4 +70,11 @@ class UpdateManagerTest {
         assertEquals(null, manager.apkAsset(zipOnly))
         assertEquals("app-release.APK", manager.apkAsset(withApk)?.getString("name"))
     }
+
+    @Test
+    fun `only lite releases update the lite app`() {
+        val releases = org.json.JSONArray("""[{"tag_name":"v2.0.0"},{"tag_name":"lite-v1.1","prerelease":true}]""")
+        assertEquals("lite-v1.1", updateManager.liteRelease(releases)?.getString("tag_name"))
+        assertEquals(null, updateManager.liteRelease(org.json.JSONArray("""[{"tag_name":"v2.0.0"}]""")))
+    }
 }

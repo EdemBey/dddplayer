@@ -7,8 +7,8 @@ set -euo pipefail
 
 NDK="${1:?usage: build_audioenc.sh <ndk path>}"
 FFMPEG_BRANCH="${FFMPEG_BRANCH:-release/6.0}"
-API=21
-ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
+API=19  # Android 4.4; needs NDK r25 (r26 starts at 21)
+ABIS=(armeabi-v7a x86)  # no 64-bit Android 4.4 exists
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
