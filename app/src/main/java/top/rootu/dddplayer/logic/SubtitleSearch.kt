@@ -11,6 +11,7 @@ import org.json.JSONObject
 import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
 import java.io.File
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -130,7 +131,7 @@ object SubtitleSearch {
         // Sorted lowercase parameters, else the API answers with a redirect
         val params = sortedMapOf<String, String>()
         val episode = query.episode != null
-        val id = imdb?.removePrefix("tt")
+        val id = imdb?.removePrefix("tt")?.trimStart('0')
         when {
             query.tmdb != null -> params[if (episode) "parent_tmdb_id" else "tmdb_id"] = "${query.tmdb}"
             id != null -> params[if (episode) "parent_imdb_id" else "imdb_id"] = id
@@ -151,7 +152,8 @@ object SubtitleSearch {
             }
         }.sorted().joinToString(",")
         val url = "$OPEN_SUBTITLES/subtitles".toHttpUrl().newBuilder()
-        params.toSortedMap().forEach { (name, value) -> url.addQueryParameter(name, value) }
+        // A space as «+»: «%20» is redirected too, and redirects are not followed with the key
+        params.toSortedMap().forEach { (name, value) -> url.addEncodedQueryParameter(name, URLEncoder.encode(value, "UTF-8")) }
         return url.build()
     }
 

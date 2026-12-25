@@ -45,8 +45,12 @@ class SubtitleSearchTest {
             SubtitleSearch.openSubtitlesUrl(Query("", season = 2, episode = 3, tmdb = 1396), null, listOf("ru", "en")).encodedQuery
         )
         assertEquals(
-            "imdb_id=0133093&languages=en",
+            "imdb_id=133093&languages=en",
             SubtitleSearch.openSubtitlesUrl(Query("The Matrix", 1999), "tt0133093", listOf("en")).encodedQuery
+        )
+        assertEquals(
+            "languages=en&query=the+matrix&year=1999",
+            SubtitleSearch.openSubtitlesUrl(Query("The Matrix", 1999), null, listOf("en")).encodedQuery
         )
     }
 
