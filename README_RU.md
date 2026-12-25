@@ -188,6 +188,8 @@ intent.putExtra("video_list.name", titles)
 intent.putParcelableArrayListExtra("video_list.subtitles", subsList)
 ```
 
+`X-DDD-Ids` (в `headers`) — номера TMDB для «Найти субтитры» по индексу в `video_list`: `{"0":{"tmdb":1396,"type":"tv","season":2,"episode":3}}`, для фильма `{"tmdb":603,"type":"movie"}`.
+
 #### Результат просмотра
 Если плеер запущен через `startActivityForResult` с `return_result = true`, при закрытии он вернет `RESULT_OK` и:
 

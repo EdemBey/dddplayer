@@ -339,6 +339,14 @@
     <string name="dv_mode_auto">Auto</string>
     <string name="dv_mode_always">HDR10/HLG</string>
     <string name="dv_mode_convert">Dolby Vision (P7 → P8.1)</string>
+    <string name="subtitle_find">Find subtitles…</string>
+    <string name="subtitle_searching">Looking for subtitles…</string>
+    <string name="subtitle_search_empty">No subtitles found</string>
+    <string name="subtitle_search_failed">Subtitle search failed</string>
+    <string name="subtitle_search_no_title">Could not tell the title from the video name</string>
+    <string name="pref_opensubtitles_key">OpenSubtitles API key</string>
+    <string name="pref_opensubtitles_key_desc">Your key from opensubtitles.com (API consumers, with anonymous downloads allowed). Without it subtitles are searched in SubtitleDB only</string>
+    <string name="opensubtitles_rejected">OpenSubtitles refused: check the key and the daily limit</string>
     <string name="subtitle_load_file">Load from file…</string>
     <string name="subtitle_unsupported">Unsupported subtitle format</string>
     <string name="subtitle_no_file_picker">No file picker available on this device</string>

@@ -203,3 +203,5 @@ A position from an Intent takes priority over the one saved in the player. See [
 | `position` | Long | Position in ms. When the video finishes it equals the duration |
 | `duration` | Long | Duration in ms |
 | `end_by` | String | `completion` (the video ended by itself; with `return_result` the activity closes) or `user` |
+
+`X-DDD-Ids` — `{"0":{"tmdb":1396,"type":"tv","season":2,"episode":3},"1":{"tmdb":603,"type":"movie"}}` by the item's index in `video_list`: TMDB's number for "Find subtitles" (`MediaItem.tmdb`). Without it the search goes by the name. The header is removed from headers.

@@ -85,6 +85,9 @@ import top.rootu.dddplayer.viewmodel.PlayerViewModel
 import top.rootu.dddplayer.viewmodel.SPEED_MENU_CUSTOM
 import top.rootu.dddplayer.viewmodel.DELAY_MENU_ITEM
 import top.rootu.dddplayer.viewmodel.SessionPrompt
+import top.rootu.dddplayer.viewmodel.SUBTITLE_MENU_FIND
+import top.rootu.dddplayer.logic.SubtitleSearch
+import android.net.Uri
 import top.rootu.dddplayer.viewmodel.SUBTITLE_MENU_LOAD_FILE
 import top.rootu.dddplayer.viewmodel.PlaylistUiState
 import top.rootu.dddplayer.logic.DelayLogic
@@ -961,8 +964,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val menuItems = viewModel.getSubtitleMenuItems(requireContext())
         if (menuItems.isEmpty()) return
         // -1, потому что первый элемент - "Off"
-        // -2: пункты "Выкл" и "Загрузить из файла"
-        val trackCount = (menuItems.size - 2).coerceAtLeast(0)
+        // -3: "Off", "Find" and "Load from file"
+        val trackCount = (menuItems.size - 3).coerceAtLeast(0)
 
         showSideMenu(
             getString(R.string.menu_subtitle_title, trackCount),
@@ -985,6 +988,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 showDelayDialog(R.string.setting_subtitle_delay, viewModel.subtitleDelayMs.value ?: 0, viewModel::setSubtitleDelay) {
                     showSubtitlesMenu(DELAY_MENU_ITEM)
                 }
+            } else if (selected.id == SUBTITLE_MENU_FIND) {
+                sideMenuDialog?.dismiss()
+                findSubtitles()
             } else if (selected.id == SUBTITLE_MENU_LOAD_FILE) {
                 sideMenuDialog?.dismiss()
                 openSubtitleFile()
@@ -994,6 +1000,60 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
         }
     }
+
+    private var subtitleSearchJob: Job? = null
+
+    private fun findSubtitles() {
+        val query = viewModel.subtitleQuery()
+        val videoId = viewModel.playingMediaId
+        if (query == null) {
+            toast(R.string.subtitle_search_no_title)
+            return
+        }
+        toast(R.string.subtitle_searching)
+        subtitleSearchJob?.cancel()
+        subtitleSearchJob = viewLifecycleOwner.lifecycleScope.launch {
+            val result = viewModel.searchSubtitles(query)
+            // The playlist may have moved on while we were waiting
+            if (viewModel.playingMediaId != videoId || inPictureInPicture) return@launch
+            if (result?.keyRejected == true) toast(R.string.opensubtitles_rejected)
+            // Another menu was opened meanwhile: don't swap it under the remote
+            if (sideMenuDialog?.isShowing == true) return@launch
+            when {
+                result == null -> toast(R.string.subtitle_search_failed)
+                result.hits.isEmpty() -> if (!result.keyRejected) toast(R.string.subtitle_search_empty)
+                else -> showFoundSubtitles(result, videoId)
+            }
+        }
+    }
+
+    private fun showFoundSubtitles(result: SubtitleSearch.Result, videoId: String?) {
+        // The two sources number their files separately
+        fun menuId(hit: SubtitleSearch.Hit) = "${hit.openSubtitles}:${hit.id}"
+        val items = result.hits.map {
+            val release = if (it.openSubtitles) "OpenSubtitles · ${it.release}" else it.release
+            MenuItem(menuId(it), it.language.uppercase(), description = release)
+        }
+        showSideMenu(result.title, items) { selected ->
+            if (selected == null) return@showSideMenu
+            sideMenuDialog?.dismiss()
+            val hit = result.hits.firstOrNull { menuId(it) == selected.id } ?: return@showSideMenu
+            subtitleSearchJob = viewLifecycleOwner.lifecycleScope.launch {
+                val file = try {
+                    viewModel.downloadSubtitle(hit)
+                } catch (e: SubtitleSearch.KeyRejected) {
+                    toast(R.string.opensubtitles_rejected)
+                    return@launch
+                }
+                if (viewModel.playingMediaId != videoId) return@launch
+                if (file == null) toast(R.string.subtitle_search_failed)
+                else viewModel.addExternalSubtitle(Uri.fromFile(file), file.name)
+            }
+        }
+    }
+
+    private fun toast(messageRes: Int) =
+        Toast.makeText(requireContext(), messageRes, Toast.LENGTH_SHORT).show()
 
     // Выбор файла субтитров через системный диалог (на части ТВ его нет)
     private val pickSubtitleLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

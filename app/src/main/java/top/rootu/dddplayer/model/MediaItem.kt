@@ -38,6 +38,8 @@ data class MediaItem(
     // Названия звуковых дорожек в порядке потока и номер дорожки для старта (X-DDD-Audio)
     val audioNames: List<String> = emptyList(),
     val audioPick: Int? = null,
+    // TMDB number for "Find subtitles" (X-DDD-Ids)
+    val tmdb: TmdbRef? = null,
     // Уникальный ID для DiffUtil, генерируется автоматически при создании объекта
     val uuid: String = UUID.randomUUID().toString()
 )
@@ -76,6 +78,9 @@ data class Voiceover(
     val selected: Boolean = false,
     val qualities: List<UrlQuality> = emptyList()
 )
+
+/** A film, or an episode when [season] and [episode] are set. */
+data class TmdbRef(val id: Int, val season: Int? = null, val episode: Int? = null)
 
 data class SubtitleItem(
     val uri: Uri,

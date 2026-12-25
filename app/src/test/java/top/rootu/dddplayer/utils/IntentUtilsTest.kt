@@ -22,6 +22,16 @@ class IntentUtilsTest {
     )
 
     @Test
+    fun `TMDB ids are read per item and not sent to the video server`() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com/v.mp4")).apply {
+            putExtra("headers", arrayOf("X-DDD-Ids", """{"0":{"tmdb":1396,"type":"tv","season":2,"episode":3}}"""))
+        }
+        val item = IntentUtils.parseIntent(context, intent).first.single()
+        assertEquals(top.rootu.dddplayer.model.TmdbRef(1396, 2, 3), item.tmdb)
+        assertEquals(emptyMap<String, String>(), item.headers)
+    }
+
+    @Test
     fun `single file with title, position as string, poster and headers`() {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse("http://example.com/video.mp4"), "video/*")
