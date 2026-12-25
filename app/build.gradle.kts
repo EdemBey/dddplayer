@@ -22,7 +22,7 @@ val gitVersionName: String by lazy {
     // В CI релиз собирается с тега: берем его, ведь на одном коммите может быть несколько тегов
     if (System.getenv("GITHUB_REF_TYPE") == "tag") {
         System.getenv("GITHUB_REF_NAME")?.takeIf { it.isNotBlank() }
-            ?.let { return@lazy it.replaceFirst("^v".toRegex(), "") }
+            ?.let { return@lazy it.replaceFirst("^(lite-)?v".toRegex(), "") }
     }
     val output = getGitOutput("git", "describe", "--tags", "--dirty")
 
@@ -32,7 +32,7 @@ val gitVersionName: String by lazy {
         // Возвращаем временную версию, пока вы не создадите тег
         if (commitHash.isNotEmpty()) "0.0.1-dev-$commitHash" else "0.0.1"
     } else {
-        output.replaceFirst("^v".toRegex(), "")
+        output.replaceFirst("^(lite-)?v".toRegex(), "")
     }
 }
 

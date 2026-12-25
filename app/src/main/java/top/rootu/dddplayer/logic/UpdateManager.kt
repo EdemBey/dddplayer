@@ -61,8 +61,16 @@ class UpdateManager(private val context: Context) {
         )
     }
 
+    // With no external storage (getExternalFilesDir is null) the APK stays in the app's own folder
+    private fun updateFile(): File {
+        val external = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        if (external != null) return File(external, "update.apk")
+        val dir = File(context.filesDir, "update").apply { mkdirs(); setExecutable(true, false) }
+        return File(dir, "update.apk")
+    }
+
     suspend fun downloadApk(url: String, onProgress: (Int) -> Unit): File? = withContext(Dispatchers.IO) {
-        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "update.apk")
+        val file = updateFile()
         try {
             val request = Request.Builder().url(url).build()
             client.newCall(request).execute().use { response ->
@@ -94,6 +102,7 @@ class UpdateManager(private val context: Context) {
                     throw IOException("Incomplete download: ${file.length()} of $totalLength")
                 }
             }
+            file.setReadable(true, false) // the installer is another app
             return@withContext file
         } catch (e: Exception) {
             e.printStackTrace()
@@ -115,10 +124,9 @@ class UpdateManager(private val context: Context) {
     }
 
     fun deleteUpdateFile() {
-        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "update.apk")
-        if (file.exists()) {
-            file.delete()
-        }
+        updateFile().delete()
+        // A copy left from a start without external storage
+        File(context.filesDir, "update/update.apk").delete()
     }
 
     fun toJson(info: UpdateInfo): String {

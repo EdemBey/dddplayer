@@ -126,12 +126,19 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 _downloadProgress.postValue(progress)
             }
             if (file != null) {
+                _downloadProgress.postValue(100) // a server may send no length: close the dialog anyway
                 runCatching { updateManager.installApk(file) }
-                    .onFailure { _toastMessage.postValue(getString(R.string.update_download_error)) }
+                    .onFailure { downloadFailed() }
             } else {
-                _toastMessage.postValue(getString(R.string.update_download_error))
+                downloadFailed()
             }
         }
+    }
+
+    // -1 closes the progress dialog
+    private fun downloadFailed() {
+        _downloadProgress.postValue(-1)
+        _toastMessage.postValue(getString(R.string.update_download_error))
     }
 
     fun clearToast() {
