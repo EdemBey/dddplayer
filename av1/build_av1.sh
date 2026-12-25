@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Сборка libdav1dJNI.so (dav1d + JNI из av1/jni) под все ABI и замена .so в app/libs/lib-decoder-av1-release.aar.
-# Java-классы AAR (Media3 1.9.0) не трогаются: сигнатуры JNI те же.
+# Сборка libdav1dJNI.so (dav1d + JNI из av1/jni) под все ABI в app/src/main/jniLibs (Android 4.4, NDK r25).
+# Java-классы (из Media3 1.9.0) лежат в app/src/main/java/androidx/media3/decoder/av1.
 # Нужно: Android NDK, cmake, meson, ninja, nasm (для x86), git, zip/unzip.
 # Запуск: ./av1/build_av1.sh <путь к NDK>   (в CI - workflow "Build AV1 decoder")
 set -euo pipefail
@@ -8,12 +8,12 @@ set -euo pipefail
 NDK="${1:?usage: build_av1.sh <ndk path>}"
 DAV1D_TAG="${DAV1D_TAG:-1.5.4}"
 CPU_FEATURES_TAG="${CPU_FEATURES_TAG:-v0.10.1}"
-ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
+ABIS=(armeabi-v7a x86)  # no 64-bit Android 4.4 exists
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 BUILD="$HERE/build"
-AAR="$ROOT/app/libs/lib-decoder-av1-release.aar"
+JNILIBS="$ROOT/app/src/main/jniLibs"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -d "$TOOLCHAIN" ] || { echo "NDK toolchain not found: $TOOLCHAIN" >&2; exit 1; }
 
@@ -30,13 +30,13 @@ void dav1d_set_inloop_filters(Dav1dContext *const c, const int inloop_filters) {
 PATCH
 [ -d "$BUILD/cpu_features" ] || git clone --depth 1 --branch "$CPU_FEATURES_TAG" https://github.com/google/cpu_features.git "$BUILD/cpu_features"
 
-rm -rf "$BUILD/nativelib" "$BUILD/aar"
+rm -rf "$BUILD/nativelib"
 for ABI in "${ABIS[@]}"; do
   case "$ABI" in
     arm64-v8a) TARGET=aarch64-linux-android21; CROSS=aarch64-android ;;
-    armeabi-v7a) TARGET=armv7a-linux-androideabi21; CROSS=arm-android ;;
+    armeabi-v7a) TARGET=armv7a-linux-androideabi19; CROSS=arm-android ;;
     x86_64) TARGET=x86_64-linux-android21; CROSS=x86_64-android ;;
-    x86) TARGET=i686-linux-android21; CROSS=x86-android ;;
+    x86) TARGET=i686-linux-android19; CROSS=x86-android ;;
   esac
 
   # dav1d (8 и 10 бит) - как build_dav1d.sh из androidx/media
@@ -55,14 +55,11 @@ for ABI in "${ABIS[@]}"; do
   # JNI
   cmake -S "$HERE/jni" -B "$BUILD/jni-$ABI" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DCMAKE_BUILD_TYPE=Release \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-19 -DCMAKE_BUILD_TYPE=Release \
     -DDAV1D_DIR="$BUILD/dav1d" -DDAV1D_LIB_DIR="$BUILD/nativelib" -DCPU_FEATURES_DIR="$BUILD/cpu_features"
   ninja -C "$BUILD/jni-$ABI" dav1dJNI
-  mkdir -p "$BUILD/aar/jni/$ABI"
-  "$TOOLCHAIN/llvm-strip" --strip-unneeded -o "$BUILD/aar/jni/$ABI/libdav1dJNI.so" "$BUILD/jni-$ABI/libdav1dJNI.so"
+  mkdir -p "$JNILIBS/$ABI"
+  "$TOOLCHAIN/llvm-strip" --strip-unneeded -o "$JNILIBS/$ABI/libdav1dJNI.so" "$BUILD/jni-$ABI/libdav1dJNI.so"
 done
 
-# Подменяем .so в AAR, остальное (classes.jar, манифест, proguard) остается от Media3
-(cd "$BUILD/aar" && zip -q -r "$AAR" jni)
-unzip -l "$AAR" | grep libdav1dJNI
-echo "dav1d $DAV1D_TAG -> $AAR"
+ls -l "$JNILIBS"/*/libdav1dJNI.so

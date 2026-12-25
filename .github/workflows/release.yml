@@ -6,6 +6,7 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+      - "lite-v*"
   workflow_dispatch:
 
 permissions:
@@ -75,3 +76,5 @@ jobs:
           # Имя app-release.apk используется в README (releases/latest/download/app-release.apk)
           files: app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true
+          # DDD Lite shares the releases: as a pre-release the main app never takes its APK
+          prerelease: ${{ startsWith(github.ref_name, 'lite-') }}

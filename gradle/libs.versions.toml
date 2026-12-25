@@ -17,7 +17,7 @@ okhttp = "3.12.13"
 # SMB-клиент для сетевых папок на стартовом экране
 smbj = "0.15.0"
 # Встроенный торрент-клиент (libtorrent + нативные библиотеки под каждую ABI)
-libtorrent4j = "2.1.0-38"
+libtorrent4j = "1.2.3.0" # the last line built for Android 4.x
 
 # Версия Room Database. Все модули должны быть одной версии.
 roomVersion = "2.6.1"

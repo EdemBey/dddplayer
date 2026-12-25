@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream
 import java.security.KeyStore
 import java.security.Security
 import java.security.cert.CertificateFactory
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
@@ -38,6 +39,7 @@ object LegacyTls {
             val manager = managers.trustManagers[0] as X509TrustManager
             factory = SSLContext.getInstance("TLS").apply { init(null, arrayOf(manager), null) }.socketFactory
             trust = manager
+            HttpsURLConnection.setDefaultSSLSocketFactory(factory) // the torrent engine's plain URL requests
         } catch (e: Exception) {
             Log.w("LegacyTls", "Current roots not installed", e)
         }

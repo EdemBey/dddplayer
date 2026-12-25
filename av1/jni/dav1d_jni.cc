@@ -24,6 +24,7 @@
 // Сигнатуры JNI не менялись: Java-классы lib-decoder-av1 1.9.0 остаются как есть.
 
 #include <android/data_space.h>
+#include <android/api-level.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -789,14 +790,13 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
       env->GetFieldID(outputBufferClass, "height", "I");
   context->output_buffer_stride_array_field =
       env->GetFieldID(outputBufferClass, "yuvStrides", "[I");
-  context->ystride_field = env->GetFieldID(outputBufferClass, "yStride", "I");
-  context->uvstride_field = env->GetFieldID(outputBufferClass, "uvStride", "I");
   context->init_output_buffer_method =
       env->GetMethodID(outputBufferClass, "init", "(JILjava/nio/ByteBuffer;)V");
   context->data_field =
       env->GetFieldID(outputBufferClass, "data", "Ljava/nio/ByteBuffer;");
+  static_assert(sizeof(void*) == 4, "decoderPrivate is an int in Media3 1.4.1: 32-bit ABIs only");
   context->decoder_private_field =
-      env->GetFieldID(outputBufferClass, "decoderPrivate", "J");
+      env->GetFieldID(outputBufferClass, "decoderPrivate", "I");
   context->init_for_yuv_frame_method =
       env->GetMethodID(outputBufferClass, "initForYuvFrame", "(IIIII)Z");
   context->init_for_private_frame_method =
@@ -806,8 +806,8 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   context->release_input_buffer_method =
       env->GetMethodID(decoderClass, "releaseInputBuffer",
                        "(Landroidx/media3/decoder/DecoderInputBuffer;)V");
-  context->init_for_offset_frames_method =
-      env->GetMethodID(outputBufferClass, "initForOffsetFrames", "(IIIIIII)Z");
+  // Media3 1.4.1 has no offset frames: the custom allocator that needs them is never asked for.
+  context->init_for_offset_frames_method = nullptr;
   context->create_direct_byte_buffer_method = env->GetStaticMethodID(
       byteBufferClass, "allocateDirect", "(I)Ljava/nio/ByteBuffer;");
 
@@ -822,8 +822,6 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   assert(context->data_field);
   assert(context->display_width_field);
   assert(context->display_height_field);
-  assert(context->ystride_field);
-  assert(context->uvstride_field);
   assert(context->output_buffer_stride_array_field);
   assert(context->decoder_private_field);
   assert(context->init_output_buffer_method);
@@ -831,7 +829,6 @@ DECODER_FUNC(jlong, dav1dInit, jint threads, jint max_frame_delay,
   assert(context->init_for_yuv_frame_method);
   assert(context->init_for_private_frame_method);
   assert(context->release_input_buffer_method);
-  assert(context->init_for_offset_frames_method);
   assert(context->create_direct_byte_buffer_method);
 
   return reinterpret_cast<jlong>(context);
@@ -1048,8 +1045,8 @@ DECODER_FUNC(jint, dav1dGetFrame, jlong jContext, jobject jOutputBuffer) {
   } else if (returned_user_data->output_mode == kOutputModeSurfaceYuv) {
     // Dav1dPicture is cleaned up as part of dav1dReleaseFrame.
     Dav1dPicture* dav1d_picture_raw_ptr = dav1d_picture.release();
-    env->SetLongField(jOutputBuffer, context->decoder_private_field,
-                      (uint64_t)dav1d_picture_raw_ptr);
+    env->SetIntField(jOutputBuffer, context->decoder_private_field,
+                      (jint)(uintptr_t)dav1d_picture_raw_ptr);
     env->CallVoidMethod(jOutputBuffer, context->init_for_private_frame_method,
                         dav1d_picture_raw_ptr->p.w, dav1d_picture_raw_ptr->p.h);
   }
@@ -1077,7 +1074,8 @@ bool ConfigureNativeWindow(JniContext* context, int32_t width, int32_t height,
                                                            int32_t);
     static auto set_buffers_data_space =
         reinterpret_cast<ANativeWindow_setBuffersDataSpaceFn>(
-            dlsym(RTLD_DEFAULT, "ANativeWindow_setBuffersDataSpace"));
+            // The function is API 28's, and Android 4.4's linker dies (SIGFPE) on an RTLD_DEFAULT search
+            android_get_device_api_level() < 28 ? nullptr : dlsym(RTLD_DEFAULT, "ANativeWindow_setBuffersDataSpace"));
     if (set_buffers_data_space != nullptr &&
         set_buffers_data_space(context->native_window, dataspace)) {
       LOGE("Failed to set buffers dataspace.");
@@ -1092,7 +1090,9 @@ bool ConfigureNativeWindow(JniContext* context, int32_t width, int32_t height,
 bool LockNativeWindow(JniContext* context, const Dav1dPicture* dav1d_picture,
                       int32_t width, int32_t height,
                       ANativeWindow_Buffer* native_window_buffer) {
-  if (dav1d_picture->p.bpc == 10 && !context->p010_unsupported) {
+  // P010 windows are Android 7's: an older driver may take the unknown format and show garbage
+  if (dav1d_picture->p.bpc == 10 && !context->p010_unsupported &&
+      android_get_device_api_level() >= 24) {
     if (ConfigureNativeWindow(context, width, height, kImageFormatP010,
                               GetDataSpace(dav1d_picture)) &&
         ANativeWindow_lock(context->native_window, native_window_buffer,
@@ -1134,7 +1134,7 @@ DECODER_FUNC(jint, dav1dRenderFrame, jlong jContext, jobject jSurface,
   }
 
   Dav1dPicture* dav1d_picture = reinterpret_cast<Dav1dPicture*>(
-      env->GetLongField(jOutputBuffer, context->decoder_private_field));
+      static_cast<uintptr_t>(env->GetIntField(jOutputBuffer, context->decoder_private_field)));
   if (dav1d_picture == nullptr) {
     LOGE("Failed to get dav1d picture.");
     return kStatusError;
@@ -1222,9 +1222,9 @@ DECODER_FUNC(void, dav1dReleaseFrame, jlong jContext, jobject jOutputBuffer) {
     return;
   }
   JniContext* const context = reinterpret_cast<JniContext*>(jContext);
-  Dav1dPicture* dav1d_picture = (Dav1dPicture*)env->GetLongField(
-      jOutputBuffer, context->decoder_private_field);
-  env->SetLongField(jOutputBuffer, context->decoder_private_field, 0);
+  Dav1dPicture* dav1d_picture = (Dav1dPicture*)static_cast<uintptr_t>(env->GetIntField(
+      jOutputBuffer, context->decoder_private_field));
+  env->SetIntField(jOutputBuffer, context->decoder_private_field, 0);
   if (dav1d_picture != nullptr) {
     dav1d_picture_unref(dav1d_picture);
     delete dav1d_picture;

@@ -126,7 +126,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 _downloadProgress.postValue(progress)
             }
             if (file != null) {
-                updateManager.installApk(file)
+                runCatching { updateManager.installApk(file) }
+                    .onFailure { _toastMessage.postValue(getString(R.string.update_download_error)) }
             } else {
                 _toastMessage.postValue(getString(R.string.update_download_error))
             }

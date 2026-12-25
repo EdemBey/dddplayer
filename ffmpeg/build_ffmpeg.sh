@@ -8,14 +8,14 @@ set -euo pipefail
 
 NDK="${1:?usage: build_ffmpeg.sh <ndk path>}"
 FFMPEG_BRANCH="${FFMPEG_BRANCH:-release/6.0}"
-API=21
-ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
+API=19  # Android 4.4; needs NDK r25 (r26 starts at 21)
+ABIS=(armeabi-v7a x86)  # no 64-bit Android 4.4 exists
 ENABLED_DECODERS=(vorbis opus flac alac pcm_mulaw pcm_alaw mp3 amrnb amrwb aac ac3 eac3 dca mlp truehd)
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 BUILD="$HERE/build"
-AAR="$ROOT/app/libs/lib-decoder-ffmpeg-release.aar"
+JNILIBS="$ROOT/app/src/main/jniLibs"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -d "$TOOLCHAIN" ] || { echo "NDK toolchain not found: $TOOLCHAIN" >&2; exit 1; }
 JOBS="$(nproc 2>/dev/null || echo 4)"
@@ -61,11 +61,8 @@ for ABI in "${ABIS[@]}"; do
     -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-$API -DCMAKE_BUILD_TYPE=Release \
     -DFFMPEG_DIR="$OUT"
   ninja -C "$BUILD/jni-$ABI"
-  mkdir -p "$BUILD/aar/jni/$ABI"
-  "$TOOLCHAIN/llvm-strip" --strip-unneeded -o "$BUILD/aar/jni/$ABI/libffmpegJNI.so" "$BUILD/jni-$ABI/libffmpegJNI.so"
+  mkdir -p "$JNILIBS/$ABI"
+  "$TOOLCHAIN/llvm-strip" --strip-unneeded -o "$JNILIBS/$ABI/libffmpegJNI.so" "$BUILD/jni-$ABI/libffmpegJNI.so"
 done
 
-# Подменяем .so в AAR, остальное (classes.jar, манифест, proguard) остается от Media3
-(cd "$BUILD/aar" && zip -q -r "$AAR" jni)
-unzip -l "$AAR" | grep libffmpegJNI
-echo "FFmpeg $FFMPEG_BRANCH -> $AAR"
+ls -l "$JNILIBS"/*/libffmpegJNI.so
