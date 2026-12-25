@@ -1,11 +1,10 @@
-name: Release
+name: Lite Release
 
-# Выпуск релиза: git tag v1.2.5 && git push origin v1.2.5
+# Выпуск DDD Lite: git tag lite-v1.0.0 && git push origin lite-v1.0.0
 # Запасной запуск: Actions -> Release -> Run workflow с ref = тег
 on:
   push:
     tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
       - "lite-v*"
   workflow_dispatch:
 
@@ -70,11 +69,13 @@ jobs:
           test -f "$APK" || { echo "::error::Signed APK not found"; ls -la app/build/outputs/apk/release; exit 1; }
           "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs "$APK"
 
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/app-release.apk ddd-lite.apk
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          # Имя app-release.apk используется в README (releases/latest/download/app-release.apk)
-          files: app/build/outputs/apk/release/app-release.apk
+          files: ddd-lite.apk
           generate_release_notes: true
           # DDD Lite shares the releases: as a pre-release the main app never takes its APK
-          prerelease: ${{ startsWith(github.ref_name, 'lite-') }}
+          prerelease: true
