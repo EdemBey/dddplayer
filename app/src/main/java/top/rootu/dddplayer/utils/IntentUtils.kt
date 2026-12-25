@@ -18,6 +18,7 @@ import top.rootu.dddplayer.model.HistorySource
 import top.rootu.dddplayer.model.MediaItem
 import top.rootu.dddplayer.model.SkipSegment
 import top.rootu.dddplayer.model.SubtitleItem
+import top.rootu.dddplayer.model.TmdbRef
 import top.rootu.dddplayer.model.UrlQuality
 
 object IntentUtils {
@@ -30,6 +31,7 @@ object IntentUtils {
     const val SEGMENTS_HEADER = "X-DDD-Segments"
     const val VOICEOVER_PATH_HEADER = "X-DDD-Voiceover-Path"
     const val AUDIO_HEADER = "X-DDD-Audio"
+    const val IDS_HEADER = "X-DDD-Ids"
 
     // Внутренние ключи стартового экрана (FileBrowserActivity -> PlayerActivity), внешним приложениям не нужны
     const val EXTRA_HISTORY_KIND = "top.rootu.dddplayer.history_kind"
@@ -128,7 +130,8 @@ object IntentUtils {
             skipSegmentsUrls = skipSegments[0]?.urls.orEmpty(),
             skipAniskipUrls = skipSegments[0]?.aniskip.orEmpty(),
             audioNames = audioHints[0]?.names.orEmpty(),
-            audioPick = audioHints[0]?.pick
+            audioPick = audioHints[0]?.pick,
+            tmdb = parseTmdbRefs(headers)[0]
         )
 
         // A single URL may point at an M3U list; keep the caller's start index
@@ -155,6 +158,7 @@ object IntentUtils {
         val audioOverlays = parseAudioOverlays(headers)
         val skipSegments = parseSkipSegments(headers)
         val audioHints = parseAudioHints(headers)
+        val tmdbRefs = parseTmdbRefs(headers)
         val cleanHeaders = stripQualityHeaders(headers)
 
         val playlist = mutableListOf<MediaItem>()
@@ -199,7 +203,8 @@ object IntentUtils {
                     skipSegmentsUrls = skipSegments[i]?.urls.orEmpty(),
                     skipAniskipUrls = skipSegments[i]?.aniskip.orEmpty(),
                     audioNames = audioHints[i]?.names.orEmpty(),
-                    audioPick = audioHints[i]?.pick
+                    audioPick = audioHints[i]?.pick,
+                    tmdb = tmdbRefs[i]
                 )
             )
         }
@@ -267,7 +272,8 @@ object IntentUtils {
                 !it.equals(AUDIO_OVERLAY_HEADER, ignoreCase = true) &&
                 !it.equals(SEGMENTS_HEADER, ignoreCase = true) &&
                 !it.equals(VOICEOVER_PATH_HEADER, ignoreCase = true) &&
-                !it.equals(AUDIO_HEADER, ignoreCase = true)
+                !it.equals(AUDIO_HEADER, ignoreCase = true) &&
+                !it.equals(IDS_HEADER, ignoreCase = true)
         }
     }
 
@@ -304,6 +310,26 @@ object IntentUtils {
             val index = key.toIntOrNull() ?: continue
             val value = obj.optString(key, "")
             if (value.isNotBlank()) result[index] = value
+        }
+        return result
+    }
+
+    /** X-DDD-Ids: {"0":{"tmdb":1396,"type":"tv","season":2,"episode":3},"1":{"tmdb":603,"type":"movie"}} by video_list index. */
+    private fun parseTmdbRefs(headers: Map<String, String>): Map<Int, TmdbRef> {
+        val obj = headerJson(headers, IDS_HEADER) ?: return emptyMap()
+        val result = mutableMapOf<Int, TmdbRef>()
+        for (key in obj.keys()) {
+            val index = key.toIntOrNull() ?: continue
+            val item = obj.optJSONObject(key) ?: continue
+            val id = item.optInt("tmdb").takeIf { it > 0 } ?: continue
+            val season = item.optInt("season", -1)
+            val episode = item.optInt("episode", -1)
+            // A show without its episode is left to the search by name
+            result[index] = when {
+                item.optString("type") == "movie" -> TmdbRef(id)
+                season >= 0 && episode > 0 -> TmdbRef(id, season, episode)
+                else -> continue
+            }
         }
         return result
     }

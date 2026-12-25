@@ -188,6 +188,8 @@ intent.putExtra("video_list.name", titles)
 intent.putParcelableArrayListExtra("video_list.subtitles", subsList)
 ```
 
+`X-DDD-Ids` (in `headers`) — TMDB numbers for "Find subtitles", by `video_list` index: `{"0":{"tmdb":1396,"type":"tv","season":2,"episode":3}}`, for a film `{"tmdb":603,"type":"movie"}`.
+
 #### Playback Result
 When started with `startActivityForResult` and `return_result = true`, the player finishes with `RESULT_OK` and returns:
 

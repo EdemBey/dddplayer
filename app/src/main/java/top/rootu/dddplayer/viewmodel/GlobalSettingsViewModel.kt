@@ -251,6 +251,14 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
         _default3dMode.value = mode
     }
 
+    private val _openSubtitlesKey = MutableLiveData(repository.getOpenSubtitlesApiKey())
+    val openSubtitlesKey: LiveData<String> = _openSubtitlesKey
+
+    fun setOpenSubtitlesKey(key: String) {
+        repository.setOpenSubtitlesApiKey(key)
+        _openSubtitlesKey.value = repository.getOpenSubtitlesApiKey()
+    }
+
     private val _subtitleAutoMode = MutableLiveData(repository.getSubtitleAutoMode())
     val subtitleAutoMode: LiveData<Int> = _subtitleAutoMode
 

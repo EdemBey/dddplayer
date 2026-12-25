@@ -1134,6 +1134,15 @@
                         tools:text="Полные" />
                 </LinearLayout>
 
+                <!-- The user's own OpenSubtitles.com API key, a second source for "Find subtitles" -->
+                <LinearLayout android:id="@+id/item_opensubtitles_key" style="@style/SettingsItemContainer">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">
+                        <TextView style="@style/SettingsItemTitle" android:text="@string/pref_opensubtitles_key" />
+                        <TextView style="@style/SettingsItemDesc" android:text="@string/pref_opensubtitles_key_desc" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/text_opensubtitles_key_value" style="@style/SettingsItemValue" />
+                </LinearLayout>
+
                 <!-- Стиль субтитров (отдельный экран с предпросмотром) -->
                 <LinearLayout android:id="@+id/item_subtitle_style" style="@style/SettingsItemContainer">
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">

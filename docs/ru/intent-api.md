@@ -203,3 +203,5 @@ HLS (`application/vnd.apple.mpegurl`, `application/x-mpegURL`), `application/das
 | `position` | Long | Позиция в мс. При завершении видео равна длительности |
 | `duration` | Long | Длительность в мс |
 | `end_by` | String | `completion` (видео закончилось само; при `return_result` активити закрывается) или `user` |
+
+`X-DDD-Ids` — `{"0":{"tmdb":1396,"type":"tv","season":2,"episode":3},"1":{"tmdb":603,"type":"movie"}}` по индексу элемента в `video_list`: номер TMDB для «Найти субтитры» (`MediaItem.tmdb`). Без него поиск идет по названию. Заголовок из headers удаляется.

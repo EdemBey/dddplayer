@@ -3,6 +3,9 @@ package top.rootu.dddplayer.ui
 import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.app.Dialog
+import androidx.appcompat.app.AlertDialog
+import android.widget.EditText
+import android.text.InputType
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -539,6 +542,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
         textAudioLangValue = findViewById(R.id.text_audio_lang_value)
         itemSubLang = findViewById(R.id.item_sub_lang)
         textSubLangValue = findViewById(R.id.text_sub_lang_value)
+        findViewById<View>(R.id.item_opensubtitles_key).setOnClickListener { showOpenSubtitlesKeyDialog() }
+        val openSubtitlesValue = findViewById<TextView>(R.id.text_opensubtitles_key_value)
+        // The key itself is not shown on a screen others can see
+        settingsViewModel.openSubtitlesKey.observe(this) { openSubtitlesValue.text = if (it.isEmpty()) "—" else "✓" }
         itemSubtitleAuto = findViewById(R.id.item_subtitle_auto)
         textSubtitleAutoValue = findViewById(R.id.text_subtitle_auto_value)
         itemDefault3dMode = findViewById(R.id.item_default_3d_mode)
@@ -1588,6 +1595,20 @@ class GlobalSettingsActivity : AppCompatActivity() {
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, e.message, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun showOpenSubtitlesKeyDialog() {
+        val input = EditText(this).apply {
+            setText(settingsViewModel.openSubtitlesKey.value)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.pref_opensubtitles_key)
+            .setView(input)
+            .setPositiveButton(R.string.save) { _, _ -> settingsViewModel.setOpenSubtitlesKey(input.text.toString()) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showSingleChoiceDialog(title: String, items: List<String>, currentIndex: Int, onSelected: (Int) -> Unit) {

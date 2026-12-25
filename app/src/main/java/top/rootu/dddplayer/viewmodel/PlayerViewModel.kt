@@ -60,6 +60,8 @@ import top.rootu.dddplayer.model.SkipSegment
 import top.rootu.dddplayer.model.StereoInputType
 import top.rootu.dddplayer.model.StereoOutputMode
 import top.rootu.dddplayer.model.SubtitleItem
+import java.io.File
+import top.rootu.dddplayer.logic.SubtitleSearch
 import top.rootu.dddplayer.logic.Chapter
 import top.rootu.dddplayer.logic.ChapterLogic
 import top.rootu.dddplayer.logic.HomeLogic
@@ -138,6 +140,7 @@ data class PlaylistUiState(
 @UnstableApi
 // Пункт "Загрузить из файла" в меню субтитров
 const val SUBTITLE_MENU_LOAD_FILE = "load_file"
+const val SUBTITLE_MENU_FIND = "find_online"
 // Пункт "Своя скорость" в меню скорости
 const val SPEED_MENU_CUSTOM = "custom_speed"
 const val DELAY_MENU_ITEM = "delay"
@@ -2574,7 +2577,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             MenuItem(index.toString(), name, isSelected = index == currentSubtitleIndex || option in extraSubtitles)
         }
         // Пункт загрузки субтитров из файла - в конце списка
-        return tracks + MenuItem(SUBTITLE_MENU_LOAD_FILE, context.getString(R.string.subtitle_load_file))
+        return tracks +
+            MenuItem(SUBTITLE_MENU_FIND, context.getString(R.string.subtitle_find)) +
+            MenuItem(SUBTITLE_MENU_LOAD_FILE, context.getString(R.string.subtitle_load_file))
+    }
+
+    val playingMediaId: String? get() = player?.currentMediaItem?.mediaId
+
+    /** What to search for, null if the video's names say nothing. */
+    fun subtitleQuery(): SubtitleSearch.Query? {
+        val item = _currentPlaylist.value?.firstOrNull { it.uuid == playingMediaId } ?: return null
+        item.tmdb?.let {
+            return SubtitleSearch.Query(item.title.orEmpty(), season = it.season, episode = it.episode, tmdb = it.id)
+        }
+        // A link's last segment is rarely the name ("720.mp4"), a local file's usually is
+        return if (item.uri.scheme?.startsWith("http") == true) SubtitleSearch.query(item.title, item.filename)
+        else SubtitleSearch.query(item.filename, item.title)
+    }
+
+    suspend fun searchSubtitles(query: SubtitleSearch.Query): SubtitleSearch.Result? {
+        val languages = preferredSubtitleLanguages()
+            .ifEmpty { listOf(Locale.getDefault().language) }
+            // Older Android answers with the obsolete codes
+            .map { Locale(it).language.let { code -> mapOf("iw" to "he", "in" to "id")[code] ?: code } }
+            .plus("en")
+            .distinct()
+        val key = repository.getOpenSubtitlesApiKey()
+        return withContext(Dispatchers.IO) { SubtitleSearch.search(query, languages, key) }
+    }
+
+    suspend fun downloadSubtitle(hit: SubtitleSearch.Hit): File? = withContext(Dispatchers.IO) {
+        val dir = File(getApplication<Application>().cacheDir, "subtitles")
+        SubtitleSearch.download(hit, dir, repository.getOpenSubtitlesApiKey())
     }
 
     /**

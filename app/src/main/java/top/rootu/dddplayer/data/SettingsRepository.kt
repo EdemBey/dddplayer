@@ -411,6 +411,17 @@ class SettingsRepository private constructor(context: Context) {
         prefs.edit { putString("torrent_posters", posters.toString()) }
     }
 
+    // --- OpenSubtitles ---
+    // In the TorBox file: that one is already excluded from backups
+    fun getOpenSubtitlesApiKey(): String = torBoxPrefs.getString("opensubtitles_api_key", "")?.trim().orEmpty()
+
+    fun setOpenSubtitlesApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        torBoxPrefs.edit {
+            if (trimmed.isEmpty()) remove("opensubtitles_api_key") else putString("opensubtitles_api_key", trimmed)
+        }
+    }
+
     // --- TorBox ---
     fun getTorBoxApiKey(): String = torBoxPrefs.getString("api_key", "")?.trim().orEmpty()
 

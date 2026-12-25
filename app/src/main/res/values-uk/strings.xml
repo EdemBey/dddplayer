@@ -308,6 +308,14 @@
     <string name="dv_mode_auto">Авто</string>
     <string name="dv_mode_always">HDR10/HLG</string>
     <string name="dv_mode_convert">Dolby Vision (P7 → P8.1)</string>
+    <string name="subtitle_find">Знайти субтитри…</string>
+    <string name="subtitle_searching">Шукаю субтитри…</string>
+    <string name="subtitle_search_empty">Субтитри не знайдено</string>
+    <string name="subtitle_search_failed">Не вдалося знайти субтитри: помилка мережі</string>
+    <string name="subtitle_search_no_title">Не вдалося визначити назву з імені відео</string>
+    <string name="pref_opensubtitles_key">Ключ API OpenSubtitles</string>
+    <string name="pref_opensubtitles_key_desc">Власний ключ з opensubtitles.com (API consumers, з дозволеними анонімними завантаженнями). Без нього субтитри шукаються лише в SubtitleDB</string>
+    <string name="opensubtitles_rejected">OpenSubtitles відмовив: перевірте ключ і денний ліміт</string>
     <string name="subtitle_load_file">Завантажити з файлу…</string>
     <string name="subtitle_unsupported">Непідтримуваний формат субтитрів</string>
     <string name="subtitle_no_file_picker">На пристрої немає системного вибору файлів</string>
