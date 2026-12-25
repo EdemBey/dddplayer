@@ -13,8 +13,6 @@ import android.view.Display
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
-import androidx.media3.decoder.av1.Dav1dLibrary
-import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
@@ -64,6 +62,7 @@ object DeviceInfoCollector {
     )
 
     fun collect(activity: Activity): List<Section> {
+        if (android.os.Build.VERSION.SDK_INT < 23) return listOf(Section("Android ${android.os.Build.VERSION.RELEASE}", listOf("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")))
         val decoders = runCatching { MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder } }
             .onFailure { Log.w(TAG, "Codec list failed", it) }
             .getOrDefault(emptyList())
@@ -190,21 +189,14 @@ object DeviceInfoCollector {
                     parts += DeviceInfoLogic.profileFeatures(mime, caps.profileLevels.map { it.profile })
                     "${info.name} (${parts.joinToString(", ")})"
                 }.toMutableList()
-            if (mime == MimeTypes.VIDEO_AV1 && runCatching { Dav1dLibrary.isAvailable() }.getOrDefault(false)) {
-                items += "dav1d (${activity.getString(R.string.diag_builtin)}, SW)"
-            }
             "$label: " + items.joinToString("; ").ifEmpty { activity.getString(R.string.diag_none) }
         }
 
     private fun audioDecoders(activity: Activity, decoders: List<MediaCodecInfo>): List<String> {
-        val ffmpeg = runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
         return AUDIO_MIMES.map { (mime, label) ->
             val items = decoders.filter { !isDuplicate(it) && it.supportedTypes.any { t -> t.equals(mime, ignoreCase = true) } }
                 .map { "${it.name} (${if (isHardware(it)) "HW" else "SW"})" }
                 .toMutableList()
-            if (ffmpeg && runCatching { FfmpegLibrary.supportsFormat(mime) }.getOrDefault(false)) {
-                items += "FFmpeg (${activity.getString(R.string.diag_builtin)})"
-            }
             "$label: " + items.joinToString("; ").ifEmpty { activity.getString(R.string.diag_none) }
         }
     }

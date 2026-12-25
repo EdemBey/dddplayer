@@ -281,6 +281,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
         setupListeners()
         if (narrow) setupNarrowLayout(savedInstanceState?.getBoolean(STATE_DETAIL) ?: false)
         observeViewModel()
+        // DDD Legacy: nothing behind these (no FFmpeg/dav1d, IEC, frame skipping or releases of its own)
+        listOf(itemDecoder, findViewById<View>(R.id.item_av1_relief), findViewById<View>(R.id.item_audio_decoder),
+            findViewById<View>(R.id.item_speed_fps), findViewById<View>(R.id.item_playback_log), itemHdAudioIec,
+            itemAudioGenerateLfe, itemUpdate, itemUpdateCheck).forEach { it.visibility = View.GONE }
         // После пересоздания (смена языка) пункт из интента повторно не открываем
         handleInitialFocus(if (savedInstanceState == null) intent.getIntExtra("FOCUS_ITEM_ID", 0) else 0)
 
@@ -338,11 +342,11 @@ class GlobalSettingsActivity : AppCompatActivity() {
         icon.contentDescription = if (detail) getString(R.string.close_settings) else null
         if (detail) {
             icon.setImageResource(R.drawable.ic_arrow_back)
-            icon.imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.tv_white))
+            androidx.core.widget.ImageViewCompat.setImageTintList(icon, android.content.res.ColorStateList.valueOf(androidx.core.content.ContextCompat.getColor(this, R.color.tv_white)))
             title.setText(categories[selectedCategory].titleRes)
         } else {
             icon.setImageResource(R.mipmap.ic_launcher_round)
-            icon.imageTintList = null
+            androidx.core.widget.ImageViewCompat.setImageTintList(icon, null)
             title.setText(R.string.pref_title)
             categoryViews[selectedCategory].requestFocus()
         }
@@ -1028,7 +1032,6 @@ class GlobalSettingsActivity : AppCompatActivity() {
             // Форматы и несущая - часть проброса
             val visibility = if (enabled) View.VISIBLE else View.GONE
             itemPassthroughFormats.visibility = visibility
-            itemHdAudioIec.visibility = visibility
             updateAudioOutputDescriptions()
         }
         settingsViewModel.passthroughFormats.observe(this) { updateAudioOutputDescriptions() }

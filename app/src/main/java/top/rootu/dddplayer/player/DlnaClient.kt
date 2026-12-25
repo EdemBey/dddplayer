@@ -8,10 +8,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import top.rootu.dddplayer.logic.DlnaEntry
 import top.rootu.dddplayer.logic.DlnaLogic
 import top.rootu.dddplayer.logic.DlnaServer
@@ -92,7 +92,7 @@ class DlnaClient(context: Context) {
         try {
             client.newCall(Request.Builder().url(location).build()).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                DlnaLogic.parseDeviceDescription(response.body.string(), location)
+                DlnaLogic.parseDeviceDescription(response.body()!!.string(), location)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Device description failed for $location: ${e.message}")
@@ -117,8 +117,8 @@ class DlnaClient(context: Context) {
         try {
             var start = 0
             while (true) {
-                val body = DlnaLogic.browseRequest(objectId, start, PAGE_SIZE)
-                    .toRequestBody("text/xml; charset=\"utf-8\"".toMediaType())
+                val body = RequestBody.create(
+                    MediaType.parse("text/xml; charset=\"utf-8\""), DlnaLogic.browseRequest(objectId, start, PAGE_SIZE))
                 val request = Request.Builder()
                     .url(server.controlUrl)
                     .header("SOAPACTION", DlnaLogic.BROWSE_ACTION)
@@ -126,7 +126,7 @@ class DlnaClient(context: Context) {
                     .build()
                 val page = http.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext null
-                    DlnaLogic.parseBrowseResponse(response.body.string())
+                    DlnaLogic.parseBrowseResponse(response.body()!!.string())
                 } ?: return@withContext null
                 result.addAll(page.entries)
                 start += PAGE_SIZE

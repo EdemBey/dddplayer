@@ -10,8 +10,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.asResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 
 @RunWith(RobolectricTestRunner::class)
@@ -119,10 +117,10 @@ class UrlQualityLoaderTest {
                 .body(body).build()
         }.build())
         val big = "x".repeat((UrlQualityLoader.MAX_BODY_BYTES + 1).toInt())
-        assertEquals("{}", loaderAnswering("{}".toResponseBody()).fetch("https://x/a"))
+        assertEquals("{}", loaderAnswering(ResponseBody.create(null, "{}")).fetch("https://x/a"))
         // Ссылка на видео по ошибке: не читаем гигабайты в память — ни с известной длиной, ни без нее (chunked)
-        assertNull(loaderAnswering(big.toResponseBody()).fetch("https://x/b"))
-        assertNull(loaderAnswering(Buffer().writeUtf8(big).asResponseBody(null, -1)).fetch("https://x/c"))
-        assertEquals("{}", loaderAnswering(Buffer().writeUtf8("{}").asResponseBody(null, -1)).fetch("https://x/d"))
+        assertNull(loaderAnswering(ResponseBody.create(null, big)).fetch("https://x/b"))
+        assertNull(loaderAnswering(ResponseBody.create(null, -1, Buffer().writeUtf8(big))).fetch("https://x/c"))
+        assertEquals("{}", loaderAnswering(ResponseBody.create(null, -1, Buffer().writeUtf8("{}"))).fetch("https://x/d"))
     }
 }

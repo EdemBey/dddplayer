@@ -58,6 +58,7 @@ class UhdHelper(private val mContext: Context) {
         }
 
         fun getCurrentMode(context: Context): Mode? {
+            if (android.os.Build.VERSION.SDK_INT < 23) return null
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             val display = dm.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
             val mode = display.mode
@@ -142,12 +143,14 @@ class UhdHelper(private val mContext: Context) {
     }
 
     fun getCurrentMode(): Mode? {
+        if (android.os.Build.VERSION.SDK_INT < 23) return null
         val display = mDisplayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
         val mode = display.mode
         return mInternalDisplay.getModeInstance(mode.modeId, mode.physicalWidth, mode.physicalHeight, mode.refreshRate)
     }
 
     fun getSupportedModes(): Array<Mode> {
+        if (android.os.Build.VERSION.SDK_INT < 23) return emptyArray()
         val display = mDisplayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return emptyArray()
         return display.supportedModes.map {
             mInternalDisplay.getModeInstance(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate)

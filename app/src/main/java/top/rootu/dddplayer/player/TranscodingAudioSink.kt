@@ -283,8 +283,6 @@ internal class TranscodingAudioSink(
 
     override fun pause() = delegate.pause()
 
-    override fun getAudioTrackBufferSizeUs(): Long = delegate.getAudioTrackBufferSizeUs()
-
     override fun setListener(listener: AudioSink.Listener) = delegate.setListener(listener)
 
     override fun setPlayerId(playerId: PlayerId?) = delegate.setPlayerId(playerId)

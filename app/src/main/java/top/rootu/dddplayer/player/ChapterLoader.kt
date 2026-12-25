@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  */
 class ChapterLoader {
 
-    private val client = OkHttpClient.Builder()
+    private val client = top.rootu.dddplayer.utils.LegacyTls.apply(OkHttpClient.Builder())
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         // A dead TorBox node must not keep the chapter request alive for tens
@@ -156,9 +156,9 @@ class ChapterLoader {
             client.newCall(builder.build()).execute().use { response ->
                 // A server that ignores Range returns the whole file; that is only
                 // usable when the request started at zero.
-                if (response.code != 206 && !(response.code == 200 && offset == 0L)) return null
-                val body = response.body ?: return null
-                val total = if (response.code == 206) {
+                if (response.code() != 206 && !(response.code() == 200 && offset == 0L)) return null
+                val body = response.body()!! ?: return null
+                val total = if (response.code() == 206) {
                     response.header("Content-Range")
                         ?.substringAfterLast('/')
                         ?.toLongOrNull()

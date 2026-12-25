@@ -32,7 +32,7 @@ class UrlQualityLoader(private val client: OkHttpClient = defaultClient()) {
         private const val TAG = "DDDQuality"
         const val MAX_BODY_BYTES = 2L * 1024 * 1024
 
-        private fun defaultClient() = OkHttpClient.Builder()
+        private fun defaultClient() = top.rootu.dddplayer.utils.LegacyTls.apply(OkHttpClient.Builder())
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
@@ -74,11 +74,11 @@ class UrlQualityLoader(private val client: OkHttpClient = defaultClient()) {
             val request = Request.Builder().url(descriptorUrl).get().build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.d(TAG, "HTTP ${response.code} for $descriptorUrl")
+                    Log.d(TAG, "HTTP ${response.code()} for $descriptorUrl")
                     return null
                 }
                 // Ответ — небольшой JSON; ссылка на само видео по ошибке не должна читаться в память целиком
-                if (response.body.contentLength() > MAX_BODY_BYTES) return null
+                if (response.body()!!.contentLength() > MAX_BODY_BYTES) return null
                 val body = response.peekBody(MAX_BODY_BYTES + 1)
                 if (body.contentLength() > MAX_BODY_BYTES) null else body.string()
             }

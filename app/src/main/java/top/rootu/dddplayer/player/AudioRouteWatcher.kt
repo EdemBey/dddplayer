@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -32,7 +33,8 @@ internal class AudioRouteWatcher(context: Context, private val onVoiceModeEnded:
         }
     }
 
-    private val deviceCallback = object : AudioDeviceCallback() {
+    // Android 6+: the class does not exist before, and creating it there crashes the player
+    private val deviceCallback = if (Build.VERSION.SDK_INT < 23) null else object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = logDevices("added", addedDevices)
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = logDevices("removed", removedDevices)
@@ -43,14 +45,14 @@ internal class AudioRouteWatcher(context: Context, private val onVoiceModeEnded:
         running = true
         lastMode = audioManager.mode
         handler.postDelayed(poll, POLL_INTERVAL_MS)
-        runCatching { audioManager.registerAudioDeviceCallback(deviceCallback, handler) }
+        deviceCallback?.let { audioManager.registerAudioDeviceCallback(it, handler) }
     }
 
     fun stop() {
         if (!running) return
         running = false
         handler.removeCallbacks(poll)
-        runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
+        deviceCallback?.let { audioManager.unregisterAudioDeviceCallback(it) }
     }
 
     private fun checkMode() {

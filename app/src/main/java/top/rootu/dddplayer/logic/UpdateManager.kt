@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.logic
 
+import top.rootu.dddplayer.BuildConfig
 import android.content.Context
 import android.content.Intent
 import android.os.Environment
@@ -32,10 +33,11 @@ class UpdateManager(private val context: Context) {
      * мог отличить "нет обновлений" от "не удалось проверить".
      */
     suspend fun checkForUpdates(currentVersionName: String?): UpdateInfo? = withContext(Dispatchers.IO) {
+        if (BuildConfig.VERSION_CODE > 0) return@withContext null // DDD Legacy: the releases are the main app\'s, Android 6+
         val request = Request.Builder().url(repoUrl).build()
         val json = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            response.body.string()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+            response.body()!!.string()
         }
 
         val releases = JSONArray(json)
@@ -65,8 +67,8 @@ class UpdateManager(private val context: Context) {
         try {
             val request = Request.Builder().url(url).build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                val body = response.body
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code()}")
+                val body = response.body()!!
                 val totalLength = body.contentLength()
 
                 body.byteStream().use { inputStream ->

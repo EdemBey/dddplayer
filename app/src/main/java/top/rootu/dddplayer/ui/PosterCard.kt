@@ -4,7 +4,7 @@ import android.net.Uri
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
-import coil.dispose
+import coil.clear
 import coil.load
 import top.rootu.dddplayer.R
 
@@ -32,7 +32,7 @@ object PosterCard {
         badge.text = numberText
 
         // Очищаем слушатели предыдущего запроса (вьюхи переиспользуются)
-        poster.dispose()
+        poster.clear()
         showFallback(poster, placeholder, badge, isSingleVideo)
         if (posterUri == null) return
 

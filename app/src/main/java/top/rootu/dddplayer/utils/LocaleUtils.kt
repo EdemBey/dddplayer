@@ -24,7 +24,7 @@ object LocaleUtils {
             "und" -> context.getString(R.string.track_unknown) // "undetermined"
             "" -> context.getString(R.string.pref_language_track_default) // Пустая строка тоже означает "по умолчанию"
             else -> {
-                val locale = Locale.forLanguageTag(langCode)
+                val locale = androidx.core.os.LocaleListCompat.forLanguageTags(langCode)[0] ?: Locale(langCode)
 
                 // Получаем "родное" название, например "Русский"
                 val nativeName = locale.getDisplayName(locale).replaceFirstChar {

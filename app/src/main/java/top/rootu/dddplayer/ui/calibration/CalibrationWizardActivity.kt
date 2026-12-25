@@ -386,7 +386,8 @@ class CalibrationWizardActivity : AppCompatActivity(), OnSurfaceReadyListener {
             panel.adjust.setOnClickListener { hideCard() }
             panel.next.setOnClickListener { nextStep() }
             // В VR текст прокручивается одинаково для обоих глаз
-            panel.scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            panel.scroll.viewTreeObserver.addOnScrollChangedListener {
+                val scrollY = panel.scroll.scrollY
                 panels.forEach { other -> if (other !== panel && other.scroll.scrollY != scrollY) other.scroll.scrollTo(0, scrollY) }
             }
             if (i > 0) {

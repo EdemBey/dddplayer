@@ -55,14 +55,15 @@ android {
 
     defaultConfig {
         applicationId = "io.github.edembey.dddplayer"
-        minSdk = 23
+        minSdk = 19
+        multiDexEnabled = true
         targetSdk = 34
         versionCode = gitVersionCode
         versionName = gitVersionName
         // Выводим в консоль при сборке
         println("Building Version: $versionName ($versionCode)")
 
-        vectorDrawables.useSupportLibrary = true
+        vectorDrawables.useSupportLibrary = false // Android 4.4 cannot draw vectors: the build makes PNGs
     }
 
     buildFeatures {
@@ -96,6 +97,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
+        isCoreLibraryDesugaringEnabled = true
     }
     testOptions {
         unitTests {
@@ -126,6 +128,8 @@ kotlin {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation("androidx.multidex:multidex:2.0.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.leanback)
     implementation(libs.androidx.appcompat)
@@ -134,11 +138,7 @@ dependencies {
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.okhttp)
     implementation(libs.smbj)
-    implementation(libs.libtorrent4j)
-    implementation(libs.libtorrent4j.android.arm)
-    implementation(libs.libtorrent4j.android.arm64)
-    implementation(libs.libtorrent4j.android.x86)
-    implementation(libs.libtorrent4j.android.x64)
+    implementation(libs.conscrypt) // TLS 1.2 and AES-GCM for Android 4.4
 
     // Media3 dependencies
     implementation(libs.media3.exoplayer)
@@ -154,23 +154,28 @@ dependencies {
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.exoplayer.smoothstreaming)
     implementation(libs.media3.exoplayer.rtsp)
-    // Локальные AAR (Декодеры audio и AV1)
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
     // Room Database
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.ui.graphics)
     ksp(libs.androidx.room.compiler)
 
     // Для загрузки изображений
     implementation(libs.coil)
 
     // поиск утечек
-    debugImplementation(libs.leakcanary.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+}
+
+configurations.all {
+    resolutionStrategy.force("com.squareup.okhttp3:okhttp:3.12.13")
+}
+
+// Robolectric brings its own Conscrypt for the JVM; the Android one has no native library there
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
 }

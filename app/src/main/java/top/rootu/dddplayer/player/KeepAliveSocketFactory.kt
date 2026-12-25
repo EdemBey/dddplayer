@@ -46,6 +46,7 @@ class KeepAliveSocketFactory(private val delegate: SocketFactory = getDefault())
      * а с Android 10 (API 29) fromSocket делает копию, ее закрываем.
      */
     private fun setKeepAliveIntervals(socket: Socket) {
+        if (Build.VERSION.SDK_INT < 21) return // android.system.Os came with 5.0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ParcelFileDescriptor.fromSocket(socket)?.use { setIntervals(it.fileDescriptor) }
         } else {

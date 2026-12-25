@@ -171,7 +171,7 @@ class AudioOverlay(
             val json = try {
                 okHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
                     if (!response.isSuccessful) return@launch
-                    response.body.string()
+                    response.body()!!.string()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "skip-times failed: $url", e)

@@ -53,8 +53,6 @@ object StereoTypeDetector {
             when (format.stereoMode) {
                 C.STEREO_MODE_LEFT_RIGHT -> return StereoInputType.SIDE_BY_SIDE
                 C.STEREO_MODE_TOP_BOTTOM -> return StereoInputType.TOP_BOTTOM
-                C.STEREO_MODE_INTERLEAVED_LEFT_PRIMARY,
-                C.STEREO_MODE_INTERLEAVED_RIGHT_PRIMARY -> return StereoInputType.INTERLACED
                 else -> {}
             }
         }
