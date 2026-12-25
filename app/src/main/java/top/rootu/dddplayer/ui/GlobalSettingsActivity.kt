@@ -1251,6 +1251,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
             }
         }
         updateViewModel.downloadProgress.observe(this) { updateDownloadProgress(it) }
+        updateViewModel.toastMessage.observe(this) {
+            if (it != null) {
+                Toast.makeText(this, it, Toast.LENGTH_LONG).show()
+                updateViewModel.clearToast()
+            }
+        }
     }
 
     /**
@@ -1650,14 +1656,14 @@ class GlobalSettingsActivity : AppCompatActivity() {
     }
 
     private fun updateDownloadProgress(percent: Int) {
+        if (percent !in 0..99) { // done or failed
+            updateDialog?.dismiss()
+            return
+        }
         val progress = updateDialog?.findViewById<ProgressBar>(R.id.update_progress)
         val status = updateDialog?.findViewById<TextView>(R.id.update_status)
         progress?.progress = percent
         status?.text = getString(R.string.update_loading, percent)
-
-        if (percent >= 100) {
-            updateDialog?.dismiss()
-        }
     }
 
     private fun updateUpdateUI() {
