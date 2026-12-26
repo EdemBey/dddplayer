@@ -2239,8 +2239,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val matched = if (durationMs <= 0) emptyList() else SkipSegmentsLogic.mergeByType(aniskip.map { url ->
                     urlQualityLoader.fetch(url)?.let { SkipSegmentsLogic.parseAniSkipMatching(it, durationMs) }.orEmpty()
                 })
-                // Адреса по порядку, до первого ответа с опенингом, иначе первый непустой (например, TheIntroDB, затем IntroDB)
-                val list = SkipSegmentsLogic.firstNonEmpty(urls) { url ->
+                // Addresses in order up to the first with an opening; a later one only adds missing types
+                val list = SkipSegmentsLogic.fromUrls(urls) { url ->
                     urlQualityLoader.fetch(SkipSegmentsLogic.urlWithDuration(url, durationMs))
                         ?.let { SkipSegmentsLogic.parse(it, durationMs) }.orEmpty()
                 }
