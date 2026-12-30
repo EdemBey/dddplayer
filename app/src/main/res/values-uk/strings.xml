@@ -106,6 +106,7 @@
     <string name="error_copied">Подробиці помилки скопійовано</string>
     <string name="error_hint_content_source">Застосунок, через який відкрито файл (файловий менеджер, SMB-клієнт), не зміг віддати дані. Такі застосунки часто віддають файл без перемотування, а MP4 з індексом у кінці так не відкрити. Спробуйте інший файловий менеджер або перепакуйте файл із faststart.</string>
     <string name="error_video_decoder">Помилка відеодекодера.\nВідтворюється тільки аудіо.</string>
+    <string name="error_video_decoder_hw_only">HW не грає це відео.\nВиберіть декодер «Авто».</string>
     <string name="quality_switch_failed">Якість %1$s не запустилася, повернулася %2$s</string>
     <string name="error_audio_disabled">Помилка аудіо. Звук вимкнено.\n%s</string>
     <string name="error_audio_disabled_hint">Помилка аудіо. Звук вимкнено.\nСпробуйте іншу доріжку.\n%s</string>
@@ -122,12 +123,13 @@
     <string name="pref_title">Глобальні налаштування</string>
     <string name="exit">Вихід</string>
     <string name="pref_general_header">Відтворення</string>
-    <string name="pref_video_decoder">Декодер відео (AV1)</string>
+    <string name="pref_video_decoder">Декодер відео</string>
     <string name="pref_audio_decoder">Декодер аудіо (FFmpeg)</string>
-    <string name="decoder_video_prefer_device">Спочатку декодери пристрою, вбудований AV1 (dav1d) — запасний</string>
-    <string name="decoder_video_prefer_app">Спочатку вбудований AV1 (dav1d), потім декодери пристрою</string>
+    <string name="decoder_video_prefer_device">Спочатку декодери пристрою, вбудовані (AV1, MPEG-2, VC-1, XviD) — запасні</string>
+    <string name="decoder_video_prefer_app">Спочатку вбудовані (AV1, MPEG-2, VC-1, XviD), потім декодери пристрою</string>
     <string name="decoder_audio_prefer_device">Спочатку декодери пристрою, вбудований FFmpeg — запасний</string>
     <string name="decoder_audio_prefer_app">Спочатку вбудований FFmpeg, потім декодери пристрою</string>
+    <string name="decoder_video_auto">Авто (HW+)</string>
     <string name="decoder_only_device">Тільки декодери пристрою</string>
     <string name="pref_audio_decoder_sw_desc">Кодеки FFmpeg: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Автоматично відкривати невелике вікно з відео під час згортання застосунку, коли триває відтворення.</string>
@@ -730,4 +732,8 @@
     <string name="memory_up_to_mb">до %d МБ</string>
     <string name="memory_auto_up_to_mb">Авто, до %d МБ</string>
     <string name="seek_unavailable">У цьому файлі перемотування неможливе</string>
+    <string name="disc_encrypted">Диск захищено від копіювання (AACS або CSS), такі диски не підтримуються</string>
+    <string name="disc_no_film">На диску не знайдено фільм</string>
+    <string name="disc_no_ranges">Сервер не дає читати образ із середини, тому диск не відтворити</string>
+    <string name="disc_no_external_subtitles">Зовнішні субтитри для цього диска не підтримуються</string>
 </resources>

@@ -12,33 +12,34 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /**
- * MPEG-4 Part 2 on the bundled FFmpeg (ffmpeg/jni/ffmpeg_video_jni.cc in libffmpegJNI, the caller loads it).
+ * MPEG-4 Part 2, MPEG-2 and VC-1 on the bundled FFmpeg (ffmpeg/jni/ffmpeg_video_jni.cc in libffmpegJNI, the caller loads it).
  * shortcut: the last frame of a stream with B-frames is not shown (SimpleDecoder has no drain at the end),
  * write a full Decoder if someone needs it.
  */
 @Suppress("UNCHECKED_CAST") // SimpleDecoder wants arrays of nulls and fills them itself
 @UnstableApi
-class Mpeg4VideoDecoder private constructor(
+class FfmpegVideoDecoder private constructor(
+    codec: String,
     extraData: ByteArray?,
     outputs: Array<VideoDecoderOutputBuffer>
 ) : SimpleDecoder<DecoderInputBuffer, VideoDecoderOutputBuffer, DecoderException>(
     arrayOfNulls<DecoderInputBuffer>(INPUT_BUFFERS) as Array<DecoderInputBuffer>, outputs
 ) {
-    constructor(extraData: ByteArray?) : this(
-        extraData, arrayOfNulls<VideoDecoderOutputBuffer>(OUTPUT_BUFFERS) as Array<VideoDecoderOutputBuffer>
+    constructor(codec: String, extraData: ByteArray?) : this(
+        codec, extraData, arrayOfNulls<VideoDecoderOutputBuffer>(OUTPUT_BUFFERS) as Array<VideoDecoderOutputBuffer>
     )
 
     // SimpleDecoder reorders its array, so keep our own list to free the frames left at release
     private val allOutputs = outputs.toList()
     private val timestamps = FrameTimestamps()
-    private var handle = nativeInit(extraData)
+    private var handle = nativeInit(codec, extraData)
     private var packetsWithoutFrame = 0
     private var hasFrames = false
 
     init {
         if (handle == 0L) {
             super.release()
-            throw DecoderException("Failed to initialize FFmpeg MPEG-4 decoder")
+            throw DecoderException("Failed to initialize FFmpeg video decoder")
         }
     }
 
@@ -66,7 +67,7 @@ class Mpeg4VideoDecoder private constructor(
             outputBuffer.shouldBeSkipped = true
             // Damaged places are skipped, but a stream that gives nothing at all would load forever
             return if (!hasFrames && ++packetsWithoutFrame > MAX_PACKETS_WITHOUT_FRAME) {
-                DecoderException("No frames in MPEG-4 stream")
+                DecoderException("No frames in the video stream")
             } else null
         }
         hasFrames = true
@@ -82,7 +83,7 @@ class Mpeg4VideoDecoder private constructor(
 
     fun renderToSurface(outputBuffer: VideoDecoderOutputBuffer, surface: Surface) {
         if (!nativeRender(handle, outputBuffer.decoderPrivate, surface)) {
-            throw DecoderException("Failed to render MPEG-4 frame to surface")
+            throw DecoderException("Failed to render a frame to surface")
         }
     }
 
@@ -103,7 +104,7 @@ class Mpeg4VideoDecoder private constructor(
         buffer.decoderPrivate = 0
     }
 
-    private external fun nativeInit(extraData: ByteArray?): Long
+    private external fun nativeInit(codec: String, extraData: ByteArray?): Long
     private external fun nativeDecode(handle: Long, data: ByteBuffer, size: Int): Long
     private external fun nativeGetDelay(handle: Long): Int
     private external fun nativeFlush(handle: Long)
@@ -114,7 +115,7 @@ class Mpeg4VideoDecoder private constructor(
     private external fun nativeRender(handle: Long, frame: Long, surface: Surface): Boolean
 
     companion object {
-        const val NAME = "ffmpegMpeg4"
+        const val NAME = "ffmpegVideo"
         private const val MAX_PACKETS_WITHOUT_FRAME = 100
         private const val INPUT_BUFFERS = 4
         private const val OUTPUT_BUFFERS = 4

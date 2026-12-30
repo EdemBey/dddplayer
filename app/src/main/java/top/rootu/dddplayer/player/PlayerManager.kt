@@ -71,6 +71,8 @@ import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.DvdPsExtractor
+import androidx.media3.extractor.ts.PsExtractor
 import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +89,9 @@ import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.logic.AudioBufferLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
+import top.rootu.dddplayer.disc.DiscKind
+import top.rootu.dddplayer.logic.Chapter
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.DolbyVisionLogic
 import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.logic.M3uParser
@@ -125,6 +130,10 @@ private const val TEXT_RENDERER_COUNT = 16
 private const val TORRENT_POSTER_TIMEOUT_MS = 60_000L
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
 private const val AUDIO_REFRESH_DELAY_MS = 300L
+private const val TS_SEARCH_BYTES = 5000 * TsExtractor.TS_PACKET_SIZE
+
+/** Other names of VC-1 decoders, besides the one Media3 asks for. */
+private val VC1_NAMES = listOf("video/vc1", "video/x-ms-vc1")
 
 // Счетчик для уникальных ID MediaSession (общий для всех экземпляров PlayerManager в процессе)
 private val sessionCounter = AtomicInteger()
@@ -224,6 +233,8 @@ class PlayerManager(
     var onTunnelingChanged: ((Boolean) -> Unit)? = null
     // "Стоп" извне (карточка "Сейчас играет" на Android TV, пульт, ассистент): закрываем плеер, а не замираем на кадре
     var onStopRequested: (() -> Unit)? = null
+    /** External subtitles are not shown with this disc. Called on the playback thread. */
+    var onDiscSubtitlesSkipped: (() -> Unit)? = null
 
     /**
      * Звук идет на HDMI битстримом. Такой выход в системе один: плеер в фоне держит его,
@@ -395,9 +406,12 @@ class PlayerManager(
             DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS or
             DefaultTsPayloadReaderFactory.FLAG_IGNORE_SPLICE_INFO_STREAM
 
+    // Every frame on a disc has a delimiter: detecting frames by their slices too would cut each one into two samples
+    private val blurayExtractorFlags = tsExtractorFlags and DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS.inv()
+
     private val defaultExtractorsFactory = DefaultExtractorsFactory()
         .setTsExtractorFlags(tsExtractorFlags)
-        .setTsExtractorTimestampSearchBytes(5000 * TsExtractor.TS_PACKET_SIZE)
+        .setTsExtractorTimestampSearchBytes(TS_SEARCH_BYTES)
         .setMp4ExtractorFlags(
             Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES or
                     Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES_H265
@@ -414,13 +428,27 @@ class PlayerManager(
     @Volatile
     private var stripHdr10Plus = false
 
+    private val discChaptersByUri = ConcurrentHashMap<String, List<Chapter>>()
+
+    /** Files copied from discs: the stock extractors mix the audio tracks of a VOB and do not know M2TS at all. */
+    private fun withDiscFormats(extractors: Array<Extractor>): Array<Extractor> {
+        val subtitles = DefaultSubtitleParserFactory()
+        return extractors.flatMap { extractor ->
+            when (extractor.underlyingImplementation) {
+                is PsExtractor -> listOf(DvdPsExtractor(subtitles), extractor)
+                is TsExtractor -> listOf(BlurayTsExtractor(subtitles, blurayExtractorFlags, TS_SEARCH_BYTES), extractor)
+                else -> listOf(extractor)
+            }
+        }.toTypedArray()
+    }
+
     private val extractorsFactory = object : ExtractorsFactory {
         override fun createExtractors(): Array<Extractor> =
-            wrapAviAudio(wrapHdr10Plus(wrapDovi(defaultExtractorsFactory.createExtractors())), canJump = false)
+            wrapAviAudio(wrapHdr10Plus(wrapDovi(withDiscFormats(defaultExtractorsFactory.createExtractors()))), canJump = false)
 
         override fun createExtractors(uri: android.net.Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
             canJump(uri, responseHeaders).let { canJump ->
-                val extractors = defaultExtractorsFactory.createExtractors(uri, responseHeaders)
+                val extractors = withDiscFormats(defaultExtractorsFactory.createExtractors(uri, responseHeaders))
                 for (i in extractors.indices) extractors[i] = SeekableExtractor.wrap(extractors[i], canJump)
                 wrapAviAudio(wrapHdr10Plus(wrapDovi(extractors)), canJump)
             }.let { extractors ->
@@ -476,7 +504,7 @@ class PlayerManager(
         if (!stripHdr10Plus) return extractors
         return Array(extractors.size) { i ->
             when (extractors[i].underlyingImplementation) {
-                is MatroskaExtractor, is Mp4Extractor, is FragmentedMp4Extractor, is TsExtractor ->
+                is MatroskaExtractor, is Mp4Extractor, is FragmentedMp4Extractor, is TsExtractor, is BlurayTsExtractor ->
                     Hdr10PlusExtractorWrapper(extractors[i])
                 else -> extractors[i]
             }
@@ -516,7 +544,9 @@ class PlayerManager(
             MediaCodecUtil.getDecoderInfos(mime, false, false).map { it.name }
         } catch (_: MediaCodecUtil.DecoderQueryException) {
             emptyList()
-        } + if (Mpeg4VideoRenderer.supports(mime)) listOf(Mpeg4VideoDecoder.NAME) else emptyList()
+        } + if (FfmpegVideoRenderer.supports(mime) &&
+            settingsRepo.getFfmpegVideoPriority() != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+        ) listOf(FfmpegVideoDecoder.NAME) else emptyList()
         if (!TrackLogic.canExcludeFailedDecoder(codecName, available, failedVideoDecoders)) return false
         failedVideoDecoders.add(codecName!!)
         return true
@@ -541,7 +571,7 @@ class PlayerManager(
             else -> false
         }
         currentMapDvToHevc = mapDvToHevc
-        val mediaCodecSelector = if (mapDvToHevc) {
+        val deviceDecoders = if (mapDvToHevc) {
             MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 var finalMimeType = mimeType
 
@@ -567,6 +597,7 @@ class PlayerManager(
         } else {
             MediaCodecSelector.DEFAULT
         }
+        val mediaCodecSelector = deviceDecoders.withVc1Names()
 
         val trackSelector = DefaultTrackSelector(appContext)
         val parametersBuilder = trackSelector.buildUponParameters()
@@ -641,15 +672,24 @@ class PlayerManager(
                         out[i] = renderer
                     }
                 }
+                val priority = settingsRepo.getFfmpegVideoPriority()
+                if (priority != EXTENSION_RENDERER_MODE_OFF) {
+                    // Of the renderers that can play a video equally well the first one is taken
+                    out.add(
+                        if (priority == EXTENSION_RENDERER_MODE_PREFER) start else out.size,
+                        FfmpegVideoRenderer(
+                            allowedVideoJoiningTimeMs, eventHandler, eventListener,
+                            DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
+                        ) { mime ->
+                            priority == EXTENSION_RENDERER_MODE_ON && mime != MimeTypes.VIDEO_MP4V &&
+                                runCatching { mediaCodecSelector.getDecoderInfos(mime, false, false).any { !it.softwareOnly } }
+                                    .getOrDefault(false)
+                        }
+                    )
+                }
                 // Стандартный рендерер заменяем своим с теми же параметрами (как в DefaultRenderersFactory):
                 // подмена DV на HEVC только для профилей с совместимым слоем HEVC и пересоздание декодера
                 // HiSilicon при смене поверхности (иначе зеленый экран после настроек), см. PlayerVideoRenderer
-                out.add(
-                    Mpeg4VideoRenderer(
-                        allowedVideoJoiningTimeMs, eventHandler, eventListener,
-                        DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY
-                    )
-                )
                 val index = (start until out.size).firstOrNull { out[it] is MediaCodecVideoRenderer } ?: return
                 out[index] = PlayerVideoRenderer(
                     MediaCodecVideoRenderer.Builder(context)
@@ -992,7 +1032,7 @@ class PlayerManager(
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long
             ) {
-                softwareVideoDecoder = decoderName.contains("dav1d") || decoderName == Mpeg4VideoDecoder.NAME
+                softwareVideoDecoder = decoderName.contains("dav1d") || decoderName == FfmpegVideoDecoder.NAME
             }
 
             // Not at decoder init: a software decoder that never draws would get a new surface and a retry forever
@@ -1133,8 +1173,10 @@ class PlayerManager(
                 ?: MediaFormatHelper.getVideoMimeType(uriStr.toUri())
             val keyframeListener = keyframeListener(exoItem.localConfiguration?.uri)
             val dataSourceFactory = dataSourceFactories.getOrPut(headers) { createParsingDataSourceFactory(headers) }
+            val isDisc = DiscLogic.isDisc(exoItem.localConfiguration?.uri?.scheme, exoItem.localConfiguration?.uri?.lastPathSegment)
             // Фабрика HLS своя у каждого элемента: кадры для превью помечаются его адресом
             val chunkedSource = when {
+                isDisc -> null
                 mimeType == MimeTypes.APPLICATION_M3U8 -> HlsMediaSource.Factory(dataSourceFactory)
                     .setExtractorFactory(keyframeListener?.let { TapHlsExtractorFactory(hlsExtractorFactory, it) } ?: hlsExtractorFactory)
                     .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
@@ -1148,7 +1190,7 @@ class PlayerManager(
                 else -> null
             }
 
-            if (chunkedSource != null) {
+            if (isDisc || chunkedSource != null) {
                 // HlsMediaSource.Factory, в отличие от DefaultMediaSourceFactory, не подключает внешние
                 // субтитры из MediaItem: добавляем их сами, как это делает DefaultMediaSourceFactory
                 val subSources = exoItem.localConfiguration?.subtitleConfigurations.orEmpty().mapNotNull { sub ->
@@ -1173,7 +1215,8 @@ class PlayerManager(
                         .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
                         .createMediaSource(Media3MediaItem.fromUri(sub.uri))
                 }
-                if (subSources.isEmpty()) chunkedSource
+                if (chunkedSource == null) discSource(exoItem, dataSourceFactory, subSources)
+                else if (subSources.isEmpty()) chunkedSource
                 else MergingMediaSource(chunkedSource, *subSources.toTypedArray())
             } else {
                 defaultFactories.getOrPut(headers) {
@@ -1184,6 +1227,43 @@ class PlayerManager(
             }
         }
     }
+
+    /** Some devices list their VC-1 decoder under another name, and it would be taken for missing. */
+    private fun MediaCodecSelector.withVc1Names() = MediaCodecSelector { mimeType, secure, tunneling ->
+        val found = getDecoderInfos(mimeType, secure, tunneling)
+        if (found.isNotEmpty() || mimeType != MimeTypes.VIDEO_VC1) found
+        else VC1_NAMES.flatMap { getDecoderInfos(it, secure, tunneling) }
+    }
+
+    private fun discSource(item: Media3MediaItem, dataSourceFactory: DataSource.Factory, subtitles: List<MediaSource>) = DiscMediaSource(
+        item, dataSourceFactory,
+        { title ->
+            ExtractorsFactory {
+                val subtitles = DefaultSubtitleParserFactory()
+                wrapHdr10Plus(
+                    arrayOf(
+                        when (title.kind) {
+                            DiscKind.BLURAY -> BlurayTsExtractor(
+                                subtitles, blurayExtractorFlags, TS_SEARCH_BYTES, title.audio + title.subtitles
+                            )
+                            DiscKind.DVD -> DvdPsExtractor(subtitles, title.audio + title.subtitles, title.palette)
+                        }
+                    )
+                )
+            }
+        },
+        loadErrorHandlingPolicy,
+        DiscMediaSource.Messages(
+            appContext.getString(R.string.disc_encrypted), appContext.getString(R.string.disc_no_film),
+            appContext.getString(R.string.disc_no_ranges)
+        ),
+        subtitles, { onDiscSubtitlesSkipped?.invoke() }
+    ) { uri, title ->
+        discChaptersByUri[uri.toString()] = title.chaptersUs.map { Chapter(it / 1000, "") }
+    }
+
+    /** Chapters of a disc that has been opened, null for other videos. */
+    fun discChapters(uri: String): List<Chapter>? = discChaptersByUri[uri]
 
     private fun initLoudnessEnhancer(audioSessionId: Int) {
         try {
@@ -1810,6 +1890,7 @@ class PlayerManager(
             onAudioOutputFormatChanged = null
             onTunnelingChanged = null
             onStopRequested = null
+            onDiscSubtitlesSkipped = null
             iecSink = null
         }
     }

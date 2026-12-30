@@ -27,7 +27,7 @@
     The audio badge shows the track and the output format (`AC3 5.1 > AC3 5.1` — passthrough, `> PCM` — the player decodes);
   - `DefaultRenderersFactory`: priority of extension decoders separately for video (`video_decoder_priority`, AV1) and audio
     (`audio_decoder_priority`, ffmpeg) — passed to `buildVideoRenderers`/`buildAudioRenderers`,
-    `enableDecoderFallback`. MPEG-4 Part 2 (XviD/DivX) uses the hardware decoder, and without one, or when it fails, the built-in FFmpeg (`Mpeg4VideoRenderer`): Android's software decoder knows only Simple Profile and is skipped. dav1d runs as `Av1LightRenderer` (relief, see `av1_relief`); its ready-frame queue is sized by `Av1OutputBuffers`: a quarter of the heap divided by the frame size, 6 to 16 frames, so short heavy scenes do not stutter. On 32-bit Android 6–7 every `AudioTrack` gets a position notification period (`AudioTrackWakeFix`): otherwise the system AudioTrack thread overflows its wait time and spins a whole core during playback. With `stereo_downmix` a custom `DefaultAudioSink` is attached with
+    `enableDecoderFallback`. MPEG-4 Part 2 (XviD/DivX) uses the hardware decoder, and without one, or when it fails, the built-in FFmpeg (`FfmpegVideoRenderer`): Android's software decoder knows only Simple Profile and is skipped. MPEG-2 and VC-1 (DVD, Blu-ray) go to the built-in FFmpeg after all the decoders of the device, software ones too. dav1d runs as `Av1LightRenderer` (relief, see `av1_relief`); its ready-frame queue is sized by `Av1OutputBuffers`: a quarter of the heap divided by the frame size, 6 to 16 frames, so short heavy scenes do not stutter. On 32-bit Android 6–7 every `AudioTrack` gets a position notification period (`AudioTrackWakeFix`): otherwise the system AudioTrack thread overflows its wait time and spins a whole core during playback. With `stereo_downmix` a custom `DefaultAudioSink` is attached with
     `ChannelMixingAudioProcessor` (matrices from `AudioMixerLogic`) and an audio buffer of at most 256 KB
     so as not to run out of memory. Without downmix the standard sink is used, and passthrough works;
   - `hd_audio_iec`: the selected sink is wrapped in `IecCarrierSink` (`IecCarrierOutput.wrap`). DTS-HD MA and
@@ -237,3 +237,25 @@ MKV, fragmented MP4 and FLV without an index (broken off downloads, unfinished r
 learns the real duration from the last cluster and jumps to the place, getting closer by the time it finds there (`ContainerMarks`, Media3's
 `BinarySearchSeeker`). AVI has no times inside: `LenientAviExtractor` jumps by the share of bytes to the nearest keyframe. Over HTTP this works
 only if the server has announced ranges. Live streams and the rest cannot be seeked, the player says so.
+
+## Discs: Blu-ray and DVD
+
+`DiscLogic.isDisc` recognizes a disc by its name: an `.iso` from any address, a `BDMV` or `VIDEO_TS` folder on the device or SMB.
+`DiscMediaSource` opens it in the background (`openDisc`), finds the film (`DiscReader`) and plays its pieces as one video.
+
+- `IsoFiles` reads UDF 1.02–2.60 and ISO 9660, `LocalFiles` and `SmbFiles` read folders. An image over HTTP needs a server with ranges.
+- The film is the longest playlist (`MplsParser`) or title (`IfoParser`), repeated pieces of a Blu-ray playlist are counted once.
+  The languages, the chapters and the DVD palette are taken from the same tables.
+- `BlurayTsExtractor` hides the 4 extra bytes of the 192-byte packets from Media3's `TsExtractor` and adds readers for VC-1, LPCM,
+  DTS-HD, TrueHD (its AC-3 core is a separate track) and PGS. `DvdPsExtractor` splits private stream 1 into AC-3, DTS, LPCM and VobSub.
+  Both also play a separate `.m2ts` or `.vob`; without the tables of the disc the languages are unknown, and subtitles
+  that begin late in a `.vob` are not found.
+- A device may list its VC-1 decoder under another name, `withVc1Names` tries those too before the built-in FFmpeg.
+- A protected disc (AACS, CSS) is detected and reported, the player does not decrypt.
+- An image over HTTP needs a server that sends parts of a file (`Range`), another one is refused at once. The tables of a disc
+  are scattered, so `DataSourceBytes` keeps blocks and reads through short gaps instead of opening a connection for each.
+- External subtitles work only with a film in one piece (`MergingMediaSource` needs the same periods), otherwise a message is shown.
+- The file browser plays a disc folder only if it has its tables (`PLAYLIST`, `VIDEO_TS.IFO`), without them it is a usual folder.
+
+Limits: no menus and no choice of another title, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
+(IN/OUT cuts of a playlist are not applied), a DVD with several camera angles may break up where the angles are, no seek previews.

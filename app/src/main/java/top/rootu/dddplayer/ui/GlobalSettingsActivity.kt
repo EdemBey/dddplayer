@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.logic.DecoderLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
 import top.rootu.dddplayer.logic.AudioProfileLogic
@@ -1131,11 +1132,11 @@ class GlobalSettingsActivity : AppCompatActivity() {
         // Playback
         settingsViewModel.isAutoPipEnabled.observe(this) { switchAutoPip.isChecked = it }
         settingsViewModel.videoDecoderPriority.observe(this) { mode ->
-            textDecoderValue.text = settingsViewModel.getDecoderValueString(mode)
+            textDecoderValue.text = DecoderLogic.label(this, mode, video = true)
             textDecoderDesc.setText(settingsViewModel.getDecoderDescResId(mode, video = true))
         }
         settingsViewModel.audioDecoderPriority.observe(this) { mode ->
-            findViewById<TextView>(R.id.text_audio_decoder_value).text = settingsViewModel.getDecoderValueString(mode)
+            findViewById<TextView>(R.id.text_audio_decoder_value).text = DecoderLogic.label(this, mode, video = false)
             findViewById<TextView>(R.id.text_audio_decoder_desc).setText(settingsViewModel.getDecoderDescResId(mode, video = false))
         }
         settingsViewModel.isTunnelingEnabled.observe(this) {

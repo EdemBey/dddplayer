@@ -889,6 +889,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             when (selected.id) {
                 "audio" -> showAudioTrackMenu()
                 "subtitles" -> showSubtitlesMenu()
+                "decoder" -> showDecoderMenu()
                 "chapters" -> showChaptersMenu()
                 "speed" -> showPlaybackSpeedMenu()
                 "resize" -> showResizeMenu()
@@ -962,6 +963,17 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             } else {
                 selected.id.toIntOrNull()?.let { viewModel.selectTrackByIndex(C.TRACK_TYPE_AUDIO, it, fromUser = true) }
                 sideMenuDialog?.dismiss()
+            }
+        }
+    }
+
+    private fun showDecoderMenu() {
+        showSideMenu(getString(R.string.pref_video_decoder), viewModel.getDecoderMenuItems(requireContext())) { selected ->
+            if (selected == null) {
+                showMainMenu("decoder")
+            } else {
+                sideMenuDialog?.dismiss()
+                viewModel.setVideoDecoderPriority(selected.id.toInt())
             }
         }
     }

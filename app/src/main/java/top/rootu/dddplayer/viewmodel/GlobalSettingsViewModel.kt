@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.viewmodel
 
+import top.rootu.dddplayer.logic.DecoderLogic
 import top.rootu.dddplayer.logic.RemoteKeyLogic
 import android.app.Application
 import androidx.annotation.StringRes
@@ -705,24 +706,8 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
 
     // --- UI Helpers ---
 
-    fun getDecoderValueString(mode: Int): String {
-        return when (mode) {
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "HW"
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "HW+"
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER -> "SW"
-            else -> "Unknown"
-        }
-    }
-
     @StringRes
-    fun getDecoderDescResId(mode: Int, video: Boolean): Int {
-        return when (mode) {
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> R.string.decoder_only_device
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER ->
-                if (video) R.string.decoder_video_prefer_app else R.string.decoder_audio_prefer_app
-            else -> if (video) R.string.decoder_video_prefer_device else R.string.decoder_audio_prefer_device
-        }
-    }
+    fun getDecoderDescResId(mode: Int, video: Boolean): Int = DecoderLogic.description(mode, video)
 
     @StringRes
     fun getAfrDescResId(enabled: Boolean): Int =

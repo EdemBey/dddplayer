@@ -6,6 +6,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -61,9 +62,11 @@ class PlayerVideoRenderer(
             selector
         }
         // Android's software MPEG-4 decoder knows only Simple Profile and dies on usual XviD/DivX files:
-        // hardware goes first, then the built-in FFmpeg (Mpeg4VideoRenderer). It cannot rotate, so rotated phone
+        // hardware goes first, then the built-in FFmpeg (FfmpegVideoRenderer). It cannot rotate, so rotated phone
         // clips (they are Simple Profile) stay with the system
-        val skipSoftware = format.rotationDegrees == 0 && Mpeg4VideoRenderer.supports(format.sampleMimeType)
+        val skipSoftware = format.sampleMimeType == MimeTypes.VIDEO_MP4V && format.rotationDegrees == 0 &&
+            FfmpegVideoRenderer.supports(format.sampleMimeType) &&
+            settings.getFfmpegVideoPriority() != DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
         if (excludedDecoders.isEmpty() && !skipSoftware) return base
         return MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
             base.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
