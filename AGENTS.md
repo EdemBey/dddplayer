@@ -54,6 +54,7 @@ app/src/main/java/top/rootu/dddplayer/
 ├── data/                       SettingsRepository (SharedPreferences + Room), VideoSettings, AppDatabase
 ├── model/                      MediaItem, SubtitleItem, StereoInputType/OutputMode, ResizeMode,
 │                               AspectRatioMode, PlaybackSpeed, MenuItem
+├── disc/                       Blu-ray and DVD: images (UDF, ISO 9660), folders, the main title (MPLS, IFO)
 ├── player/                     PlayerManager (ExoPlayer, OkHttp, sources, M3U probe),
 │                               NetworkBufferLoadControl, PrefetchingDataSource, ParsingDataSource
 ├── logic/                      Pure logic: M3uParser, TrackLogic, AnaglyphLogic, AudioMixerLogic,
