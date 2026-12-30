@@ -3228,7 +3228,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var backupAudioDelayMs = 0
     private var backupSubtitleDelayMs = 0
 
-    fun setAudioDelay(ms: Int) {
+    fun setAudioDelay(requestedMs: Int) {
+        val ms = requestedMs.coerceAtLeast(DelayLogic.MIN_AUDIO_MS)
         _audioDelayMs.value = ms
         playerManager.audioDelayMs = ms
         // Tunneling syncs video to audio in hardware, so the delay would move subtitles instead of the picture

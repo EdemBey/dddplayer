@@ -6,6 +6,13 @@ import java.util.Locale
 object DelayLogic {
     const val STEP_MS = 50
 
+    /**
+     * The earliest audio. With a negative delay audio reads the buffer ahead of the position, and loading (Auto and local files) resumes
+     * only below 15 s of buffer: at about -15 s audio runs out first and the player buffers forever.
+     * High bitrates with a small buffer get there sooner, hence the margin.
+     */
+    const val MIN_AUDIO_MS = -5_000
+
     /** Шаг без ограничения значения; только не выходим за Int. */
     fun step(currentMs: Int, direction: Int): Int = shift(currentMs, direction * STEP_MS)
 

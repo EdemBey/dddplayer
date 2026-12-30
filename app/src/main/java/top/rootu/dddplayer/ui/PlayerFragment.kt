@@ -957,7 +957,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             if (selected == null) {
                 showMainMenu("audio")
             } else if (selected.id == DELAY_MENU_ITEM) {
-                showDelayDialog(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0, viewModel::setAudioDelay) {
+                showDelayDialog(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0, viewModel::setAudioDelay, DelayLogic.MIN_AUDIO_MS) {
                     showAudioTrackMenu(DELAY_MENU_ITEM)
                 }
             } else {
@@ -1308,8 +1308,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
      * Ползунок задержки, как у своей скорости: шкала всегда −10…+10 с, 0 посередине, шаг 50 мс.
      * За край значение уходит дальше без ограничения: кнопкой влево/вправо или удерживая палец на краю
      * (с разгоном), ползунок при этом стоит на краю. После него - снова меню дорожек.
+     * [minMs] is the lowest value, audio has one (see DelayLogic.MIN_AUDIO_MS).
      */
-    private fun showDelayDialog(titleRes: Int, currentMs: Int, onChange: (Int) -> Unit, onDismiss: () -> Unit) {
+    private fun showDelayDialog(titleRes: Int, currentMs: Int, onChange: (Int) -> Unit, minMs: Int = Int.MIN_VALUE, onDismiss: () -> Unit) {
         zoomDialog?.dismiss()
         val dialog = Dialog(requireContext(), R.style.Theme_App_Dialog)
         zoomDialog = dialog
@@ -1321,7 +1322,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         var value = currentMs
         var syncing = false
 
-        fun set(ms: Int) {
+        fun set(requestedMs: Int) {
+            val ms = requestedMs.coerceAtLeast(minMs)
             value = ms
             onChange(ms)
             titleView.text = getString(titleRes) + ": " + formatDelay(ms)
