@@ -106,6 +106,7 @@
     <string name="error_copied">Падрабязнасці памылкі скапіяваны</string>
     <string name="error_hint_content_source">Праграма, праз якую адкрыты файл (файлавы менеджар, SMB-кліент), не змагла аддаць даныя. Такія праграмы часта аддаюць файл без перамоткі, а MP4 з індэксам у канцы так не адкрыць. Паспрабуйце іншы файлавы менеджар або перапакуйце файл з faststart.</string>
     <string name="error_video_decoder">Памылка відэадэкодэра.\nПрайграваецца толькі аўдыя.</string>
+    <string name="error_video_decoder_hw_only">HW не грае гэта відэа.\nВыберыце дэкодэр «Аўта».</string>
     <string name="quality_switch_failed">Якасць %1$s не запусцілася, вярнулася %2$s</string>
     <string name="error_audio_disabled">Памылка аўдыя. Гук адключаны.\n%s</string>
     <string name="error_audio_disabled_hint">Памылка аўдыя. Гук адключаны.\nПаспрабуйце іншую дарожку.\n%s</string>
@@ -122,12 +123,13 @@
     <string name="pref_title">Глабальныя налады</string>
     <string name="exit">Выхад</string>
     <string name="pref_general_header">Прайграванне</string>
-    <string name="pref_video_decoder">Дэкодэр відэа (AV1)</string>
+    <string name="pref_video_decoder">Дэкодэр відэа</string>
     <string name="pref_audio_decoder">Дэкодэр аўдыя (FFmpeg)</string>
-    <string name="decoder_video_prefer_device">Спачатку дэкодэры прылады, убудаваны AV1 (dav1d) — запасны</string>
-    <string name="decoder_video_prefer_app">Спачатку ўбудаваны AV1 (dav1d), потым дэкодэры прылады</string>
+    <string name="decoder_video_prefer_device">Спачатку дэкодэры прылады, убудаваныя (AV1, MPEG-2, VC-1, XviD) — запасныя</string>
+    <string name="decoder_video_prefer_app">Спачатку ўбудаваныя (AV1, MPEG-2, VC-1, XviD), потым дэкодэры прылады</string>
     <string name="decoder_audio_prefer_device">Спачатку дэкодэры прылады, убудаваны FFmpeg — запасны</string>
     <string name="decoder_audio_prefer_app">Спачатку ўбудаваны FFmpeg, потым дэкодэры прылады</string>
+    <string name="decoder_video_auto">Аўта (HW+)</string>
     <string name="decoder_only_device">Толькі дэкодэры прылады</string>
     <string name="pref_audio_decoder_sw_desc">Кодэкі FFmpeg: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Аўтаматычна адкрываць невялікае акно з відэа пры згортванні падчас прайгравання.</string>
@@ -730,4 +732,8 @@
     <string name="memory_up_to_mb">да %d МБ</string>
     <string name="memory_auto_up_to_mb">Аўта, да %d МБ</string>
     <string name="seek_unavailable">У гэтым файле перамотка немагчымая</string>
+    <string name="disc_encrypted">Дыск абаронены ад капіравання (AACS або CSS), такія дыскі не падтрымліваюцца</string>
+    <string name="disc_no_film">На дыску не знойдзены фільм</string>
+    <string name="disc_no_ranges">Сервер не дае чытаць вобраз з сярэдзіны, таму дыск не прайграць</string>
+    <string name="disc_no_external_subtitles">Знешнія субтытры для гэтага дыска не падтрымліваюцца</string>
 </resources>

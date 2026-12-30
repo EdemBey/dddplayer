@@ -26,6 +26,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.dash.manifest.DashManifest
@@ -43,6 +44,8 @@ import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.data.VideoSettings
 import top.rootu.dddplayer.logic.AnaglyphLogic
+import top.rootu.dddplayer.logic.DecoderLogic
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.SettingsMutator
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.StereoFormatLogic
@@ -78,7 +81,7 @@ import top.rootu.dddplayer.player.TorrentPreviewSource
 import top.rootu.dddplayer.player.HlsPreviewSource
 import top.rootu.dddplayer.model.UrlQuality
 import top.rootu.dddplayer.model.Voiceover
-import top.rootu.dddplayer.player.Mpeg4VideoRenderer
+import top.rootu.dddplayer.player.FfmpegVideoRenderer
 import top.rootu.dddplayer.player.PlayerManager
 import top.rootu.dddplayer.player.TorBoxClient
 import top.rootu.dddplayer.player.TorrentEngine
@@ -800,6 +803,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onTracksChanged(tracks: Tracks) {
             updateTracksInfo(tracks)
+            hintNoDeviceDecoder(tracks)
         }
 
         override fun onCues(cueGroup: CueGroup) {
@@ -815,6 +819,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 // При перемотке просто останавливаем текущий процесс детекции, если он был запущен.
                 fpsDetector.stop()
             }
+            // The next piece of a disc has track groups of its own, the chosen tracks are found in it again
+            if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex && oldPosition.periodIndex != newPosition.periodIndex &&
+                newPosition.mediaItem?.localConfiguration?.uri.let { DiscLogic.isDisc(it?.scheme, it?.lastPathSegment) }
+            ) keepTracksAcrossReload()
         }
     }
 
@@ -859,6 +867,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _tunnelingActive.postValue(it)
             handler.post { checkSessionConflicts() }
         }
+        playerManager.onDiscSubtitlesSkipped = { _toastMessage.postValue(getString(R.string.disc_no_external_subtitles)) }
         playerManager.onStopRequested = { _closeRequested.value = Event(Unit) }
 
         // Инициализируем плеер сразу
@@ -1069,11 +1078,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         is MediaCodecVideoDecoderException -> cause.codecInfo?.name
                         // Media3 itself falls back only between MediaCodec decoders, not to the built-in one
                         is MediaCodecRenderer.DecoderInitializationException ->
-                            cause.codecInfo?.name?.takeIf { Mpeg4VideoRenderer.supports(error.rendererFormat?.sampleMimeType) }
+                            cause.codecInfo?.name?.takeIf { FfmpegVideoRenderer.supports(error.rendererFormat?.sampleMimeType) }
                         else -> null
                     }
                     // The built-in decoder's own error is not about a held surface: a retry would only repeat it
-                    val builtInFailed = failedDecoder == null && Mpeg4VideoRenderer.supports(error.rendererFormat?.sampleMimeType)
+                    val builtInFailed = failedDecoder == null && FfmpegVideoRenderer.supports(error.rendererFormat?.sampleMimeType)
                     if (playerManager.surfaceHeldBySoftwareDecoder && !builtInFailed) {
                         // Один раз с новым Surface: экран меняет его синхронно, до prepare ниже
                         playerManager.surfaceHeldBySoftwareDecoder = false
@@ -1087,7 +1096,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         return true
                     } else {
                         _videoDisabledError.postValue(error)
-                        _toastMessage.postValue(getString(R.string.error_video_decoder))
+                        _toastMessage.postValue(getString(
+                            if (isPlayedOnlyInAuto(error.rendererFormat)) R.string.error_video_decoder_hw_only else R.string.error_video_decoder
+                        ))
 
                         // Отключаем проблемный трек
                         val parameters = p.trackSelectionParameters
@@ -1138,6 +1149,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Сбрасываем отложенные ID дорожек при переходе на новое видео
         pendingAudioId = null
         pendingSubtitleId = null
+        pendingSubtitleLabel = null
         audioChosenByUser = false
         audioChoicePendingStat = false
         audioTrackResolved = false
@@ -1493,6 +1505,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var noDecoderHintFor: String? = null
+
+    /** With only the device's decoders allowed, a video that none of them plays is a black screen without an error. */
+    private fun hintNoDeviceDecoder(tracks: Tracks) {
+        if (tracks.isEmpty) return
+        val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        val missing = video.isNotEmpty() && video.none { it.isSupported(true) } &&
+            video.any { isPlayedOnlyInAuto(it.getTrackFormat(0)) }
+        val id = if (missing) player?.currentMediaItem?.mediaId else null
+        // Tracks change several times within one video
+        if (id != null && id != noDecoderHintFor) _toastMessage.value = getString(R.string.error_video_decoder_hw_only)
+        noDecoderHintFor = id
+    }
+
+    private fun isPlayedOnlyInAuto(format: Format?): Boolean {
+        val mime = format?.sampleMimeType
+        val priority = if (mime == MimeTypes.VIDEO_AV1) repository.getVideoDecoderPriority() else repository.getFfmpegVideoPriority()
+        return priority == DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF && DecoderLogic.hasBuiltIn(mime)
+    }
+
     private fun updateTracksInfo(tracks: Tracks) {
         val metadata = playerManager.getTrackMetadata()
 
@@ -1620,6 +1652,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!tracks.isEmpty) {
             pendingAudioId = null
             pendingSubtitleId = null
+            pendingSubtitleLabel = null
         }
 
         // 3. Видео (Quality)
@@ -1752,6 +1785,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     TorrentPreviewSource(uri) { seekPreviewLoaderLazy.value.isUrgent }
                 // Not resolved yet, its source waits for that forever
                 uri.scheme.equals("magnet", ignoreCase = true) -> null
+                DiscLogic.isDisc(uri.scheme, uri.lastPathSegment) -> null
                 else -> FilePreviewSource(createSource, uri)
             }
         }
@@ -2533,7 +2567,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val started = SystemClock.elapsedRealtime()
                 val flatHeaders = headers.flatMap { listOf(it.key, it.value) }
                 val chapterUri = resolveChapterUri(uri)
-                val loaded = runCatching { chapterLoader.load(chapterUri, flatHeaders) }
+                val loaded = runCatching { playerManager.discChapters(uri) ?: chapterLoader.load(chapterUri, flatHeaders) }
                     .onFailure { Log.e("ChapterLoader", "chapter load failed", it) }
                     .getOrDefault(emptyList())
                 Log.d(
@@ -2672,6 +2706,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 R.drawable.ic_subtitles
             ),
             MenuItem(
+                "decoder",
+                context.getString(R.string.pref_video_decoder),
+                DecoderLogic.label(context, repository.getVideoDecoderPriority(), video = true),
+                R.drawable.ic_settings_video
+            ),
+            MenuItem(
                 "speed",
                 context.getString(R.string.playback_speed),
                 currentSpeed,
@@ -2779,6 +2819,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return null
     }
 
+    fun getDecoderMenuItems(context: Context): List<MenuItem> = DecoderLogic.MODES.map { mode ->
+        MenuItem(
+            mode.toString(),
+            DecoderLogic.label(context, mode, video = true),
+            context.getString(DecoderLogic.description(mode, video = true)),
+            isSelected = mode == repository.getVideoDecoderPriority()
+        )
+    }
+
+    /** The same setting as in the global settings: the player goes on from the same place with the new decoder. */
+    fun setVideoDecoderPriority(mode: Int) {
+        if (mode == repository.getVideoDecoderPriority() && mode == repository.getFfmpegVideoPriority()) return
+        repository.setVideoDecoderPriority(mode)
+        // The user may be asking to try again the one that has failed
+        playerManager.clearFailedVideoDecoders()
+        checkSettingsAndRestart()
+    }
+
     fun getAudioTrackMenuItems(context: Context): List<MenuItem> {
         return audioOptions.mapIndexed { index, option ->
             val name = TrackLogic.buildTrackLabel(option, context)
@@ -2874,9 +2932,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         // После перезагрузки оставляем текущую аудиодорожку и включаем новые субтитры
-        pendingAudioId = _currentAudioTrack.value?.format?.id
+        // The former subtitles come back if the video turns out not to have the new ones
+        keepTracksAcrossReload()
         pendingSubtitleLabel = name
         // То же видео перезагружается: настройки и счетчики не сбрасываем
+        // The playlist still has the address from before a switch to another CDN host
+        currentUri = updated.uri.toString()
         isRecoveringFromError = true
         playerManager.reloadPlaylistItems(newPlaylist, p.currentMediaItemIndex, p.currentPosition)
     }
@@ -2897,6 +2958,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * по умолчанию (озвучка "слетала" после перемотки). Дорожки применятся заново по id в updateTracksInfo.
      */
     private fun keepTracksAcrossReload() {
+        // While the tracks are loading everything looks switched off, it is not a choice to keep
+        if ((audioOptions + subtitleOptions).none { !it.isOff }) return
         _currentAudioTrack.value?.takeIf { !it.isOff }?.format?.id?.let { pendingAudioId = it }
         _currentSubtitleTrack.value?.let { sub ->
             (if (sub.isOff) "disabled" else sub.format?.id)?.let { pendingSubtitleId = it }
@@ -2941,6 +3004,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     audioChosenByUser = true
                     audioChoicePendingStat = true
                     audioTrackResolved = true
+                    pendingAudioId = null
                     sessionAudioSignature = TrackLogic.audioTrackSignature(option)
                 }
                 currentAudioIndex = index
@@ -2948,6 +3012,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 if (fromUser) {
                     subtitleResolved = true
+                    pendingSubtitleId = null
                     sessionSubtitleSignature = TrackLogic.subtitleTrackSignature(option)
                 }
                 currentSubtitleIndex = index

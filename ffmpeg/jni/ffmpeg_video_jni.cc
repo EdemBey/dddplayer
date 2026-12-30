@@ -1,5 +1,5 @@
-// DDD Player: MPEG-4 Part 2 (XviD/DivX) video decoding for
-// top.rootu.dddplayer.player.Mpeg4VideoDecoder. Media3's decoder_ffmpeg has no working video path.
+// DDD Player: MPEG-4 Part 2 (XviD/DivX), MPEG-2 and VC-1 video decoding for
+// top.rootu.dddplayer.player.FfmpegVideoDecoder. Media3's decoder_ffmpeg has no working video path.
 // The YV12 window output follows the dav1d wrapper (av1/jni/dav1d_jni.cc).
 #include <android/log.h>
 #include <android/native_window.h>
@@ -12,6 +12,7 @@
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavutil/cpu.h>
 #include <libavutil/mem.h>
 }
 
@@ -20,7 +21,7 @@ extern "C" {
 
 #define VIDEO_FUNC(RETURN_TYPE, NAME, ...)                             \
   extern "C" JNIEXPORT RETURN_TYPE JNICALL                             \
-      Java_top_rootu_dddplayer_player_Mpeg4VideoDecoder_##NAME(        \
+      Java_top_rootu_dddplayer_player_FfmpegVideoDecoder_##NAME(       \
           JNIEnv* env, jobject thiz, ##__VA_ARGS__)
 
 namespace {
@@ -54,8 +55,11 @@ void CopyPlane(const uint8_t* src, int src_stride, uint8_t* dst, int dst_stride,
 
 }  // namespace
 
-VIDEO_FUNC(jlong, nativeInit, jbyteArray extra_data) {
-  const AVCodec* decoder = avcodec_find_decoder(AV_CODEC_ID_MPEG4);
+VIDEO_FUNC(jlong, nativeInit, jstring codec_name, jbyteArray extra_data) {
+  const char* name = env->GetStringUTFChars(codec_name, nullptr);
+  if (!name) return 0;
+  const AVCodec* decoder = avcodec_find_decoder_by_name(name);
+  env->ReleaseStringUTFChars(codec_name, name);
   if (!decoder) return 0;
   VideoContext* context = new VideoContext();
   context->codec = avcodec_alloc_context3(decoder);
@@ -64,6 +68,10 @@ VIDEO_FUNC(jlong, nativeInit, jbyteArray extra_data) {
     FreeContext(context);
     return 0;
   }
+  // Slices, not frames: frame threads would hold pictures back, and the caller
+  // takes the times of the frames from the delay.
+  context->codec->thread_type = FF_THREAD_SLICE;
+  context->codec->thread_count = std::min(av_cpu_count(), 4);
   if (extra_data) {
     const jsize size = env->GetArrayLength(extra_data);
     context->codec->extradata = static_cast<uint8_t*>(

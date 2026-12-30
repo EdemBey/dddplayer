@@ -107,6 +107,7 @@
     <string name="error_hint_content_source">打开此文件的应用（文件管理器、SMB 客户端）无法提供文件数据。此类应用经常以不可跳转的方式提供文件，而索引位于末尾的 MP4 无法这样打开。请尝试其他文件管理器，或使用 faststart 重新封装文件。</string>
     <string name="playback_error">播放错误</string>
     <string name="error_video_decoder">视频解码器错误。\n仅播放音频。</string>
+    <string name="error_video_decoder_hw_only">HW 无法播放此视频。\n请选择“自动”解码器。</string>
     <string name="quality_switch_failed">无法播放 %1$s，已恢复为 %2$s</string>
     <string name="error_audio_disabled">音频错误。声音已禁用。\n%s</string>
     <string name="error_audio_disabled_hint">音频错误。声音已禁用。\n请尝试其他音轨。\n%s</string>
@@ -124,12 +125,13 @@
     <string name="close_settings">关闭设置</string>
     <string name="exit">退出</string>
     <string name="pref_general_header">播放</string>
-    <string name="pref_video_decoder">视频解码器（AV1）</string>
+    <string name="pref_video_decoder">视频解码器</string>
     <string name="pref_audio_decoder">音频解码器（FFmpeg）</string>
-    <string name="decoder_video_prefer_device">优先使用设备解码器，内置 AV1（dav1d）作为备用</string>
-    <string name="decoder_video_prefer_app">优先使用内置 AV1（dav1d），其次是设备解码器</string>
+    <string name="decoder_video_prefer_device">优先使用设备解码器，内置解码器（AV1, MPEG-2, VC-1, XviD）作为备用</string>
+    <string name="decoder_video_prefer_app">优先使用内置解码器（AV1, MPEG-2, VC-1, XviD），其次是设备解码器</string>
     <string name="decoder_audio_prefer_device">优先使用设备解码器，内置 FFmpeg 作为备用</string>
     <string name="decoder_audio_prefer_app">优先使用内置 FFmpeg，其次是设备解码器</string>
+    <string name="decoder_video_auto">自动（HW+）</string>
     <string name="decoder_only_device">仅使用设备解码器</string>
     <string name="pref_audio_decoder_sw_desc">FFmpeg 编解码器：vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">播放期间将应用最小化时，自动打开视频小窗。</string>
@@ -732,4 +734,8 @@
     <string name="memory_up_to_mb">最多 %d MB</string>
     <string name="memory_auto_up_to_mb">自动，最多 %d MB</string>
     <string name="seek_unavailable">此文件无法快进或快退</string>
+    <string name="disc_encrypted">光盘受版权保护（AACS 或 CSS），不支持此类光盘</string>
+    <string name="disc_no_film">光盘上未找到影片</string>
+    <string name="disc_no_ranges">服务器不支持从中间读取镜像，无法播放该光盘</string>
+    <string name="disc_no_external_subtitles">此光盘不支持外部字幕</string>
 </resources>

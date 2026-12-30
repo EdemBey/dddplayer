@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сборка libffmpegJNI.so (FFmpeg-декодеры звука и MPEG-4 + JNI из ffmpeg/jni) под все ABI и замена .so в
+# Сборка libffmpegJNI.so (FFmpeg-декодеры звука, MPEG-4, MPEG-2 и VC-1 + JNI из ffmpeg/jni) под все ABI и замена .so в
 # app/libs/lib-decoder-ffmpeg-release.aar. Java-классы AAR (Media3 1.9.0) не трогаются: сигнатуры JNI те же.
 # Опции FFmpeg - как в build_ffmpeg.sh из androidx/media, набор декодеров - как в app/libs/README.md.
 # Нужно: Android NDK, cmake, ninja, make, nasm не нужен (x86 без asm), git, zip/unzip.
@@ -10,7 +10,7 @@ NDK="${1:?usage: build_ffmpeg.sh <ndk path>}"
 FFMPEG_BRANCH="${FFMPEG_BRANCH:-release/6.0}"
 API=21
 ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
-ENABLED_DECODERS=(vorbis opus flac alac pcm_mulaw pcm_alaw mp3 amrnb amrwb aac ac3 eac3 dca mlp truehd mpeg4)
+ENABLED_DECODERS=(vorbis opus flac alac pcm_mulaw pcm_alaw mp3 amrnb amrwb aac ac3 eac3 dca mlp truehd mpeg4 mpeg2video vc1)
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"

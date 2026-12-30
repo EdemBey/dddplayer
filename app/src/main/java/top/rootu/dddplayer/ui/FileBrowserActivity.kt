@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.DlnaEntry
 import top.rootu.dddplayer.logic.DlnaLogic
 import top.rootu.dddplayer.logic.DlnaServer
@@ -60,6 +61,7 @@ import top.rootu.dddplayer.model.SmbServer
 import top.rootu.dddplayer.model.TorrentHistoryEntry
 import top.rootu.dddplayer.player.DlnaClient
 import top.rootu.dddplayer.player.SmbConnections
+import top.rootu.dddplayer.player.SmbEntry
 import top.rootu.dddplayer.player.TorBoxClient
 import top.rootu.dddplayer.utils.IntentUtils
 import top.rootu.dddplayer.utils.StorageRoot
@@ -446,11 +448,29 @@ class FileBrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun localEntry(file: File): FileEntry {
+        val isFolder = file.isDirectory
+        return FileEntry(
+            file.name, file.absolutePath, isFolder, if (isFolder) 0L else file.length(),
+            isDisc = isFolder && DiscLogic.isDiscFolder(file.name) && DiscLogic.hasIndex(file.list().orEmpty().asList())
+        )
+    }
+
+    /** Not for the main thread: a disc folder is looked into. */
+    private fun smbEntries(folder: SmbAddress, server: SmbServer?, list: List<SmbEntry>): List<FileEntry> = list.map {
+        val isDisc = it.isDirectory && DiscLogic.isDiscFolder(it.name) && try {
+            DiscLogic.hasIndex(SmbConnections.list(folder.copy(path = SmbLogic.childPath(folder.path, it.name)), server).map { file -> file.name })
+        } catch (e: Exception) {
+            false
+        }
+        FileEntry(it.name, it.name, it.isDirectory, it.size, isDisc)
+    }
+
     /** Содержимое папки или null, если ее не прочитать. */
     private fun dirRows(path: String): List<Row>? {
         val files = File(path).listFiles() ?: return null
         val entries = FileBrowserLogic.visibleEntries(
-            files.map { FileEntry(it.name, it.absolutePath, it.isDirectory, if (it.isDirectory) 0L else it.length()) }
+            files.map(::localEntry)
         )
         val parent = parentOf(path)
         val parentTitle = (parent as? Location.Local)?.path ?: getString(R.string.app_name)
@@ -458,9 +478,12 @@ class FileBrowserActivity : AppCompatActivity() {
         entries.forEach { entry ->
             result.add(
                 when {
-                    entry.isDirectory -> Row(RowType.DIR, entry.name, getString(R.string.files_folder), entry.path)
+                    entry.isDirectory && !entry.isVideo -> Row(RowType.DIR, entry.name, getString(R.string.files_folder), entry.path)
                     entry.isPlaylist -> Row(RowType.PLAYLIST, entry.name, FileBrowserLogic.formatSize(entry.size, sizeUnits), entry.path)
-                    else -> Row(RowType.VIDEO, entry.name, FileBrowserLogic.formatSize(entry.size, sizeUnits), entry.path)
+                    else -> Row(
+                        RowType.VIDEO, DiscLogic.fileName(entry.name, File(path).name),
+                        if (entry.isDirectory) entry.name else FileBrowserLogic.formatSize(entry.size, sizeUnits), entry.path
+                    )
                 }
             )
         }
@@ -500,12 +523,17 @@ class FileBrowserActivity : AppCompatActivity() {
         val parent = smbParent(target)
         val parentTitle = (parent as? Location.Smb)?.let { SmbLogic.format(it.address) } ?: getString(R.string.app_name)
         val result = mutableListOf(Row(RowType.PARENT, "..", parentTitle, ""))
-        FileBrowserLogic.visibleEntries(entries.map { FileEntry(it.name, it.name, it.isDirectory, it.size) }).forEach { entry ->
+        FileBrowserLogic.visibleEntries(smbEntries(target.address, target.server, entries)).forEach { entry ->
             val address = target.address.copy(path = SmbLogic.childPath(target.address.path, entry.name))
             val key = SmbConnections.uriOf(address).toString()
             when {
-                entry.isDirectory -> result.add(Row(RowType.SMB_DIR, entry.name, getString(R.string.files_folder), key, address))
-                entry.isVideo -> result.add(Row(RowType.SMB_VIDEO, entry.name, FileBrowserLogic.formatSize(entry.size, sizeUnits), key, address))
+                entry.isDirectory && !entry.isVideo -> result.add(Row(RowType.SMB_DIR, entry.name, getString(R.string.files_folder), key, address))
+                entry.isVideo -> result.add(
+                    Row(
+                        RowType.SMB_VIDEO, DiscLogic.fileName(entry.name, smbFolderName(target.address)),
+                        if (entry.isDirectory) entry.name else FileBrowserLogic.formatSize(entry.size, sizeUnits), key, address
+                    )
+                )
             }
         }
         return result
@@ -642,6 +670,8 @@ class FileBrowserActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
+    private fun smbFolderName(folder: SmbAddress) = folder.path.substringAfterLast('/').ifEmpty { folder.share }
+
     private fun playSmbFolder(selected: Row) {
         val current = location as? Location.Smb ?: return
         val videos = rows.filter { it.type == RowType.SMB_VIDEO }
@@ -649,9 +679,9 @@ class FileBrowserActivity : AppCompatActivity() {
     }
 
     private fun playSmb(videos: List<SmbAddress>, startIndex: Int, folder: SmbAddress, fileNames: List<String>) {
-        val folderName = folder.path.substringAfterLast('/').ifEmpty { folder.share }
+        val folderName = smbFolderName(folder)
         val source = HistorySource(HistoryEntry.KIND_SMB, SmbConnections.uriOf(folder).toString(), folderName)
-        val names = videos.map { it.path.substringAfterLast('/') }
+        val names = videos.map { DiscLogic.fileName(it.path.substringAfterLast('/'), folderName) }
         val intent = playerIntent(videos.map { SmbConnections.uriOf(it) }, names, startIndex, source)
         // Субтитры рядом с видео в той же сетевой папке
         val subtitles = names.map { SmbLogic.subtitlesFor(it, fileNames) }
@@ -671,17 +701,15 @@ class FileBrowserActivity : AppCompatActivity() {
         val folder = SmbConnections.addressOf(Uri.parse(entry.source)) ?: return
         progress.isVisible = true
         lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) {
+            val (entries, found) = withContext(Dispatchers.IO) {
                 try {
-                    SmbConnections.list(folder)
+                    SmbConnections.list(folder).let { it to smbEntries(folder, SmbConnections.serverFor(folder), it) }
                 } catch (e: Exception) {
-                    null
+                    null to emptyList<FileEntry>()
                 }
             }
             progress.isVisible = false
-            val videos = entries?.let { list ->
-                FileBrowserLogic.visibleEntries(list.map { FileEntry(it.name, it.name, it.isDirectory, it.size) }).filter { it.isVideo }
-            }.orEmpty().map { folder.copy(path = SmbLogic.childPath(folder.path, it.name)) }
+            val videos = FileBrowserLogic.visibleEntries(found).filter { it.isVideo }.map { folder.copy(path = SmbLogic.childPath(folder.path, it.name)) }
             val index = videos.indexOfFirst { SmbConnections.uriOf(it).toString() == entry.uri }
             if (entries == null || index < 0) {
                 Toast.makeText(this@FileBrowserActivity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
@@ -698,7 +726,7 @@ class FileBrowserActivity : AppCompatActivity() {
             HistoryEntry.KIND_FOLDER -> {
                 val files = File(entry.source).listFiles()
                 val videos = files?.let { list ->
-                    FileBrowserLogic.visibleEntries(list.map { FileEntry(it.name, it.absolutePath, it.isDirectory) }).filter { it.isVideo }
+                    FileBrowserLogic.visibleEntries(list.map(::localEntry)).filter { it.isVideo }
                 }.orEmpty()
                 val uris = videos.map { Uri.fromFile(File(it.path)) }
                 val index = uris.indexOfFirst { it.toString() == entry.uri }
@@ -706,7 +734,7 @@ class FileBrowserActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.home_unavailable, Toast.LENGTH_LONG).show()
                     return
                 }
-                play(uris, videos.map { it.name }, index, source)
+                play(uris, videos.map { DiscLogic.fileName(it.name, File(entry.source).name) }, index, source)
             }
             HistoryEntry.KIND_DLNA -> resumeDlna(entry)
             HistoryEntry.KIND_SMB -> resumeSmb(entry)

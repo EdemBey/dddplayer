@@ -13,29 +13,33 @@ import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.video.DecoderVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
-/** MPEG-4 Part 2 (XviD, DivX) through [Mpeg4VideoDecoder] when no hardware decoder can play it. */
+/** MPEG-4 Part 2 (XviD, DivX), MPEG-2 (DVD, TV) and VC-1 (Blu-ray) through [FfmpegVideoDecoder] when no hardware decoder can play it. */
 @UnstableApi
-class Mpeg4VideoRenderer(
+class FfmpegVideoRenderer(
     allowedJoiningTimeMs: Long,
     eventHandler: Handler?,
     eventListener: VideoRendererEventListener?,
-    maxDroppedFramesToNotify: Int
+    maxDroppedFramesToNotify: Int,
+    /** Whether the device has its own decoder for this type, which is to be tried even above its declared limits. */
+    private val isDeviceFirst: (String) -> Boolean
 ) : DecoderVideoRenderer(allowedJoiningTimeMs, eventHandler, eventListener, maxDroppedFramesToNotify) {
 
-    private var decoder: Mpeg4VideoDecoder? = null
+    private var decoder: FfmpegVideoDecoder? = null
 
-    override fun getName() = "Mpeg4VideoRenderer"
+    override fun getName() = "FfmpegVideoRenderer"
 
     override fun supportsFormat(format: Format): Int = RendererCapabilities.create(
         when {
             !supports(format.sampleMimeType) -> C.FORMAT_UNSUPPORTED_TYPE
             format.cryptoType != C.CRYPTO_TYPE_NONE -> C.FORMAT_UNSUPPORTED_DRM
+            // It cannot rotate: a decoder of the device that can is better even when the built-in ones go first
+            format.rotationDegrees != 0 || isDeviceFirst(format.sampleMimeType!!) -> C.FORMAT_EXCEEDS_CAPABILITIES
             else -> C.FORMAT_HANDLED
         }
     )
 
-    override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Mpeg4VideoDecoder =
-        Mpeg4VideoDecoder(format.initializationData.firstOrNull()).also { decoder = it }
+    override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): FfmpegVideoDecoder =
+        FfmpegVideoDecoder(CODECS.getValue(format.sampleMimeType!!), format.initializationData.firstOrNull()).also { decoder = it }
 
     override fun renderOutputBufferToSurface(outputBuffer: VideoDecoderOutputBuffer, surface: Surface) {
         decoder!!.renderToSurface(outputBuffer, surface)
@@ -51,7 +55,15 @@ class Mpeg4VideoRenderer(
     }
 
     companion object {
+        /** Names of the decoders in FFmpeg. The one of MPEG-2 plays MPEG-1 too. */
+        private val CODECS = mapOf(
+            MimeTypes.VIDEO_MP4V to "mpeg4",
+            MimeTypes.VIDEO_MPEG to "mpeg2video",
+            MimeTypes.VIDEO_MPEG2 to "mpeg2video",
+            MimeTypes.VIDEO_VC1 to "vc1"
+        )
+
         fun supports(mimeType: String?): Boolean =
-            mimeType == MimeTypes.VIDEO_MP4V && runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
+            mimeType in CODECS && runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
     }
 }

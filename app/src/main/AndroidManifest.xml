@@ -255,6 +255,12 @@
                 <data android:pathPattern=".*\\..*\\..*\\.m2ts" /><data android:pathPattern=".*\\..*\\..*\\.M2TS" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.m2ts" /><data android:pathPattern=".*\\..*\\.M2TS" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.m2ts" /><data android:pathPattern=".*\\.M2TS" />
+                <!-- .iso -->
+                <data android:pathPattern=".*\\.iso" /><data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.ISO" />
+                <data android:pathPattern=".*\\..*\\.iso" /><data android:pathPattern=".*\\..*\\..*\\..*\\.ISO" />
+                <data android:pathPattern=".*\\..*\\..*\\.iso" /><data android:pathPattern=".*\\..*\\..*\\.ISO" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.iso" /><data android:pathPattern=".*\\..*\\.ISO" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.iso" /><data android:pathPattern=".*\\.ISO" />
                 <!-- .mts -->
                 <data android:pathPattern=".*\\.mts" /><data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.MTS" />
                 <data android:pathPattern=".*\\..*\\.mts" /><data android:pathPattern=".*\\..*\\..*\\..*\\.MTS" />

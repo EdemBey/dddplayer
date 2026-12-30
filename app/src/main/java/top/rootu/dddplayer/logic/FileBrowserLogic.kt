@@ -8,9 +8,11 @@ data class FileEntry(
     val name: String,
     val path: String,
     val isDirectory: Boolean,
-    val size: Long = 0L
+    val size: Long = 0L,
+    /** A folder that is played as a disc. */
+    val isDisc: Boolean = false
 ) {
-    val isVideo: Boolean get() = !isDirectory && FileBrowserLogic.isVideo(name)
+    val isVideo: Boolean get() = if (isDirectory) isDisc else FileBrowserLogic.isVideo(name)
     val isPlaylist: Boolean get() = !isDirectory && FileBrowserLogic.isPlaylist(name)
 }
 
@@ -21,7 +23,7 @@ object FileBrowserLogic {
 
     private val VIDEO_EXTENSIONS = setOf(
         "mkv", "mp4", "m4v", "mov", "avi", "webm", "ts", "m2ts", "mts", "mpg", "mpeg", "vob",
-        "wmv", "flv", "3gp", "3gpp", "ogv", "divx"
+        "wmv", "flv", "3gp", "3gpp", "ogv", "divx", "iso"
     )
     private val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
 

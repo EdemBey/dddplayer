@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -137,6 +138,18 @@ class SettingsRepositoryTest {
         repo.setAudioDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         assertEquals(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF, repo.getVideoDecoderPriority())
         assertEquals(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER, repo.getAudioDecoderPriority())
+    }
+
+    @Test
+    fun `a decoder choice made for av1 does not reach the ffmpeg decoders until it is made again`() {
+        prefs.edit { putInt("video_decoder_priority", DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER) }
+        val repo = repo()
+        assertEquals(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER, repo.getVideoDecoderPriority())
+        assertEquals(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON, repo.getFfmpegVideoPriority())
+        val signature = repo.getHardSettingsSignature()
+        repo.setVideoDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        assertEquals(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER, repo.getFfmpegVideoPriority())
+        assertNotEquals(signature, repo.getHardSettingsSignature())
     }
 
     @Test

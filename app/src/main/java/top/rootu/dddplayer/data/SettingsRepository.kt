@@ -508,7 +508,18 @@ class SettingsRepository private constructor(context: Context) {
 
     fun getVideoDecoderPriority(): Int =
         prefs.getInt("video_decoder_priority", legacyDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
-    fun setVideoDecoderPriority(mode: Int) = prefs.edit { putInt("video_decoder_priority", mode) }
+    fun setVideoDecoderPriority(mode: Int) = prefs.edit {
+        putInt("video_decoder_priority", mode)
+        putBoolean("video_decoder_for_ffmpeg", true)
+    }
+
+    /**
+     * The same for MPEG-4, MPEG-2 and VC-1 (FFmpeg). The setting used to be about AV1 only: until it is chosen again
+     * these play as before, by the device and then by the app.
+     */
+    fun getFfmpegVideoPriority(): Int =
+        if (prefs.getBoolean("video_decoder_for_ffmpeg", false)) getVideoDecoderPriority()
+        else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
 
     fun getAudioDecoderPriority(): Int =
         prefs.getInt("audio_decoder_priority", legacyDecoderPriority(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER))
@@ -1108,7 +1119,7 @@ class SettingsRepository private constructor(context: Context) {
 
     // Сигнатура настроек, требующих полного перезапуска плеера
     fun getHardSettingsSignature(): String {
-        val videoParams = "${getVideoDecoderPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}_${getSpeedFps()}_${isAv1ReliefEnabled()}_${isPlaybackLogEnabled()}"
+        val videoParams = "${getVideoDecoderPriority()}_${getFfmpegVideoPriority()}_${getAudioDecoderPriority()}_${isTunnelingEnabled()}_${getDvMode()}_${isHdAudioIecEnabled()}_${isHdr10PlusEnabled()}_${getSpeedFps()}_${isAv1ReliefEnabled()}_${isPlaybackLogEnabled()}"
         val audioMix = "${getAudioOutputChannels()}_${isAudioUpmixEnabled()}_${isAudioGenerateLfeEnabled()}_${getMixPreset()}_${getMixFront()}_${getMixCenter()}_${getMixRear()}_${getMixMiddle()}_${getMixLfe()}"
         val audioOutput = "${isAudioPassthroughEnabled()}_${getAudioPassthroughFormats().sorted()}_${getAudioTranscode()}" +
             "_${isAudioExpertMode()}_${getAudioSystem()}_${getVoiceBoostDb()}_${getSpeedChannelsMode()}"
