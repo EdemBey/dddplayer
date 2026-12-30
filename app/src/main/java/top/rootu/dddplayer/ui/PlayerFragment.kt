@@ -951,7 +951,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         showSideMenu(
             getString(R.string.menu_audio_title, trackCount),
-            menuItems + delayMenuItem(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0),
+            if (trackCount == 0) menuItems else menuItems + delayMenuItem(R.string.setting_audio_delay, viewModel.audioDelayMs.value ?: 0),
             initialFocusId
         ) { selected ->
             if (selected == null) {

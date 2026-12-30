@@ -599,6 +599,8 @@ class PlayerManager(
         }
         val mediaCodecSelector = deviceDecoders.withVc1Names()
 
+        // Tunneling may have been turned on in the settings after the delay was set
+        if (audioDelayMs != 0) tunnelingDisabledForSession = true
         val trackSelector = DefaultTrackSelector(appContext)
         val parametersBuilder = trackSelector.buildUponParameters()
             .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)

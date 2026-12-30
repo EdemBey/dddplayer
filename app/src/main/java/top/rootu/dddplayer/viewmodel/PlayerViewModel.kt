@@ -3235,6 +3235,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (ms != 0 && repository.isTunnelingEnabled() && !playerManager.tunnelingDisabledForSession) {
             playerManager.tunnelingDisabledForSession = true
             _tunnelingActive.value = false
+            _videoDisabledError.value = null // the new player tries the video again
             // Same video reload; without media no transition would ever clear the flag
             isRecoveringFromError = (player?.mediaItemCount ?: 0) > 0
             keepTracksAcrossReload()
