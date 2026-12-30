@@ -41,7 +41,7 @@ class DiscReaderTest {
             assertEquals("vie", title.subtitles.last().language)
             assertEquals(8, title.chaptersUs.size)
             assertEquals(0L, title.chaptersUs.first())
-            assertFalse(DiscReader.isEncrypted(files))
+            assertFalse(DiscReader.isEncrypted(files, title))
         } finally {
             files.close()
         }
@@ -56,7 +56,7 @@ class DiscReaderTest {
         try {
             val title = DiscReader.readMainTitle(local)
             checkDvdTitle(title, "folder", local)
-            assertFalse(DiscReader.isEncrypted(local))
+            assertFalse(DiscReader.isEncrypted(local, title!!))
         } finally {
             local.close()
         }
@@ -64,7 +64,7 @@ class DiscReaderTest {
         try {
             val title = DiscReader.readMainTitle(image)
             checkDvdTitle(title, "iso", image)
-            assertFalse(DiscReader.isEncrypted(image))
+            assertFalse(DiscReader.isEncrypted(image, title!!))
         } finally {
             image.close()
         }
@@ -234,23 +234,37 @@ class DiscReaderTest {
         }
     }
 
+    private fun sector(streamId: Int, flags: Int) = ByteArray(2048).also { it[17] = streamId.toByte(); it[20] = flags.toByte() }
+
+    @Test
+    fun failedReadIsNotAnEmptyDisc() {
+        val broken = object : DiscFiles {
+            override fun list(path: String): List<DiscEntry>? = throw java.io.IOException("lost")
+            override fun open(path: String): DiscBytes? = throw java.io.IOException("lost")
+            override fun close() = Unit
+        }
+        assertTrue(runCatching { DiscReader.readMainTitle(broken) }.exceptionOrNull() is java.io.IOException)
+    }
+
     @Test
     fun encryptedDetection() {
         val dir = Files.createTempDirectory("ddd-bd-enc").toFile()
         try {
             val playlistDir = File(dir, "BDMV/PLAYLIST").apply { mkdirs() }
             val streamDir = File(dir, "BDMV/STREAM").apply { mkdirs() }
-            File(dir, "AACS").mkdirs()
-            File(dir, "AACS/Unit_Key_RO.inf").writeBytes(ByteArray(16))
             File(playlistDir, "00000.mpls").writeBytes(
                 TestDiscs.buildMpls(listOf(Triple("00000", 0L, 450_000L)))
             )
             val clip = File(streamDir, "00000.m2ts")
-            clip.writeBytes(ByteArray(2048).also { it[0] = 0xc0.toByte() })
-            val files = LocalFiles(dir)
-            assertTrue(DiscReader.isEncrypted(files))
-            clip.writeBytes(ByteArray(2048))
-            assertFalse(DiscReader.isEncrypted(files))
+            // Packets with the copy permission bits, then the same without the readable sync bytes
+            val open = ByteArray(32 * 192) { i -> if (i % 192 == 4) 0x47 else if (i % 192 == 0) 0xC0.toByte() else 1 }
+            clip.writeBytes(open.copyOf().also { it.fill(1, 16) })
+            val files = LocalFiles(File(dir, "BDMV"))
+            val title = DiscReader.readMainTitle(files)!!
+            assertTrue(DiscReader.isEncrypted(files, title))
+            // The bits are left on a disc without the protection
+            clip.writeBytes(open)
+            assertFalse(DiscReader.isEncrypted(files, title))
             files.close()
         } finally {
             dir.deleteRecursively()
@@ -262,11 +276,12 @@ class DiscReaderTest {
             File(videoTs, "VIDEO_TS.IFO").writeBytes(TestDiscs.resource("dvd_VIDEO_TS.IFO"))
             File(videoTs, "VTS_01_0.IFO").writeBytes(TestDiscs.resource("dvd_VTS_01_0.IFO"))
             val vob = File(videoTs, "VTS_01_1.VOB")
-            vob.writeBytes(ByteArray(4096).also { it[20] = 0x30 })
+            vob.writeBytes(sector(0xE0, 0xB0))
             val files = LocalFiles(dvdDir)
-            assertTrue(DiscReader.isEncrypted(files))
-            vob.writeBytes(ByteArray(4096))
-            assertFalse(DiscReader.isEncrypted(files))
+            val title = DiscReader.readMainTitle(files)!!
+            assertTrue(DiscReader.isEncrypted(files, title))
+            vob.writeBytes(sector(0xE0, 0x80) + sector(0xBE, 0xFF))
+            assertFalse(DiscReader.isEncrypted(files, title))
             files.close()
             // The VIDEO_TS folder itself is also a valid disc root.
             val inner = LocalFiles(videoTs)

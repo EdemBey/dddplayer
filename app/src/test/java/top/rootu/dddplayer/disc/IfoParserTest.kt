@@ -122,6 +122,18 @@ class IfoParserTest {
     }
 
     @Test
+    fun tinyPieceIsLeftOut() {
+        val ifo = TestDiscs.resource("dvd_VTS_01_0.IFO")
+        val cells = 2 * 2048 + 306 + 256
+        // Cell 1 of one sector: it is a piece of its own, as cell 2 does not follow it any more
+        ifo.copyInto(ifo, cells + 20, cells + 8, cells + 12)
+        val main = IfoParser.parseVts(ifo, 1, listOf("VIDEO_TS/VTS_01_1.VOB"))!!.first { it.vtsTitleNr == 2 }.title
+        assertEquals(7081L * 2048, main.segments.single().ranges.first().first)
+        assertEquals(40_200_000L, main.durationUs)
+        assertEquals(listOf(0L, 0L, 20_400_000L), main.chaptersUs)
+    }
+
+    @Test
     fun malformedIfoGivesNull() {
         assertNull(IfoParser.parseVts(ByteArray(10), 1))
         assertNull(IfoParser.parseVts(TestDiscs.resource("dvd_VTS_01_0.IFO").copyOf(1024), 1))

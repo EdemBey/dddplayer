@@ -153,6 +153,18 @@ class DiscFilesTest {
     }
 
     @Test
+    fun aFileOfACutImageEndsAtTheCut() {
+        val content = ByteArray(10_000) { 7 }
+        val image = TestDiscs.buildIso(content)
+        val cut = image.copyOf(23 * 2048)
+        val files = IsoFiles(MemoryImage(cut))
+        val name = files.list("")!!.first { !it.isDirectory }.name
+        val file = files.open(name)!!
+        assertEquals(4096L, file.size)
+        assertArrayEquals(content.copyOf(4096), readAll(file))
+    }
+
+    @Test
     fun malformedImagesDoNotThrow() {
         val empty = MemoryImage(ByteArray(1024))
         val f1 = IsoFiles(empty)

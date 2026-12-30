@@ -50,9 +50,9 @@ object IfoParser {
 
     private fun audioBase(format: Int): Int = when (format) {
         0 -> 0x80 // AC-3
-        4, 3 -> 0xA0 // LPCM / LPCM variant
+        4 -> 0xA0 // LPCM
         6 -> 0x88 // DTS
-        1, 2, 5, 7 -> 0xC0 // MPEG / unknown
+        1, 2, 3, 5, 7 -> 0xC0 // MPEG / unknown
         else -> 0x80
     }
 
@@ -179,11 +179,12 @@ object IfoParser {
         val stcDiscontinuity: Boolean
     )
 
+    private const val MIN_PIECE_SECTORS = 16L
+
     private class SegmentBuilder(
         val paths: List<String>,
         val ranges: MutableList<LongRange>,
-        var durationUs: Long,
-        var lastSector: Long
+        val cells: MutableList<Cell>
     )
 
     private fun parsePgc(
@@ -233,19 +234,24 @@ object IfoParser {
             val endByte = (cell.lastSector + 1) * 2048L - 1
             if (endByte < startByte) continue
             val last = segments.lastOrNull()
-            if (last != null && !cell.stcDiscontinuity && last.lastSector + 1 == cell.firstSector) {
+            if (last != null && !cell.stcDiscontinuity && last.cells.last().lastSector + 1 == cell.firstSector) {
                 last.ranges.add(startByte..endByte)
-                last.durationUs += cell.durationUs
-                last.lastSector = cell.lastSector
+                last.cells.add(cell)
             } else {
                 segments.add(
-                    SegmentBuilder(paths, mutableListOf(startByte..endByte), cell.durationUs, cell.lastSector)
+                    SegmentBuilder(paths, mutableListOf(startByte..endByte), mutableListOf(cell))
                 )
             }
         }
         if (segments.isEmpty()) return null
-        val discSegments = segments.map {
-            DiscSegment(it.paths, it.ranges, null, it.durationUs)
+        // A piece of a few sectors has no picture to play, and it would stop the film or its seeking
+        val (tiny, whole) = segments.partition { s -> s.cells.sumOf { it.lastSector - it.firstSector + 1 } < MIN_PIECE_SECTORS }
+        if (whole.isNotEmpty()) {
+            segments.removeAll(tiny)
+            tiny.forEach { kept.removeAll(it.cells) }
+        }
+        val discSegments = segments.map { s ->
+            DiscSegment(s.paths, s.ranges, null, s.cells.sumOf { it.durationUs })
         }
 
         val chapters = ArrayList<Long>()

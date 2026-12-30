@@ -5,40 +5,14 @@ import java.io.IOException
 /** Reads the main title and basic encryption state of a Blu-ray or DVD (folder or image). */
 object DiscReader {
     private const val MAX_TABLE_BYTES = 4L * 1024 * 1024
+    private const val AACS_UNIT = 32 * 192
 
-    private fun readSmall(files: DiscFiles, path: String, maxBytes: Long): ByteArray? {
-        val src = files.open(path) ?: return null
-        return try {
-            val size = src.size
-            if (size < 0 || size > maxBytes || size > Int.MAX_VALUE) return null
-            val buf = ByteArray(size.toInt())
-            var off = 0
-            while (off < buf.size) {
-                val n = src.read(off.toLong(), buf, off, buf.size - off)
-                if (n <= 0) return null
-                off += n
-            }
-            buf
-        } catch (e: IOException) {
-            null
-        } finally {
-            try {
-                src.close()
-            } catch (_: IOException) {
-            }
-        }
+    private fun readSmall(files: DiscFiles, path: String, maxBytes: Long): ByteArray? = files.open(path)?.use { file ->
+        if (file.size !in 0..maxBytes) return null
+        ByteArray(file.size.toInt()).takeIf { readUpTo(file, 0, it) == it.size }
     }
 
-    private fun fileSize(files: DiscFiles, path: String): Long? {
-        return try {
-            val f = files.open(path) ?: return null
-            val size = f.size
-            f.close()
-            size
-        } catch (e: IOException) {
-            null
-        }
-    }
+    private fun fileSize(files: DiscFiles, path: String): Long? = files.open(path)?.use { it.size }
 
     private class BdCandidate(
         val number: Long,
@@ -124,11 +98,7 @@ object DiscReader {
         val table = IfoParser.parseTitleTable(vmgData ?: return null) ?: return null
         if (table.isEmpty()) return null
         val dirPath = prefix!!.trimEnd('/')
-        val dirEntries = try {
-            files.list(dirPath) ?: emptyList()
-        } catch (e: IOException) {
-            emptyList()
-        }
+        val dirEntries = files.list(dirPath).orEmpty()
         val vtsCache = HashMap<Int, List<DvdVtsTitle>?>()
         var bestTitle: DiscTitle? = null
         var bestChapters = -1
@@ -172,86 +142,60 @@ object DiscReader {
         return bestTitle
     }
 
-    fun readMainTitle(files: DiscFiles): DiscTitle? {
-        try {
-            for ((playlistDir, streamPrefix) in listOf(
-                "BDMV/PLAYLIST" to "BDMV/STREAM",
-                "PLAYLIST" to "STREAM"
-            )) {
-                if (files.list(playlistDir) != null) {
-                    val title = readBd(files, playlistDir, streamPrefix)
-                    if (title != null) return title
-                }
+    /** The film of the disc, null if there is none. A failed read is thrown: the disc itself may be fine. */
+    @Throws(IOException::class)
+    fun readMainTitle(files: DiscFiles): DiscTitle? = try {
+        listOf("BDMV/PLAYLIST" to "BDMV/STREAM", "PLAYLIST" to "STREAM")
+            .firstNotNullOfOrNull { (playlists, streams) -> readBd(files, playlists, streams) }
+            ?: readDvd(files)
+    } catch (e: RuntimeException) {
+        // Tables that make no sense
+        null
+    }
+
+    /** Whether the film of [title] is protected: AACS on a Blu-ray, CSS on a DVD. */
+    @Throws(IOException::class)
+    fun isEncrypted(files: DiscFiles, title: DiscTitle): Boolean {
+        val path = title.segments.firstOrNull()?.paths?.firstOrNull() ?: return false
+        val file = files.open(path) ?: return false
+        return file.use {
+            when (title.kind) {
+                // The beginning alone may be open
+                DiscKind.BLURAY -> listOf(0L, file.size / 3, file.size / 2).any { at -> isAacsUnit(file, at / AACS_UNIT * AACS_UNIT) }
+                DiscKind.DVD -> hasCssSector(file)
             }
-            return readDvd(files)
-        } catch (e: Exception) {
-            return null
         }
     }
 
-    fun isEncrypted(files: DiscFiles): Boolean {
-        return try {
-            val title = readMainTitle(files) ?: return false
-            when (title.kind) {
-                DiscKind.BLURAY -> {
-                    val key = try {
-                        files.open("AACS/Unit_Key_RO.inf")
-                    } catch (e: IOException) {
-                        null
-                    } ?: return false
-                    try {
-                        key.close()
-                    } catch (_: IOException) {
-                    }
-                    val clipPath = title.segments.firstOrNull()?.paths?.firstOrNull() ?: return false
-                    val clip = files.open(clipPath) ?: return false
-                    try {
-                        val first = ByteArray(4)
-                        var off = 0
-                        while (off < first.size) {
-                            val n = clip.read(off.toLong(), first, off, first.size - off)
-                            if (n <= 0) break
-                            off += n
-                        }
-                        if (off < 1) return false
-                        (first[0].toInt() and 0xC0) != 0
-                    } finally {
-                        try {
-                            clip.close()
-                        } catch (_: IOException) {
-                        }
-                    }
-                }
-                DiscKind.DVD -> {
-                    val vobPath = title.segments.firstOrNull()?.paths?.firstOrNull() ?: return false
-                    val vob = files.open(vobPath) ?: return false
-                    try {
-                        val sectors = minOf(300L, (vob.size + 2047) / 2048).toInt()
-                        val buf = ByteArray(2048)
-                        for (i in 0 until sectors) {
-                            val pos = i * 2048L
-                            var off = 0
-                            var got = 0
-                            while (off < buf.size) {
-                                val n = vob.read(pos + off, buf, off, buf.size - off)
-                                if (n <= 0) break
-                                off += n
-                                got += n
-                            }
-                            if (got <= 20) break
-                            if ((buf[20].toInt() and 0x30) != 0) return true
-                        }
-                        false
-                    } finally {
-                        try {
-                            vob.close()
-                        } catch (_: IOException) {
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            false
+    /**
+     * In a protected unit of 32 packets only the first 16 bytes are readable, so the other packets have no sync byte.
+     * The copy permission bits alone tell nothing: they often stay after the protection has been removed.
+     */
+    private fun isAacsUnit(clip: DiscBytes, position: Long): Boolean {
+        val unit = ByteArray(AACS_UNIT)
+        if (readUpTo(clip, position, unit) < unit.size) return false
+        val synced = (1 until AACS_UNIT / 192).count { unit[it * 192 + 4] == 0x47.toByte() }
+        return unit[0].toInt() and 0xC0 != 0 && unit[4] == 0x47.toByte() && synced < 16
+    }
+
+    private fun hasCssSector(vob: DiscBytes): Boolean {
+        val sectors = ByteArray(300 * 2048)
+        val size = readUpTo(vob, 0, sectors)
+        return (0 until size / 2048).any { i ->
+            val at = i * 2048
+            val streamId = sectors[at + 17].toInt() and 0xFF
+            // Only audio, video and subtitles carry the scrambling bits; other packets have data or filling there
+            (streamId == 0xBD || streamId in 0xC0..0xEF) && sectors[at + 20].toInt() and 0xF0 in 0x90..0xB0
         }
+    }
+
+    private fun readUpTo(file: DiscBytes, position: Long, buffer: ByteArray): Int {
+        var done = 0
+        while (done < buffer.size) {
+            val n = file.read(position + done, buffer, done, buffer.size - done)
+            if (n <= 0) break
+            done += n
+        }
+        return done
     }
 }

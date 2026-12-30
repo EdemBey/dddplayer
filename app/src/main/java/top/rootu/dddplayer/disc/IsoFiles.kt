@@ -39,7 +39,7 @@ private class ImageSource(val image: DiscBytes) : ByteSource {
         var done = 0
         while (done < want) {
             val n = image.read(position + done, buffer, offset + done, want - done)
-            if (n <= 0) break
+            if (n <= 0) throw IOException("The image ends too early")
             done += n
         }
         return done
@@ -59,6 +59,8 @@ private class SliceSource(
 }
 
 private sealed class Span(val start: Long, val length: Long) {
+    /** How many bytes from the start are there: an image may be cut short. */
+    abstract val available: Long
     abstract fun readInto(offset: Long, dst: ByteArray, dstOff: Int, len: Int)
 }
 
@@ -68,6 +70,8 @@ private class SourceSpan(
     private val source: ByteSource,
     private val sourceOffset: Long
 ) : Span(start, length) {
+    override val available: Long get() = (source.size - sourceOffset).coerceIn(0L, length)
+
     override fun readInto(offset: Long, dst: ByteArray, dstOff: Int, len: Int) {
         if (len <= 0 || offset < 0 || offset >= length) return
         val n = minOf(len.toLong(), length - offset).toInt()
@@ -82,6 +86,8 @@ private class MemorySpan(
     private val data: ByteArray,
     private val dataOffset: Int
 ) : Span(start, length) {
+    override val available: Long get() = (data.size - dataOffset).toLong().coerceIn(0L, length)
+
     override fun readInto(offset: Long, dst: ByteArray, dstOff: Int, len: Int) {
         if (len <= 0 || offset < 0 || offset >= length) return
         val n = minOf(len.toLong(), length - offset).toInt()
@@ -93,6 +99,10 @@ private class MemorySpan(
 
 private class ExtentList(override val size: Long, spans: List<Span>) : ByteSource {
     private val spans: List<Span> = spans.sortedBy { it.start }
+
+    /** The size without what a cut image has lost. The end of a film is read first, for its duration, and must be there. */
+    val availableSize: Long
+        get() = this.spans.firstOrNull { it.available < it.length }?.let { minOf(size, it.start + it.available) } ?: size
 
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         if (position < 0 || length <= 0 || position >= size) return 0
@@ -791,12 +801,12 @@ private class IsoFs(private val imageSource: ImageSource) : Fs {
     private val dirCache = HashMap<Long, List<IsoEntry>>()
 
     init {
-        val pvd = readSector(16) ?: throw IOException("No ISO9660")
+        val pvd = readSector(16) ?: throw IllegalArgumentException("No ISO9660")
         if (pvd[0].toInt() and 0xff != 1 || ascii(pvd, 1, 5) != "CD001") {
-            throw IOException("No ISO9660")
+            throw IllegalArgumentException("No ISO9660")
         }
         val bs = u16le(pvd, 128)
-        if (bs != blockSize) throw IOException("Unsupported ISO block size")
+        if (bs != blockSize) throw IllegalArgumentException("Unsupported ISO block size")
         val rootRecord = pvd.copyOfRange(156, 190)
         rootEntry = IsoEntry(
             DiscEntry("", true, u32le(rootRecord, 10)),
@@ -865,14 +875,14 @@ private class IsoFs(private val imageSource: ImageSource) : Fs {
         var i = 0
         while (i < raw.size) {
             val current = raw[i].entry
-            var extents = current.extents
+            val extents = current.extents.toMutableList()
             var totalSize = current.entry.size
             var expectsMore = raw[i].multi
             var j = i + 1
             while (expectsMore && j < raw.size &&
                 raw[j].entry.entry.name.equals(current.entry.name, ignoreCase = true)
             ) {
-                extents = extents + raw[j].entry.extents
+                extents += raw[j].entry.extents
                 totalSize += raw[j].entry.entry.size
                 expectsMore = raw[j].multi
                 j++
@@ -937,20 +947,14 @@ class IsoFiles(private val image: DiscBytes) : DiscFiles {
     private val fs: Fs?
 
     init {
-        var parsed: Fs? = null
-        try {
-            parsed = synchronized(lock) { UdfReader(imageSource).open() }
-        } catch (e: Exception) {
-            parsed = null
-        }
-        if (parsed == null) {
-            try {
-                parsed = synchronized(lock) { IsoFs(imageSource) }
-            } catch (e: Exception) {
-                parsed = null
-            }
-        }
-        fs = parsed
+        // A failed read is thrown, only an image of another kind is not a disc
+        fs = parse { UdfReader(imageSource).open() } ?: parse { IsoFs(imageSource) }
+    }
+
+    private fun parse(block: () -> Fs?): Fs? = try {
+        block()
+    } catch (e: RuntimeException) {
+        null
     }
 
     private fun checkOpen() {
@@ -1001,7 +1005,8 @@ class IsoFiles(private val image: DiscBytes) : DiscFiles {
     private inner class IsoFileBytes(private val data: ExtentList) : DiscBytes {
         private val fileLock = Any()
         private var fileClosed = false
-        override val size: Long get() = data.size
+
+        override val size: Long = data.availableSize
 
         override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
             synchronized(fileLock) {
@@ -1013,8 +1018,8 @@ class IsoFiles(private val image: DiscBytes) : DiscFiles {
                 if (length == 0) return 0
                 synchronized(lock) {
                     if (fileClosed) throw IOException("Closed")
-                    if (position >= data.size) return -1
-                    return data.read(position, buffer, offset, length)
+                    if (position >= size) return -1
+                    return data.read(position, buffer, offset, minOf(length.toLong(), size - position).toInt())
                 }
             }
         }
