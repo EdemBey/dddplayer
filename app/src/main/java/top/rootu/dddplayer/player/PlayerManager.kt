@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.text.TextRenderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
@@ -720,7 +721,8 @@ class PlayerManager(
                     val start = out.size
                     super.buildTextRenderers(context, merger.slot(slot), outputLooper, extensionRendererMode, out)
                     for (i in start until out.size) {
-                        out[i] = DelayedTextRenderer(out[i]).also {
+                        val renderer = out[i] as? TextRenderer ?: continue
+                        out[i] = DelayedTextRenderer(renderer).also {
                             it.delayUs = subtitleDelayMs * 1000L
                             textRenderers.add(it)
                         }
