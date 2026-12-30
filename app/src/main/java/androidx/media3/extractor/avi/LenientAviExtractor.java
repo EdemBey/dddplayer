@@ -45,8 +45,10 @@ import java.lang.annotation.Target;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import top.rootu.dddplayer.logic.TextEncoding;
 
 /**
  * Copy of Media3 1.9.0 {@code AviExtractor}
@@ -58,7 +60,8 @@ import java.util.Set;
  *   <li>chunks of an odd size in the headers may be followed by a padding byte;
  *   <li>a track may have no entries in the index: its times are counted from the frame of the seek;
  *   <li>the file may be broken off, or its recording not finished: without an index it is seeked by
- *       the share of bytes, to the nearest key frame.
+ *       the share of bytes, to the nearest key frame;
+ *   <li>names of the streams may be in a Windows encoding.
  * </ul>
  *
  * It lives in the package of the original to reuse its package-private chunk classes. Subtitle
@@ -135,6 +138,9 @@ public final class LenientAviExtractor implements Extractor {
 
   private final boolean canJump;
   private final ArrayList<UnindexedTrackOutput> trackOutputs = new ArrayList<>();
+
+  /** Names of the streams by their number, null for a stream without a name. */
+  private final ArrayList<String> streamNames = new ArrayList<>();
   private final byte[] peeked = new byte[ALIGN_BLOCK];
   /** Of the media in the samples, as the headers promise; 0 if the recording was not finished. */
   private long promisedMoviSize;
@@ -222,6 +228,7 @@ public final class LenientAviExtractor implements Extractor {
         ParsableByteArray hdrlBody = new ParsableByteArray(bytesToRead);
         input.readFully(hdrlBody.getData(), /* offset= */ 0, bytesToRead);
         fixChunkSizes(hdrlBody.getData(), /* start= */ 0, bytesToRead);
+        readStreamNames(hdrlBody.getData());
         parseHdrlBody(hdrlBody);
         state = STATE_FINDING_MOVI_HEADER;
         return RESULT_CONTINUE;
@@ -821,9 +828,9 @@ public final class LenientAviExtractor implements Extractor {
     if (suggestedBufferSize != 0) {
       builder.setMaxInputSize(suggestedBufferSize);
     }
-    StreamNameChunk streamName = streamList.getChild(StreamNameChunk.class);
+    @Nullable String streamName = streamId < streamNames.size() ? streamNames.get(streamId) : null;
     if (streamName != null) {
-      builder.setLabel(streamName.name.replace("\0", ""));
+      builder.setLabel(streamName);
     }
     int trackType = MimeTypes.getTrackType(streamFormat.sampleMimeType);
     if (trackType == C.TRACK_TYPE_AUDIO || trackType == C.TRACK_TYPE_VIDEO) {
@@ -899,6 +906,35 @@ public final class LenientAviExtractor implements Extractor {
       }
       position = bodyStart + size;
     }
+  }
+
+  /**
+   * Takes the names of the streams from the headers after {@link #fixChunkSizes}: {@link
+   * StreamNameChunk} spoils those that are not in UTF-8.
+   */
+  private void readStreamNames(byte[] data) {
+    ArrayList<byte[]> names = new ArrayList<>();
+    ByteBuffer buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+    int listEnd;
+    for (int list = 0; data.length - list > 8; list = listEnd) {
+      listEnd = list + 8 + buffer.getInt(list + 4);
+      if (buffer.getInt(list) != AviExtractor.FOURCC_LIST
+          || listEnd - list < 12
+          || buffer.getInt(list + 8) != AviExtractor.FOURCC_strl) {
+        continue;
+      }
+      @Nullable byte[] name = null;
+      int chunkEnd;
+      for (int chunk = list + 12; name == null && listEnd - chunk > 8; chunk = chunkEnd) {
+        chunkEnd = chunk + 8 + buffer.getInt(chunk + 4);
+        if (buffer.getInt(chunk) == AviExtractor.FOURCC_strn) {
+          name = Arrays.copyOfRange(data, chunk + 8, chunkEnd);
+        }
+      }
+      names.add(name);
+    }
+    streamNames.clear();
+    streamNames.addAll(TextEncoding.streamNames(names));
   }
 
   // Internal classes.

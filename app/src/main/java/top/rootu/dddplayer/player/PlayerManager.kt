@@ -954,6 +954,7 @@ class PlayerManager(
             .setLoadControl(loadControl)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(appContext, extractorsFactory)
+                    .setSubtitleParserFactory(LegacyTextSubtitleParserFactory())
                     .setDataSourceFactory(createParsingDataSourceFactory())
                     .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             )
@@ -1163,7 +1164,7 @@ class PlayerManager(
         // Фабрики по набору заголовков: обычно он один на весь плейлист
         val dataSourceFactories = HashMap<Map<String, String>, ParsingDataSourceFactory>()
         val defaultFactories = HashMap<Map<String, String>, DefaultMediaSourceFactory>()
-        val subtitleParserFactory = DefaultSubtitleParserFactory()
+        val subtitleParserFactory = LegacyTextSubtitleParserFactory()
 
         return exoItems.map { exoItem ->
             val headers = headersByMediaId[exoItem.mediaId].orEmpty()
@@ -1221,6 +1222,7 @@ class PlayerManager(
             } else {
                 defaultFactories.getOrPut(headers) {
                     DefaultMediaSourceFactory(appContext, extractorsFactory)
+                        .setSubtitleParserFactory(LegacyTextSubtitleParserFactory())
                         .setDataSourceFactory(dataSourceFactory)
                         .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
                 }.createMediaSource(exoItem)

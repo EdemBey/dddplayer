@@ -42,11 +42,13 @@ class LenientAviExtractorTest {
         chunk("strf", ints(40, 640, 480, 0) + fourCc("XVID") + ints(0, 0, 0, 0, 0)), *extra
     )
 
-    private val audioStream = list(
+    private fun audioStream(vararg extra: ByteArray) = list(
         "strl", streamHeader("auds"),
         // MP3, stereo, 48 kHz
-        chunk("strf", ints(0x00020055, 48_000, 16_000, 1, 0))
+        chunk("strf", ints(0x00020055, 48_000, 16_000, 1, 0)), *extra
     )
+
+    private val audioStream = audioStream()
 
     /** Everything before the body of `movi`. */
     private fun headers(moviSize: Int, vararg streams: ByteArray) =
@@ -138,6 +140,36 @@ class LenientAviExtractorTest {
         assertEquals(listOf("video/mp4v-es", "audio/mpeg"), output.formats.map { it.sampleMimeType })
         assertEquals("Movie", output.formats.first().label)
         assertEquals(listOf(0L, 40_000L), output.sampleTimes)
+    }
+
+    @Test
+    fun `stream names in a Windows encoding stay with their tracks`() {
+        val cp1251 = charset("windows-1251")
+        val file = smallFile(
+            videoStream(),
+            audioStream(chunk("strn", "DVD-Гоблин\u0000".toByteArray(cp1251))),
+            audioStream(),
+            audioStream(chunk("strn", "Авторский 2".toByteArray(cp1251))),
+            index = smallIndex
+        )
+        val output = Output()
+        LenientAviExtractor().apply { init(output) }.readAll(file)
+
+        assertEquals(listOf(null, "DVD-Гоблин", null, "Авторский 2"), output.formats.map { it.label })
+    }
+
+    @Test
+    fun `only the first name of the stream itself counts`() {
+        fun name(text: String) = chunk("strn", text.toByteArray())
+        val file = smallFile(
+            videoStream(), list("odml", list("strl", name("Nested"))), audioStream(), name("Nobody's"),
+            audioStream(name("First"), name("Second")),
+            index = smallIndex
+        )
+        val output = Output()
+        LenientAviExtractor().apply { init(output) }.readAll(file)
+
+        assertEquals(listOf(null, null, "First"), output.formats.map { it.label })
     }
 
     @Test
