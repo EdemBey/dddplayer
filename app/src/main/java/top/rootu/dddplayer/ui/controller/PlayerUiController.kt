@@ -28,6 +28,7 @@ import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.PlaybackErrorLogic
 import top.rootu.dddplayer.model.MediaItem
+import top.rootu.dddplayer.model.PlaybackSpeed
 import top.rootu.dddplayer.model.ResizeMode
 import top.rootu.dddplayer.model.StereoInputType
 import top.rootu.dddplayer.model.StereoOutputMode
@@ -304,6 +305,21 @@ class PlayerUiController(private val rootView: View) {
         gestureIcon.setImageResource(iconRes)
         gestureProgress.progress = percent
         gestureText.text = rootView.context.getString(R.string.percentage_int_format, percent)
+    }
+
+    /** The speed of a hold in the volume/brightness indicator; null hides it. */
+    fun showHoldSpeed(speed: Float?) {
+        if (speed == null) {
+            // The volume and brightness indicator has the progress bar, leave it to its own timer
+            if (!gestureProgress.isVisible) gestureContainer.isVisible = false
+            return
+        }
+        hideHandler.removeCallbacks(hideGestureRunnable)
+        hideGestureRunnable.run() // a double tap overlay would otherwise stay
+        gestureContainer.isVisible = true
+        gestureProgress.isVisible = false
+        gestureIcon.setImageResource(R.drawable.ic_fast_forward)
+        gestureText.text = PlaybackSpeed.label(speed)
     }
 
     fun hideGestureIndicatorDelayed() {

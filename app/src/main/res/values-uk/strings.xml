@@ -346,6 +346,8 @@
     <string name="subtitle_no_file_picker">На пристрої немає системного вибору файлів</string>
     <string name="pref_gesture_volume">Жести гучності та яскравості</string>
     <string name="pref_gesture_volume_desc">Свайп угору/вниз праворуч змінює гучність, ліворуч — яскравість</string>
+    <string name="pref_hold_speed">Прискорення при утриманні</string>
+    <string name="pref_hold_speed_desc">Швидкість відтворення, поки палець тримають на відео</string>
     <string name="pref_remember_audio_desc">Автоматично вибирати таку саму доріжку (назва, мова, кодек)</string>
     <string name="audio_memory_off">Вимк</string>
     <string name="audio_memory_playlist">У межах плейлиста</string>

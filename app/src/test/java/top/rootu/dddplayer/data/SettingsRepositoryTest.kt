@@ -287,6 +287,18 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `hold speed is 2x by default and only listed values are accepted`() {
+        val repo = repo()
+        assertEquals(2f, repo.getHoldSpeed())
+        repo.setHoldSpeed(SettingsRepository.HOLD_SPEED_OFF)
+        assertEquals(SettingsRepository.HOLD_SPEED_OFF, repo.getHoldSpeed())
+        repo.setHoldSpeed(3f)
+        assertEquals(3f, repo.getHoldSpeed())
+        repo.setHoldSpeed(16f)
+        assertEquals(2f, repo.getHoldSpeed())
+    }
+
+    @Test
     fun `seek preview and confirmation are off by default`() {
         val repo = repo()
         assertFalse(repo.isSeekConfirmEnabled())

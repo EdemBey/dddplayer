@@ -127,6 +127,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     // Жесты
     private lateinit var gestureDetector: GestureDetector
     private lateinit var touchHandler: PlayerTouchHandler
+    private var holdSpeed = SettingsRepository.HOLD_SPEED_OFF
 
     // Пауза на время переключения режима экрана (AFR). Возобновляем только паузу, которую поставили сами
     private val afrResumeHandler = Handler(Looper.getMainLooper())
@@ -231,6 +232,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         swipeAction = settingsRepo.getHorizontalSwipeAction()
         swipeEdgeExclusion = settingsRepo.isSwipeEdgeExclusionEnabled()
         verticalGesturesEnabled = settingsRepo.isVolumeBrightnessGesturesEnabled()
+        holdSpeed = settingsRepo.getHoldSpeed()
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
 
@@ -279,7 +281,14 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 // Завершение горизонтального свайпа
                 finishHorizontalSwipe()
             },
-            isVerticalGesturesEnabled = { verticalGesturesEnabled }
+            isVerticalGesturesEnabled = { verticalGesturesEnabled },
+            onHoldStart = { y ->
+                val onControls = ui.controlsView.isVisible && y >= ui.controlsView.top
+                if (!onControls && !inPictureInPicture && settingsViewModel.isSettingsPanelVisible.value != true) {
+                    viewModel.startHoldSpeed(holdSpeed)
+                }
+            },
+            onHoldEnd = { viewModel.stopHoldSpeed() }
         )
 
         gestureDetector = GestureDetector(requireContext(), touchHandler)
@@ -325,6 +334,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
             if (event.action == MotionEvent.ACTION_UP) {
                 touchHandler.onActionUp()
+            }
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                touchHandler.onActionCancel()
             }
             if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && !touchHandler.isScrolling) {
                 touchHandler.onMultiTouch()
@@ -1840,6 +1852,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             updateTimeLabelsUI(pos)
         }
 
+        viewModel.holdSpeed.observe(viewLifecycleOwner) { ui.showHoldSpeed(it) }
+
         viewModel.resizeMode.observe(viewLifecycleOwner) { mode ->
             val zoom = viewModel.zoomScale.value ?: 115
             ui.setResizeMode(mode, zoom)
@@ -2534,6 +2548,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         swipeAction = settingsRepo.getHorizontalSwipeAction()
         swipeEdgeExclusion = settingsRepo.isSwipeEdgeExclusionEnabled()
         verticalGesturesEnabled = settingsRepo.isVolumeBrightnessGesturesEnabled()
+        holdSpeed = settingsRepo.getHoldSpeed()
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
         updateControlButtonsVisibility()
@@ -2581,6 +2596,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     override fun onPause() {
         super.onPause()
+        // Also covers PiP, stop and leaving the screen: no touch release may come after this
+        viewModel.stopHoldSpeed()
         viewModel.saveCurrentSettings()
     }
 

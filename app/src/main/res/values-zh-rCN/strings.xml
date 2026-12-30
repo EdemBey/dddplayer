@@ -360,6 +360,8 @@
     <string name="subtitle_no_file_picker">此设备没有可用的文件选择器</string>
     <string name="pref_gesture_volume">音量和亮度手势</string>
     <string name="pref_gesture_volume_desc">在右侧上下滑动调节音量，在左侧调节亮度</string>
+    <string name="pref_hold_speed">长按加速</string>
+    <string name="pref_hold_speed_desc">手指按住视频时的播放速度</string>
     <string name="pref_remember_audio_desc">自动选择相同的音轨（名称、语言、编码）</string>
     <string name="audio_memory_off">关闭</string>
     <string name="audio_memory_playlist">在播放列表内</string>

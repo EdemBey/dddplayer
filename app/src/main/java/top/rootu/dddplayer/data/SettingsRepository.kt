@@ -106,6 +106,10 @@ class SettingsRepository private constructor(context: Context) {
         const val OK_ACTION_PAUSE_PANEL = 1
         const val OK_ACTION_PANEL = 2
 
+        const val HOLD_SPEED_OFF = 0f
+        const val DEFAULT_HOLD_SPEED = 2f
+        val HOLD_SPEEDS = listOf(HOLD_SPEED_OFF, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+
         // Горизонтальный свайп
         const val SWIPE_NONE = 0
         const val SWIPE_SEEK = 1
@@ -1074,6 +1078,10 @@ class SettingsRepository private constructor(context: Context) {
     // Жесты громкости (справа) и яркости (слева) вертикальным свайпом
     fun isVolumeBrightnessGesturesEnabled(): Boolean = prefs.getBoolean("gesture_volume_brightness", true)
     fun setVolumeBrightnessGesturesEnabled(enabled: Boolean) = prefs.edit { putBoolean("gesture_volume_brightness", enabled) }
+
+    // Playback speed while a finger is held on the video, HOLD_SPEED_OFF disables the gesture
+    fun getHoldSpeed(): Float = prefs.getFloat("hold_speed", DEFAULT_HOLD_SPEED).takeIf { it in HOLD_SPEEDS } ?: DEFAULT_HOLD_SPEED
+    fun setHoldSpeed(speed: Float) = prefs.edit { putFloat("hold_speed", speed) }
 
     fun getHorizontalSwipeAction(): Int = prefs.getInt("horizontal_swipe_action", SWIPE_PLAYLIST)
     fun setHorizontalSwipeAction(action: Int) = prefs.edit { putInt("horizontal_swipe_action", action) }

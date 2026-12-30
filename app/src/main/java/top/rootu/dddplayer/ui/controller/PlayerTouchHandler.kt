@@ -18,7 +18,10 @@ class PlayerTouchHandler(
     private val onHorizontalScroll: (deltaX: Float) -> Unit,
     private val onGestureEnd: () -> Unit,
     // Жесты громкости и яркости (вертикальные свайпы) включены в настройках
-    private val isVerticalGesturesEnabled: () -> Boolean = { true }
+    private val isVerticalGesturesEnabled: () -> Boolean = { true },
+    // A long press starts a hold at this y; the end may come without a start and more than once
+    private val onHoldStart: (y: Float) -> Unit = {},
+    private val onHoldEnd: () -> Unit = {}
 ) : GestureDetector.SimpleOnGestureListener() {
 
     // IGNORED - жест распознан, но ничего не делает (выключенные жесты громкости/яркости)
@@ -34,7 +37,15 @@ class PlayerTouchHandler(
 
     fun onMultiTouch() {
         multiTouch = true
+        onHoldEnd()
     }
+
+    // GestureDetector sends no taps or scrolls after this, so the release does nothing else
+    override fun onLongPress(e: MotionEvent) {
+        if (!multiTouch) onHoldStart(e.y)
+    }
+
+    fun onActionCancel() = onHoldEnd()
 
     // Порог срабатывания (в пикселях).
     // Должен быть достаточно большим, чтобы отличить скролл от тапа,
@@ -127,6 +138,7 @@ class PlayerTouchHandler(
     }
 
     fun onActionUp() {
+        onHoldEnd()
         if (isScrolling) onGestureEnd()
         scrollMode = ScrollMode.NONE
     }

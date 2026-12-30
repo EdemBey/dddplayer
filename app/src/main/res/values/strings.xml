@@ -377,6 +377,8 @@
     <string name="subtitle_no_file_picker">No file picker available on this device</string>
     <string name="pref_gesture_volume">Volume and brightness gestures</string>
     <string name="pref_gesture_volume_desc">Swipe up/down on the right side for volume, on the left side for brightness</string>
+    <string name="pref_hold_speed">Speed up on hold</string>
+    <string name="pref_hold_speed_desc">Playback speed while a finger is held on the video</string>
     <string name="pref_remember_audio_desc">Select the same audio track (name, language, codec) automatically</string>
     <string name="audio_memory_off">Off</string>
     <string name="audio_memory_playlist">Within playlist</string>
