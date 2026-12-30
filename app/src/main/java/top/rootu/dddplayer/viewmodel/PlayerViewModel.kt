@@ -558,7 +558,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             checkLoadingStall(p)
             if (p.isPlaying || p.isLoading || torrentPreloadHolding) {
                 if (!isUserInteracting) {
-                    _currentPosition.value = p.currentPosition
+                    _currentPosition.value = p.currentPosition.coerceAtLeast(0L)
                 }
                 updateActiveSkipSegment(p.currentPosition)
                 updateBufferInfo(p)
@@ -2284,7 +2284,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val p = player ?: return null
         updateWatchHistory()
 
-        val positionToSave = if (p.isCurrentMediaItemLive) 0L else p.currentPosition
+        val positionToSave = if (p.isCurrentMediaItemLive) 0L else p.currentPosition.coerceAtLeast(0L)
         // Получаем ID текущих дорожек
         val audioId = _currentAudioTrack.value?.format?.id
         val subId = if (_currentSubtitleTrack.value?.isOff == true) "disabled"
@@ -3231,6 +3231,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAudioDelay(ms: Int) {
         _audioDelayMs.value = ms
         playerManager.audioDelayMs = ms
+        // Tunneling syncs video to audio in hardware, so the delay would move subtitles instead of the picture
+        if (ms != 0 && repository.isTunnelingEnabled() && !playerManager.tunnelingDisabledForSession) {
+            playerManager.tunnelingDisabledForSession = true
+            _tunnelingActive.value = false
+            // Same video reload; without media no transition would ever clear the flag
+            isRecoveringFromError = (player?.mediaItemCount ?: 0) > 0
+            keepTracksAcrossReload()
+            // An unsaved 2D choice in the panel must not be overridden by stereo detection
+            if (isSettingsPanelOpen) isSettingsLoadedFromDb = true
+            restartPlayer()
+        }
     }
 
     fun setSubtitleDelay(ms: Int) {
@@ -3476,8 +3487,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 list.add(SettingType.SCREEN_SEPARATION); list.add(SettingType.VR_DISTORTION); list.add(SettingType.VR_ZOOM)
             }
         }
-        if (audioOptions.size > 1) list.add(SettingType.AUDIO_TRACK)
-        list.add(SettingType.AUDIO_DELAY)
+        if (audioOptions.size > 1) {
+            list.add(SettingType.AUDIO_TRACK)
+            list.add(SettingType.AUDIO_DELAY)
+        }
         if (subtitleOptions.size > 1) {
             list.add(SettingType.SUBTITLES)
             list.add(SettingType.SUBTITLE_DELAY)

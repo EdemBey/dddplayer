@@ -952,6 +952,9 @@ class PlayerManager(
         val player = ExoPlayer.Builder(appContext, renderersFactory)
             .setTrackSelector(multiTextSelector)
             .setLoadControl(loadControl)
+            // Lowering the audio delay freezes the position until audio catches up.
+            // shortcut: a freeze over 60 s (total drop / speed) still ends in an error, raise it if anyone needs such delays
+            .setStuckPlayingDetectionTimeoutMs(60_000)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(appContext, extractorsFactory)
                     .setDataSourceFactory(createParsingDataSourceFactory())
@@ -1860,7 +1863,7 @@ class PlayerManager(
         exoPlayer?.let { player ->
             if (saveState) {
                 currentWindowIndex = player.currentMediaItemIndex
-                currentPosition = player.currentPosition
+                currentPosition = player.currentPosition.coerceAtLeast(0L) // negative with a negative audio delay
                 playWhenReady = player.playWhenReady
             }
             playerListener?.let { player.removeListener(it) }
