@@ -180,7 +180,8 @@ private class Vc1Reader(language: String?) : BufferedReader(language) {
         var i = scan
         while (i + 4 <= len) {
             if (buf[i].toInt() != 0 || buf[i + 1].toInt() != 0 || buf[i + 2].toInt() != 1) {
-                i++
+                // A start code is 0, 0, 1: after any other third byte none can begin at these three
+                i += if (buf[i + 2].toInt() and 0xFE != 0) 3 else 1
                 continue
             }
             val code = buf[i + 3].toInt() and 0xFF

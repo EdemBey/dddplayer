@@ -123,8 +123,20 @@ class BlurayTsExtractor(
                 val read = if (peek) source.peek(scratch, 0, span) else source.read(scratch, 0, span)
                 if (read == C.RESULT_END_OF_INPUT) return C.RESULT_END_OF_INPUT
                 var out = 0
-                for (i in 0 until read) {
-                    if ((from - base + i) % PACKET >= HEADER) buffer[offset + out++] = scratch[i]
+                var i = 0
+                var inPacket = ((from - base) % PACKET).toInt()
+                // Whole packets: byte by byte it is too slow for the bitrate of a disc on a weak device
+                while (i < read) {
+                    if (inPacket < HEADER) {
+                        i += HEADER - inPacket
+                        inPacket = HEADER
+                        continue
+                    }
+                    val count = min(PACKET - inPacket, read - i)
+                    System.arraycopy(scratch, i, buffer, offset + out, count)
+                    out += count
+                    i += count
+                    inPacket = 0
                 }
                 if (out > 0) return out
             }
