@@ -522,7 +522,8 @@ object TorrentEngine {
     fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long, playbackSpeed: Float): Stats? {
         val sm = session ?: return null
         val handle = sm.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return null
-        val status = handle.status()
+        // The pieces come with it: havePiece waits for libtorrent each time, and hundreds of calls took 24 s on a weak box
+        val status = handle.status(TorrentHandle.QUERY_PIECES)
         if (!status.hasMetadata()) return null
         val info = handle.torrentFile() ?: return null
         if (fileIndex >= info.numFiles()) return null
@@ -531,7 +532,8 @@ object TorrentEngine {
         val size = storage.fileSize(fileIndex)
         val position = TorrentLogic.byteAt(positionMs, durationMs, size)
         val blocks = torrents[hash]?.blocks
-        val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), handle::havePiece, BLOCK_SIZE) { piece, block ->
+        val have = status.pieces()
+        val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), { it < have.size() && have.getBit(it) }, BLOCK_SIZE) { piece, block ->
             blocks?.get(piece)?.let { synchronized(it) { it.get(block) } } == true
         }
         val bytesPerSecond = if (durationMs > 0) (size * 1000.0 / durationMs * playbackSpeed).toLong() else 0
@@ -628,8 +630,13 @@ object TorrentEngine {
         private fun streams() = wanted.filterKeys { it.torrent === torrent }.values
 
         /** Whether the player has all it wants with this priority or a higher one. */
-        private fun hasPieces(from: Priority): Boolean = handle.isValid && streams().all { ranges ->
-            ranges.all { (range, priority) -> priority.swig() < from.swig() || range.all { it >= numPieces || handle.havePiece(it) } }
+        private fun hasPieces(from: Priority): Boolean {
+            if (!handle.isValid) return false
+            // One call for all pieces, as in [stats]
+            val have = handle.status(TorrentHandle.QUERY_PIECES).pieces()
+            return streams().all { ranges ->
+                ranges.all { (range, priority) -> priority.swig() < from.swig() || range.all { it >= numPieces || (it < have.size() && have.getBit(it)) } }
+            }
         }
     }
 
