@@ -40,7 +40,7 @@ class TorrentLogicTest {
     @Test
     fun `only video files in natural order`() {
         val paths = listOf("Show/E10.mkv", "Show/sample.txt", "Show/E2.mkv", "Show/Subs/E2.srt", "Show/E1.MP4")
-        assertEquals(listOf(4, 2, 0), TorrentLogic.videoFileIndices(paths))
+        assertEquals(listOf(4, 2, 0), TorrentLogic.playableFileIndices(paths))
     }
 
     @Test

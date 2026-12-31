@@ -155,6 +155,14 @@ downloads the APK and starts the installation (`REQUEST_INSTALL_PACKAGES`, `File
 The player tells about a new version once: one found earlier as soon as it opens, one found now when the control panel is shown, not over the film.
 
 
+## Torrents through TorBox
+
+`PlayerManager.expandTorrentViaTorBox` adds the torrent to the account and asks TorBox for its state every 2 s until it is downloaded, without a
+time limit. The percent, speed, seeds and peers are under the buffering indicator. It gives up after about a minute if the torrent is missing,
+failed or has no files, and after 5 lost requests in a row. OK (or a tap on the hint) calls `PlayerViewModel.startWithoutTorBox`: the same
+torrent is opened by the built-in engine, and its copy in TorBox stays. A torrent without videos plays its audio files
+(`FileBrowserLogic.playable`), with both engines.
+
 ## Chapters
 
 Media3 does not expose container chapters, so the player reads them itself:
