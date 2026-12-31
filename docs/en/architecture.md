@@ -73,14 +73,20 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   links; the name at the end lets the player detect the format by extension. `SmbRoutingDataSource` passes `torrent://` to
   `TorrentDataSource`. Streaming works like TorrServer: only a window ahead of the read position
   (the network buffer size from the settings, 64 MB in "Auto") plus the first and last 8 MB of the opened file
-  (container header and index; the head is urgent from its first piece, the tail from its last one, where the MKV index is) are downloaded, all other pieces have priority 0. Inside the window the piece being read is top priority, the next 16 MB are normal
-  (with deadlines spaced by the time one piece takes at 2 MB/s) and the rest is low. A read waits for its data without
+  (container header and index) are downloaded, all other pieces have priority 0. Inside the window the piece being read is top priority,
+  then the nearest 1/16 of the window, 1/8 and so on, the edges of the file in between; no deadlines, they would make these pieces equal. A read waits for its data without
   a timeout, but not for the whole piece: 16 KB blocks already written to disk (`BlockFinishedAlert`) are served before
-  the piece is complete and hash-checked, like TorrServer's responsive reader. Until the piece under the reader is complete, only it
-  and the file edges are wanted (the window would take the peers). Reads go through a 256 KB chunk (the MKV extractor reads the index
+  the piece is complete and hash-checked, like TorrServer's responsive reader. Until the piece under the reader is complete, the window is
+  smaller: 16 MB or 6 s of the current speed. A seek cancels the requests for the old place (`dropRequests`): the peers would send them first. A block that is late by 0.5 s while others arrive is stuck at a slow peer:
+  `retryPiece` cancels the requests of its piece and the next ones, and the peers that answer take it. A closed stream keeps its window for 3 s or until
+  the next one sets its own: otherwise every seek tells the peers that nothing is needed, and the speed grows from zero again. Reads go through a 256 KB chunk (the MKV extractor reads the index
   a few bytes at a time). Session settings follow Stremio's libtorrent server: `whole_pieces_threshold = 1` (a piece is split among peers),
+  `initial_picker_threshold = 0` (otherwise the first 4 pieces are random, whatever the priorities),
+  60 connections per torrent (with hundreds slow peers hold the blocks the player waits for, and libtorrent itself chokes),
+  all trackers are asked at once (the torrent's own and the public ones; a private torrent keeps only its own), TCP first, uTP (slow to gain speed) only after 3 s without the data or the metadata,
   fast connects (`connection_speed`, `torrent_connect_boost`, short timeouts). The ngosang tracker list arrives asynchronously and is
-  added to the torrent that is already open.
+  added to the torrent that is already open. A torrent is added paused and resumed by us once its pieces are chosen: libtorrent's queue does it up to
+  a second later, and before that the trackers would get `paused` instead of `started`.
   Start: `PlayerViewModel.applyTorrentPreload` holds the pause until `TorrentLogic.preloadBytes` is downloaded ahead of the playhead:
   with bitrate B = size / duration and speed S (smoothed, 80 %), it is R × (1 − S/B) for the remaining R bytes plus 10 s of video
   (at 2x playback B doubles). A connection faster than the video does not wait at all: the player's own buffer is enough.

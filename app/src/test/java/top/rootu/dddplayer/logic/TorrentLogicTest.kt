@@ -70,6 +70,16 @@ class TorrentLogicTest {
     }
 
     @Test
+    fun `window while the player waits`() {
+        val mb = 1024 * 1024
+        // A slow swarm: 16 MB; a fast one: 6 s of its speed; never more than the usual window
+        assertEquals(64, TorrentLogic.waitingPieces(mb / 4, 0, 256))
+        assertEquals(120, TorrentLogic.waitingPieces(mb / 4, 5 * mb, 256))
+        assertEquals(256, TorrentLogic.waitingPieces(mb / 4, 500 * mb, 256))
+        assertEquals(2, TorrentLogic.waitingPieces(16 * mb, mb, 4))
+    }
+
+    @Test
     fun `download window and file edges`() {
         assertEquals(16, TorrentLogic.windowPieces(4 * 1024 * 1024))
         assertEquals(2, TorrentLogic.windowPieces(64 * 1024 * 1024))

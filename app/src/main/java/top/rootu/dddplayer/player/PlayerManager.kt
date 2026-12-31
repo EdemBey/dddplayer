@@ -1414,8 +1414,7 @@ class PlayerManager(
             val (hash, info) = if (item.uri.scheme.equals("magnet", ignoreCase = true)) {
                 TorrentEngine.openMagnet(item.uri.toString())
             } else {
-                val info = readTorrentFile(item)?.let { TorrentInfo(it) } ?: return null
-                TorrentEngine.openTorrent(info) to info
+                TorrentEngine.openTorrent(readTorrentFile(item) ?: return null)
             }
             val storage = info.files()
             val paths = (0 until storage.numFiles()).map { storage.filePath(it) }
