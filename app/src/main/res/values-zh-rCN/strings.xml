@@ -498,6 +498,10 @@
     <string name="home_history_all">全部历史（%1$d）</string>
     <string name="home_history_collapse">收起</string>
     <string name="home_history_remove">从历史记录中删除</string>
+    <string name="files_delete_title">删除“%1$s”？</string>
+    <string name="files_delete">永久删除</string>
+    <string name="files_delete_failed">无法删除文件</string>
+    <string name="files_delete_needs_access">要删除文件，请授予所有文件访问权限</string>
     <string name="home_playlist_add">添加播放列表</string>
     <string name="home_playlist_add_desc">M3U 链接，例如 IPTV。长按可编辑</string>
     <string name="home_playlist_edit">播放列表</string>

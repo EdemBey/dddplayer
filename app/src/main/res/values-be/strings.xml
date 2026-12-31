@@ -484,6 +484,10 @@
     <string name="home_history_all">Уся гісторыя (%1$d)</string>
     <string name="home_history_collapse">Згарнуць</string>
     <string name="home_history_remove">Выдаліць з гісторыі</string>
+    <string name="files_delete_title">Выдаліць «%1$s»?</string>
+    <string name="files_delete">Выдаліць назаўсёды</string>
+    <string name="files_delete_failed">Не ўдалося выдаліць файл</string>
+    <string name="files_delete_needs_access">Каб выдаляць файлы, дазвольце доступ да ўсіх файлаў</string>
     <string name="home_playlist_add">Дадаць плэйліст</string>
     <string name="home_playlist_add_desc">Спасылка на M3U, напрыклад IPTV. Доўгае націсканне — змяніць</string>
     <string name="home_playlist_edit">Плэйліст</string>

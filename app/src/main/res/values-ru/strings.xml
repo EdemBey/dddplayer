@@ -515,6 +515,10 @@
     <string name="home_history_all">Вся история (%1$d)</string>
     <string name="home_history_collapse">Свернуть</string>
     <string name="home_history_remove">Удалить из истории</string>
+    <string name="files_delete_title">Удалить «%1$s»?</string>
+    <string name="files_delete">Удалить навсегда</string>
+    <string name="files_delete_failed">Не удалось удалить файл</string>
+    <string name="files_delete_needs_access">Чтобы удалять файлы, разрешите доступ ко всем файлам</string>
     <string name="home_playlist_add">Добавить плейлист</string>
     <string name="home_playlist_add_desc">Ссылка на M3U, например IPTV. Долгое нажатие — изменить</string>
     <string name="home_playlist_edit">Плейлист</string>

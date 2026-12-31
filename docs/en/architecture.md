@@ -48,7 +48,7 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   storages, opening a network video by link, SMB network folders and DLNA media servers. The player receives the source via the internal `IntentUtils.EXTRA_HISTORY_*` keys and updates the history
   on video change and on save (`PlayerViewModel.updateWatchHistory`); videos opened by other apps do not get into the
   history. File browser: internal storage, SD, USB (roots — `StorageRoots`,
-  filter and natural sort — `FileBrowserLogic`). The videos of a folder are passed to the player as a playlist via
+  filter and natural sort — `FileBrowserLogic`). A long press on a local file deletes it after a confirmation (not a disc folder or a network file). The videos of a folder are passed to the player as a playlist via
   `video_list` (Uri in extras: `file://` in data is forbidden by the system) with `FLAG_ACTIVITY_CLEAR_TOP | SINGLE_TOP`
   so that a second player is not opened. The `file://` path gives the player seeking (unlike the `content://` of
   some file managers) and subtitle search next to the video. On Android 11+ subtitles (not media files) are visible
