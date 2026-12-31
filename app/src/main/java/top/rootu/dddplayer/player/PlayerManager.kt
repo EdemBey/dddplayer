@@ -55,6 +55,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.source.chunk.BundledChunkExtractor
@@ -95,6 +96,7 @@ import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.DolbyVisionLogic
 import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.logic.M3uParser
+import top.rootu.dddplayer.logic.PlaybackErrorLogic
 import top.rootu.dddplayer.logic.SeekPreviewLogic
 import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorBoxApiException
@@ -513,6 +515,9 @@ class PlayerManager(
 
     private val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getMinimumLoadableRetryCount(dataType: Int): Int = 5
+
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (PlaybackErrorLogic.isTorrentDiskFull(loadErrorInfo.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
 
     /**

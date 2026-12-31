@@ -105,6 +105,7 @@
     <string name="error_playback_title">播放错误</string>
     <string name="error_copied">已复制错误详情</string>
     <string name="error_hint_content_source">打开此文件的应用（文件管理器、SMB 客户端）无法提供文件数据。此类应用经常以不可跳转的方式提供文件，而索引位于末尾的 MP4 无法这样打开。请尝试其他文件管理器，或使用 faststart 重新封装文件。</string>
+    <string name="error_hint_torrent_disk_full">设备可用空间不足，无法播放种子。请释放空间后重新打开。</string>
     <string name="playback_error">播放错误</string>
     <string name="error_video_decoder">视频解码器错误。\n仅播放音频。</string>
     <string name="error_video_decoder_hw_only">HW 无法播放此视频。\n请选择“自动”解码器。</string>

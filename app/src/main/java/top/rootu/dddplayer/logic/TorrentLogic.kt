@@ -228,6 +228,12 @@ object TorrentLogic {
     fun waitingPieces(pieceLength: Int, bytesPerSecond: Int, window: Int): Int =
         maxOf(readaheadPieces(pieceLength).toLong(), bytesPerSecond.toLong() * BUSY_SECONDS / pieceLength).coerceAtMost(window.toLong()).toInt()
 
+    /** The end of the window [from]..[end] if only [room] more pieces fit on the disk. [from] itself is always in it. */
+    fun lastFittingPiece(from: Int, end: Int, room: Long, hasPiece: (Int) -> Boolean): Int {
+        var left = room
+        return ((from..end).firstOrNull { !hasPiece(it) && --left < 0 }?.minus(1) ?: end).coerceAtLeast(from)
+    }
+
     /** Куски начала и конца файла (не меньше куска и [EDGE_BYTES]). */
     fun edgeRanges(fileOffset: Long, size: Long, pieceLength: Int): List<IntRange> {
         if (size <= 0) return emptyList()

@@ -80,6 +80,17 @@ class TorrentLogicTest {
     }
 
     @Test
+    fun `window that fits on the disk`() {
+        val have = setOf(10, 11, 13)
+        // Downloaded pieces take no more room
+        assertEquals(14, TorrentLogic.lastFittingPiece(10, 20, 2) { it in have })
+        assertEquals(20, TorrentLogic.lastFittingPiece(10, 20, 100) { it in have })
+        assertEquals(11, TorrentLogic.lastFittingPiece(10, 20, 0) { it in have })
+        // The piece being read is always wanted
+        assertEquals(12, TorrentLogic.lastFittingPiece(12, 20, 0) { it in have })
+    }
+
+    @Test
     fun `download window and file edges`() {
         assertEquals(16, TorrentLogic.windowPieces(4 * 1024 * 1024))
         assertEquals(2, TorrentLogic.windowPieces(64 * 1024 * 1024))

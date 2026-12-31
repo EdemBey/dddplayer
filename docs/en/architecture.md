@@ -93,7 +93,10 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   Ready bytes count whole pieces and the downloaded 16 KB blocks of an unfinished piece. The spinner shows the percent of that target. Extra trackers (TorrServer's list plus ngosang/trackerslist) are added to every torrent, the client presents itself as qBittorrent
   and keeps connections to seeds while nothing is wanted (`close_redundant_connections = false`). Each player has its own torrent, players do not evict each other. The pieces are kept in the cache
   (`cacheDir/torrents`, a separate folder per torrent instance) and deleted when the player that opened them closes or opens another torrent, when playback moves to another file of the torrent
-  (libtorrent cannot delete one file, so the torrent is re-added from the known metadata into a new empty folder, without rechecking, and the peers are reconnected) and on the next app start. A link from the history
+  (libtorrent cannot delete one file, so the torrent is re-added from the known metadata into a new empty folder, without rechecking, and the peers are reconnected) and on the next app start.
+  libtorrent cannot forget downloaded pieces either, so when less than 64 MB is left on the disk the torrent is re-added the same way (`needsNewFiles`, `checkDisk`): the read fails,
+  ExoPlayer opens the file again at the same place and plays its buffer meanwhile, and what has been watched is gone. The window is cut to the free space before that (`lastFittingPiece`), and the start
+  pause does not wait for more than fits. If even this does not help (less than 64 MB was downloaded), `TorrentDiskFullException` goes to the error screen with a hint. A link from the history
   (`torrent://...`) after a restart finds the metadata by the hash via DHT only. While a torrent video plays, `PlayerViewModel` asks
   `TorrentEngine.stats` once a second (speed, downloaded / file size, peers); the line is shown in the info panel and under the buffering indicator.
   Every opened torrent goes to the "All torrents" screen (one item on the start screen, up to 100 torrents; the torrent being watched is also in "Continue watching" and resumes from the same episode; `torrent_history`, the original magnet or `.torrent` link, a magnet by the hash for a local file).

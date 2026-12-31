@@ -105,6 +105,7 @@
     <string name="error_playback_title">Помилка відтворення</string>
     <string name="error_copied">Подробиці помилки скопійовано</string>
     <string name="error_hint_content_source">Застосунок, через який відкрито файл (файловий менеджер, SMB-клієнт), не зміг віддати дані. Такі застосунки часто віддають файл без перемотування, а MP4 з індексом у кінці так не відкрити. Спробуйте інший файловий менеджер або перепакуйте файл із faststart.</string>
+    <string name="error_hint_torrent_disk_full">На пристрої бракує вільного місця, щоб дивитися торент. Звільніть місце й відкрийте його знову.</string>
     <string name="error_video_decoder">Помилка відеодекодера.\nВідтворюється тільки аудіо.</string>
     <string name="error_video_decoder_hw_only">HW не грає це відео.\nВиберіть декодер «Авто».</string>
     <string name="quality_switch_failed">Якість %1$s не запустилася, повернулася %2$s</string>

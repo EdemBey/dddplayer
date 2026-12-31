@@ -105,6 +105,7 @@
     <string name="error_playback_title">Памылка прайгравання</string>
     <string name="error_copied">Падрабязнасці памылкі скапіяваны</string>
     <string name="error_hint_content_source">Праграма, праз якую адкрыты файл (файлавы менеджар, SMB-кліент), не змагла аддаць даныя. Такія праграмы часта аддаюць файл без перамоткі, а MP4 з індэксам у канцы так не адкрыць. Паспрабуйце іншы файлавы менеджар або перапакуйце файл з faststart.</string>
+    <string name="error_hint_torrent_disk_full">На прыладзе не хапае вольнага месца, каб глядзець торэнт. Вызваліце месца і адкрыйце яго зноў.</string>
     <string name="error_video_decoder">Памылка відэадэкодэра.\nПрайграваецца толькі аўдыя.</string>
     <string name="error_video_decoder_hw_only">HW не грае гэта відэа.\nВыберыце дэкодэр «Аўта».</string>
     <string name="quality_switch_failed">Якасць %1$s не запусцілася, вярнулася %2$s</string>

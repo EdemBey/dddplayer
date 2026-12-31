@@ -1,6 +1,7 @@
 package top.rootu.dddplayer.logic
 
 import androidx.media3.datasource.ContentDataSource
+import top.rootu.dddplayer.player.TorrentDiskFullException
 
 /**
  * Разбор ошибок воспроизведения для экрана ошибки: причины под кодом ошибки и подсказки.
@@ -41,13 +42,11 @@ object PlaybackErrorLogic {
      * Ошибка чтения через провайдер другого приложения (content://, например файловый менеджер или SMB-клиент):
      * это приложение не смогло отдать данные файла.
      */
-    fun isContentSourceError(error: Throwable): Boolean {
-        var cause: Throwable? = error
-        var depth = 0
-        while (cause != null && depth++ < MAX_DEPTH) {
-            if (cause is ContentDataSource.ContentDataSourceException) return true
-            cause = cause.cause
-        }
-        return false
-    }
+    fun isContentSourceError(error: Throwable): Boolean =
+        causes(error).any { it is ContentDataSource.ContentDataSourceException }
+
+    /** No room on the disk for the torrent: trying again does not help. */
+    fun isTorrentDiskFull(error: Throwable): Boolean = causes(error).any { it is TorrentDiskFullException }
+
+    private fun causes(error: Throwable) = generateSequence(error) { it.cause }.take(MAX_DEPTH)
 }
