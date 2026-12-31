@@ -284,6 +284,7 @@ class SettingsRepositoryTest {
         assertFalse(repo.isLiveModeEnabled())
         assertFalse(repo.isAutoPipEnabled())
         assertFalse(repo.isBackgroundPlayEnabled())
+        assertFalse(repo.isClockBatteryEnabled())
         assertTrue(repo.isConfirmExitEnabled())
         assertTrue(repo.isVolumeBrightnessGesturesEnabled())
     }

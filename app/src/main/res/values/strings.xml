@@ -228,6 +228,8 @@
     <string name="pref_remember_zoom_desc">Apply the last selected zoom mode to all videos</string>
     <string name="pref_show_clock">Clock &amp; Transparency</string>
     <string name="pref_show_clock_desc">You can enable the clock in the top right corner and set its transparency</string>
+    <string name="pref_clock_battery">Battery next to the clock</string>
+    <string name="pref_clock_battery_desc">Show the phone\'s battery level next to the clock in the player</string>
     <string name="pref_show_playlist_index">Playlist index</string>
     <string name="pref_show_playlist_index_desc">Display the sequence number over the video thumbnail</string>
     <string name="pref_swipe_horizontal">Horizontal swipe</string>

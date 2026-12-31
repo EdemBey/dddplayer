@@ -39,6 +39,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `watch_history` | — | The "Continue watching" history (JSON, up to 30 entries, one per source: a folder or a playlist) |
 | `last_channel_uri` | null | Last M3U channel (internal) |
 | `clock_transparency` | `CLOCK_OFF` (-1) | -1 off, 0..80 % transparency. Migrates from the old `show_clock` |
+| `clock_battery` | false | Phone battery next to the player clock; not shown on TV |
 | `buffer_display_mode` | `BUFFER_DISPLAY_OFF` (0) | 0 off, 1 in the panel, 2 next to the clock (and in the info panel) |
 | `target_buffer_mb` | `BUFFER_SIZE_AUTO` (-1) | Network video buffer in MB, the options are limited by the heap |
 | `torrent_max_peers` | 60 | Most connections of one torrent: 30, 60, 100, 200 or 0 — "Auto" (`TorrentLogic.MAX_PEERS_OPTIONS`): `TorrentPeerTuner` starts with 60 and adds 20 at a time while the speed is too low for the film and it helps. Read when a torrent is added, so it applies to the next one opened |

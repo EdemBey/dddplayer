@@ -254,6 +254,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var itemPortraitButtons: LinearLayout
     private lateinit var itemShowClock: LinearLayout
     private lateinit var textShowClockValue: TextView
+    private lateinit var itemClockBattery: LinearLayout
+    private lateinit var switchClockBattery: SwitchCompat
     private lateinit var itemPauseDim: LinearLayout
     private lateinit var textPauseDimValue: TextView
     private lateinit var itemLiveMode: LinearLayout
@@ -689,6 +691,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemPortraitButtons.isVisible = !isTv()
         itemShowClock = findViewById(R.id.item_show_clock)
         textShowClockValue = findViewById(R.id.text_show_clock_value)
+        itemClockBattery = findViewById(R.id.item_clock_battery)
+        switchClockBattery = findViewById(R.id.switch_clock_battery)
+        itemClockBattery.isVisible = !isTv()
         itemPauseDim = findViewById(R.id.item_pause_dim)
         textPauseDimValue = findViewById(R.id.text_pause_dim_value)
         itemLiveMode = findViewById(R.id.item_live_mode)
@@ -925,6 +930,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
 
         itemShowClock.setOnClickListener { settingsViewModel.cycleClockTransparency() }
+        itemClockBattery.setOnClickListener {
+            settingsViewModel.toggleClockBattery(!switchClockBattery.isChecked)
+        }
         itemDefaultSpeed.setOnClickListener {
             // Список скоростей и своя скорость из меню плеера
             val custom = settingsViewModel.getCustomPlaybackSpeed()
@@ -1157,6 +1165,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun observeViewModel() {
         // Playback
         settingsViewModel.isAutoPipEnabled.observe(this) { switchAutoPip.isChecked = it }
+        settingsViewModel.isClockBatteryEnabled.observe(this) { switchClockBattery.isChecked = it }
         settingsViewModel.videoDecoderPriority.observe(this) { mode ->
             textDecoderValue.text = DecoderLogic.label(this, mode, video = true)
             textDecoderDesc.setText(settingsViewModel.getDecoderDescResId(mode, video = true))

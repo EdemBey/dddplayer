@@ -221,6 +221,8 @@
     <string name="pref_remember_zoom_desc">Применять последний выбранный режим масштабирования ко всем видео</string>
     <string name="pref_show_clock">Часы и их прозрачность</string>
     <string name="pref_show_clock_desc">Можно включить часы в правом верхнем углу и задать их прозрачность</string>
+    <string name="pref_clock_battery">Заряд батареи рядом с часами</string>
+    <string name="pref_clock_battery_desc">Показывать заряд телефона рядом с часами в плеере</string>
     <string name="pref_show_playlist_index">Номер в плейлисте</string>
     <string name="pref_show_playlist_index_desc">Отображать порядковый номер поверх миниатюры видео</string>
     <string name="pref_swipe_horizontal">Горизонтальный свайп</string>

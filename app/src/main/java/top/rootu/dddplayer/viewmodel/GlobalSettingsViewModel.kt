@@ -29,6 +29,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _isBackgroundPlay = MutableLiveData(repository.isBackgroundPlayEnabled())
     val isBackgroundPlay: LiveData<Boolean> = _isBackgroundPlay
 
+    private val _isClockBatteryEnabled = MutableLiveData(repository.isClockBatteryEnabled())
+    val isClockBatteryEnabled: LiveData<Boolean> = _isClockBatteryEnabled
+
     private val _videoDecoderPriority = MutableLiveData(repository.getVideoDecoderPriority())
     val videoDecoderPriority: LiveData<Int> = _videoDecoderPriority
     private val _audioDecoderPriority = MutableLiveData(repository.getAudioDecoderPriority())
@@ -337,6 +340,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleBackgroundPlay(enabled: Boolean) {
         repository.setBackgroundPlayEnabled(enabled)
         _isBackgroundPlay.value = enabled
+    }
+
+    fun toggleClockBattery(enabled: Boolean) {
+        repository.setClockBatteryEnabled(enabled)
+        _isClockBatteryEnabled.value = enabled
     }
 
     fun setBufferDisplayMode(mode: Int) {
