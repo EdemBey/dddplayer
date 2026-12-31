@@ -56,6 +56,7 @@ import top.rootu.dddplayer.logic.SeekPreviewLogic
 import top.rootu.dddplayer.logic.SeekStepLogic
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.TorBoxLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.UpdateInfo
 import top.rootu.dddplayer.model.MenuItem
 import top.rootu.dddplayer.model.PlaybackSpeed
@@ -337,6 +338,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         outState.putInt(STATE_CATEGORY, selectedCategory)
         outState.putBoolean(STATE_DETAIL, showingDetail)
     }
+
+    private fun maxPeersLabel(count: Int): String =
+        if (count == TorrentLogic.AUTO_MAX_PEERS) getString(R.string.buffer_size_auto) else count.toString()
 
     /** Телефон в портрете: список на всю ширину, поля 16dp; настройки категории открываются поверх списка. */
     private fun setupNarrowLayout(detail: Boolean) {
@@ -1116,6 +1120,13 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemBufferSize.setOnClickListener(chooseBufferSize)
         setupMemorySection(chooseBufferSize)
 
+        findViewById<View>(R.id.item_torrent_max_peers).setOnClickListener {
+            val options = TorrentLogic.MAX_PEERS_OPTIONS
+            showSingleChoiceDialog(getString(R.string.pref_torrent_max_peers), options.map(::maxPeersLabel), options.indexOf(settingsViewModel.torrentMaxPeers.value)) {
+                settingsViewModel.setTorrentMaxPeers(options[it])
+            }
+        }
+
         // Languages
         itemAudioLang.setOnClickListener {
             showLanguageSelectionDialog(getString(R.string.pref_language_audio), trackLanguages, settingsViewModel.preferredAudioLang.value ?: SettingsRepository.TRACK_DEFAULT) {
@@ -1413,6 +1424,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         settingsViewModel.targetBufferMB.observe(this) { size ->
             textBufferSizeValue.text = if (size == SettingsRepository.BUFFER_SIZE_AUTO) getString(R.string.buffer_size_auto) else getString(R.string.buffer_size_mb, size)
         }
+
+        settingsViewModel.torrentMaxPeers.observe(this) { findViewById<TextView>(R.id.text_torrent_max_peers_value).text = maxPeersLabel(it) }
 
         updateViewModel.updateInfo.observe(this) { updateUpdateUI() }
         updateViewModel.isCheckingUpdates.observe(this) { checking ->

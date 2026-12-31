@@ -46,6 +46,7 @@ import top.rootu.dddplayer.data.VideoSettings
 import top.rootu.dddplayer.logic.AnaglyphLogic
 import top.rootu.dddplayer.logic.DecoderLogic
 import top.rootu.dddplayer.logic.DiscLogic
+import top.rootu.dddplayer.logic.PlaybackErrorLogic
 import top.rootu.dddplayer.logic.SettingsMutator
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.StereoFormatLogic
@@ -616,8 +617,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         torrentHash = ref.infoHash
         val positionMs = p.currentPosition
         val durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val speed = p.playbackParameters.speed
         torrentStatsJob = viewModelScope.launch {
-            val stats = withContext(Dispatchers.IO) { TorrentEngine.stats(ref.infoHash, ref.fileIndex, positionMs, durationMs) }
+            val stats = withContext(Dispatchers.IO) { TorrentEngine.stats(ref.infoHash, ref.fileIndex, positionMs, durationMs, speed) }
             _torrentStats.value = stats
             val current = playerManager.exoPlayer ?: return@launch
             if (stats != null && current.currentMediaItem?.localConfiguration?.uri == uri) {
@@ -652,8 +654,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val playbackSpeed = p.playbackParameters.speed
         val target = TorrentLogic.preloadBytes(stats.fileSize, duration, remaining, speed, playbackSpeed)
         // Скорость еще 0 - считать не по чему: ждем минимальный запас
-        val effectiveTarget = if (speed > 0) target
+        val wantedBytes = if (speed > 0) target
         else (TorrentLogic.MIN_START_SECONDS * 1000 * bytesPerMs * playbackSpeed).toLong().coerceAtMost(remaining)
+        val effectiveTarget = wantedBytes.coerceAtMost(ready + stats.room)
         if (ready >= effectiveTarget) {
             torrentPreloadDoneUri = uri
             TorrentEngine.setPreload(0)
@@ -990,7 +993,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         // Универсальный перехват IO и сетевых ошибок (MKV/MP4/HLS)
-        if (isIoNetworkError(error)) {
+        if (isIoNetworkError(error) && !PlaybackErrorLogic.isTorrentDiskFull(error)) {
 
             if (ioRetryCount < MAX_IO_RETRIES) {
                 ioRetryCount++

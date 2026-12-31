@@ -113,6 +113,7 @@
     <string name="error_playback_title">Ошибка воспроизведения</string>
     <string name="error_copied">Подробности ошибки скопированы</string>
     <string name="error_hint_content_source">Приложение, через которое открыт файл (файловый менеджер, SMB-клиент), не смогло отдать данные. Такие приложения часто отдают файл без перемотки, а MP4 с индексом в конце так не открыть. Попробуйте другой файловый менеджер или перепакуйте файл с faststart.</string>
+    <string name="error_hint_torrent_disk_full">На устройстве не хватает свободного места, чтобы смотреть торрент. Освободите место и откройте его снова.</string>
     <string name="playback_error">Ошибка воспроизведения</string>
     <string name="error_video_decoder">Ошибка видео декодера.\nВоспроизводится только звук.</string>
     <string name="error_video_decoder_hw_only">HW не играет это видео.\nВыберите декодер «Авто».</string>
@@ -720,6 +721,8 @@
     <string name="torbox_not_ready_toast">Раздача ещё загружается на TorBox (%1$d%%)</string>
     <string name="torbox_state_on">Вкл</string>
     <string name="torbox_state_off">Выкл</string>
+    <string name="pref_torrent_max_peers">Торренты: максимум пиров</string>
+    <string name="pref_torrent_max_peers_desc">К скольким пирам подключается одна раздача. Больше не всегда быстрее: медленные пиры держат куски, которых ждёт плеер. На слабом устройстве попробуйте меньше. «Авто» начинает с 60 и добавляет ещё, пока скорости не хватает на фильм и это помогает. Действует со следующей открытой раздачи</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Подключите аккаунт TorBox для просмотра облачных торрентов</string>
     <string name="pref_torbox_open_torrents">Открывать торренты через TorBox</string>

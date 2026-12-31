@@ -14,7 +14,7 @@ import kotlin.math.min
 
 /**
  * Чтение файла раздачи (torrent://хеш/индекс/имя) через [TorrentEngine]. Перемотка - чтение с нужного места:
- * движок сразу ставит дедлайны на куски с этой позиции.
+ * движок сразу переносит туда окно загрузки.
  */
 @UnstableApi
 class TorrentDataSource : BaseDataSource(/* isNetwork= */ true) {

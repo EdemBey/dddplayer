@@ -233,6 +233,14 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
         _isLiveModeEnabled.value = enabled
     }
 
+    private val _torrentMaxPeers = MutableLiveData(repository.getTorrentMaxPeers())
+    val torrentMaxPeers: LiveData<Int> = _torrentMaxPeers
+
+    fun setTorrentMaxPeers(count: Int) {
+        repository.setTorrentMaxPeers(count)
+        _torrentMaxPeers.value = count
+    }
+
     // --- TorBox Settings ---
     private val _torBoxApiKey = MutableLiveData(repository.getTorBoxApiKey())
     val torBoxApiKey: LiveData<String> = _torBoxApiKey

@@ -2,6 +2,7 @@ package top.rootu.dddplayer.logic
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.ContentDataSource
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import top.rootu.dddplayer.player.TorrentDiskFullException
 import java.io.IOException
 
 // PlaybackException берет время через Android SystemClock - нужен Robolectric
@@ -20,6 +22,16 @@ class PlaybackErrorLogicTest {
         ContentDataSource.ContentDataSourceException(root, PlaybackException.ERROR_CODE_IO_UNSPECIFIED),
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED
     )
+
+    @Test
+    fun `full disk is found under the wrappers`() {
+        fun error(cause: IOException) = PlaybackException(
+            "Source error", DataSourceException(cause, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT),
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        )
+        assertTrue(PlaybackErrorLogic.isTorrentDiskFull(error(TorrentDiskFullException())))
+        assertFalse(PlaybackErrorLogic.isTorrentDiskFull(error(IOException("No room on the disk"))))
+    }
 
     @Test
     fun `cause chain ends with the real reason`() {

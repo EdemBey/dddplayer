@@ -11,9 +11,16 @@ object TorrentLogic {
 
     const val SCHEME = "torrent"
 
-    // Куски с дедлайнами - сразу за местом чтения (как readahead TorrServer)
+    // With hundreds of peers the slow ones hold the blocks the player waits for, and libtorrent itself chokes
+    const val DEFAULT_MAX_PEERS = 60
+    /** [TorrentPeerTuner] chooses. */
+    const val AUTO_MAX_PEERS = 0
+    val MAX_PEERS_OPTIONS = listOf(AUTO_MAX_PEERS, 30, DEFAULT_MAX_PEERS, 100, 200)
+
+    // The smallest window while the player waits (like TorrServer's readahead)
     private const val READAHEAD_BYTES = 16L * 1024 * 1024
     private const val MIN_READAHEAD_PIECES = 2
+    private const val BUSY_SECONDS = 6
     private const val MAX_READAHEAD_PIECES = 64
     // Окно загрузки впереди места чтения (буфер TorrServer 64 МБ), остальное не качается
     const val DEFAULT_WINDOW_BYTES = 64L * 1024 * 1024
@@ -219,6 +226,19 @@ object TorrentLogic {
     /** Сколько кусков держать в окне загрузки впереди места чтения ([windowBytes] - объем буфера из настроек). */
     fun windowPieces(pieceLength: Int, windowBytes: Long = DEFAULT_WINDOW_BYTES): Int =
         (windowBytes / pieceLength).toInt().coerceIn(MIN_READAHEAD_PIECES, MAX_WINDOW_PIECES)
+
+    /**
+     * The window while the player waits (start, seek): only the nearest pieces, a wide one takes the peers away. But not less
+     * than the swarm loads in [BUSY_SECONDS]: with nothing left to ask for the fast peers stand idle.
+     */
+    fun waitingPieces(pieceLength: Int, bytesPerSecond: Int, window: Int): Int =
+        maxOf(readaheadPieces(pieceLength).toLong(), bytesPerSecond.toLong() * BUSY_SECONDS / pieceLength).coerceAtMost(window.toLong()).toInt()
+
+    /** The end of the window [from]..[end] if only [room] more pieces fit on the disk. [from] itself is always in it. */
+    fun lastFittingPiece(from: Int, end: Int, room: Long, hasPiece: (Int) -> Boolean): Int {
+        var left = room
+        return ((from..end).firstOrNull { !hasPiece(it) && --left < 0 }?.minus(1) ?: end).coerceAtLeast(from)
+    }
 
     /** Куски начала и конца файла (не меньше куска и [EDGE_BYTES]). */
     fun edgeRanges(fileOffset: Long, size: Long, pieceLength: Int): List<IntRange> {

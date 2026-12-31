@@ -55,6 +55,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.source.chunk.BundledChunkExtractor
@@ -95,6 +96,7 @@ import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.DolbyVisionLogic
 import top.rootu.dddplayer.logic.TrackLogic
 import top.rootu.dddplayer.logic.M3uParser
+import top.rootu.dddplayer.logic.PlaybackErrorLogic
 import top.rootu.dddplayer.logic.SeekPreviewLogic
 import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorBoxApiException
@@ -513,6 +515,9 @@ class PlayerManager(
 
     private val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getMinimumLoadableRetryCount(dataType: Int): Int = 5
+
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+            if (PlaybackErrorLogic.isTorrentDiskFull(loadErrorInfo.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
 
     /**
@@ -954,6 +959,7 @@ class PlayerManager(
             .setLoadControl(loadControl)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(appContext, extractorsFactory)
+                    .setSubtitleParserFactory(LegacyTextSubtitleParserFactory())
                     .setDataSourceFactory(createParsingDataSourceFactory())
                     .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             )
@@ -1163,7 +1169,7 @@ class PlayerManager(
         // Фабрики по набору заголовков: обычно он один на весь плейлист
         val dataSourceFactories = HashMap<Map<String, String>, ParsingDataSourceFactory>()
         val defaultFactories = HashMap<Map<String, String>, DefaultMediaSourceFactory>()
-        val subtitleParserFactory = DefaultSubtitleParserFactory()
+        val subtitleParserFactory = LegacyTextSubtitleParserFactory()
 
         return exoItems.map { exoItem ->
             val headers = headersByMediaId[exoItem.mediaId].orEmpty()
@@ -1221,6 +1227,7 @@ class PlayerManager(
             } else {
                 defaultFactories.getOrPut(headers) {
                     DefaultMediaSourceFactory(appContext, extractorsFactory)
+                        .setSubtitleParserFactory(LegacyTextSubtitleParserFactory())
                         .setDataSourceFactory(dataSourceFactory)
                         .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
                 }.createMediaSource(exoItem)
@@ -1414,8 +1421,7 @@ class PlayerManager(
             val (hash, info) = if (item.uri.scheme.equals("magnet", ignoreCase = true)) {
                 TorrentEngine.openMagnet(item.uri.toString())
             } else {
-                val info = readTorrentFile(item)?.let { TorrentInfo(it) } ?: return null
-                TorrentEngine.openTorrent(info) to info
+                TorrentEngine.openTorrent(readTorrentFile(item) ?: return null)
             }
             val storage = info.files()
             val paths = (0 until storage.numFiles()).map { storage.filePath(it) }

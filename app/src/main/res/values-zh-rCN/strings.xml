@@ -105,6 +105,7 @@
     <string name="error_playback_title">播放错误</string>
     <string name="error_copied">已复制错误详情</string>
     <string name="error_hint_content_source">打开此文件的应用（文件管理器、SMB 客户端）无法提供文件数据。此类应用经常以不可跳转的方式提供文件，而索引位于末尾的 MP4 无法这样打开。请尝试其他文件管理器，或使用 faststart 重新封装文件。</string>
+    <string name="error_hint_torrent_disk_full">设备可用空间不足，无法播放种子。请释放空间后重新打开。</string>
     <string name="playback_error">播放错误</string>
     <string name="error_video_decoder">视频解码器错误。\n仅播放音频。</string>
     <string name="error_video_decoder_hw_only">HW 无法播放此视频。\n请选择“自动”解码器。</string>
@@ -703,6 +704,8 @@
     <string name="torbox_not_ready_toast">种子仍在 TorBox 下载中（%1$d%%）</string>
     <string name="torbox_state_on">开</string>
     <string name="torbox_state_off">关</string>
+    <string name="pref_torrent_max_peers">种子：最大节点数</string>
+    <string name="pref_torrent_max_peers_desc">单个种子连接的节点数量。并非越多越快：慢速节点会占用播放器正在等待的数据块。性能较弱的设备可尝试减少。“自动”从 60 开始，仅在速度不足以播放影片且增加节点有效时才继续增加。对下一个打开的种子生效</string>
     <string name="pref_torbox_api_key">TorBox API 密钥</string>
     <string name="pref_torbox_api_key_desc">连接您的 TorBox 账户以播放云端种子</string>
     <string name="pref_torbox_open_torrents">通过 TorBox 打开种子</string>

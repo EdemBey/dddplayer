@@ -2,6 +2,7 @@ package top.rootu.dddplayer.player
 
 import android.content.Context
 import android.os.Build
+import android.system.OsConstants
 import android.util.Log
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.AlertListener
@@ -12,29 +13,43 @@ import org.libtorrent4j.SessionParams
 import org.libtorrent4j.AnnounceEntry
 import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.Sha1Hash
+import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.Vectors
 import org.libtorrent4j.TcpEndpoint
 import org.libtorrent4j.alerts.Alert
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.BitSet
 import org.libtorrent4j.alerts.PieceFinishedAlert
+import org.libtorrent4j.alerts.FileErrorAlert
+import org.libtorrent4j.alerts.FilePrioAlert
 import org.libtorrent4j.alerts.HashFailedAlert
 import org.libtorrent4j.alerts.BlockFinishedAlert
 import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.AddTorrentAlert
 import org.libtorrent4j.alerts.TorrentAlert
+import org.libtorrent4j.alerts.TorrentErrorAlert
 import org.libtorrent4j.swig.settings_pack
+import org.libtorrent4j.swig.add_torrent_params
+import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.torrent_info
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.TorrentLogic
+import top.rootu.dddplayer.logic.TorrentPeerTuner
 import java.io.Closeable
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 import kotlin.math.min
+
+/** There is no room for the torrent even without what is watched already. */
+class TorrentDiskFullException : IOException("Not enough free space")
 
 /**
  * Встроенный торрент-клиент (libtorrent4j), стриминг как в TorrServer: качаются только окна вокруг мест чтения
@@ -49,16 +64,31 @@ object TorrentEngine {
     private const val ADD_TIMEOUT_MS = 10_000L
     private const val WAIT_STEP_MS = 200L
     private const val STALL_LOG_MS = 10_000L
-    // Дедлайны кусков - по очереди, с шагом "сколько качается кусок" при скромных 2 МБ/с:
-    // иначе все срочные куски качаются разом и первый готов, только когда скачаны все (кусок 16 МБ)
-    private const val DEADLINE_SPEED_BYTES_PER_MS = 2L * 1024 * 1024 / 1000
-    private const val MIN_DEADLINE_STEP_MS = 300
+    // A block the player waits for is stuck at a slow peer: how soon to ask the others for its piece.
+    // Much sooner is worse: the blocks on their way are asked for again and again
+    private const val STUCK_BLOCK_MS = 500L
+    // Stuck means that this many others came meanwhile; if not, the whole swarm is slow, and asking again only harms
+    private const val STUCK_OTHER_BLOCKS = 16
+    private const val MAX_RETRY_INTERVAL_MS = 2_000L
+    private const val FAR_DEADLINE_MS = 60_000
+    // uTP yields the line to others and gains speed for seconds, but some peers behind NAT answer only to it:
+    // new connections are TCP until something is waited for this long
+    private const val UTP_AFTER_MS = 3_000L
+    // The nearest 1/16 of the window goes first, then 1/8 and so on
+    private val WINDOW_STEPS = listOf(16 to Priority.SIX, 8 to Priority.FIVE, 4 to Priority.DEFAULT, 2 to Priority.THREE, 1 to Priority.LOW)
+    // How long the window of a closed stream stays: a seek closes one stream and opens another
+    private const val CLOSED_WINDOW_MS = 3_000L
     private const val READ_CHUNK_BYTES = 256 * 1024
     // Блок libtorrent (default_block_size)
     private const val BLOCK_SIZE = 16 * 1024
     // У magnet число файлов до метаданных неизвестно: лишние приоритеты libtorrent отбросит
     private const val MAX_FILES = 65_536
+    private val SESSION_PEERS = TorrentLogic.MAX_PEERS_OPTIONS.max() + 100
     private const val TRACKERS_TIMEOUT_MS = 5_000
+    // Left free on the disk: the pieces on their way, the edges of the file and previews come on top of the window
+    private const val DISK_RESERVE_BYTES = 64L * 1024 * 1024
+    // With less than this downloaded, deleting it and starting anew does not help
+    private const val MIN_TRIM_BYTES = 64L * 1024 * 1024
     // Часть пиров не отдает данные незнакомым клиентам: представляемся qBittorrent, как TorrServer
     private const val USER_AGENT = "qBittorrent/4.3.9"
     private const val PEER_FINGERPRINT = "-qB4390-"
@@ -81,15 +111,24 @@ object TorrentEngine {
     private var saveDir: File? = null
     /**
      * Открытая раздача. [id] - экземпляр в сессии (torrent_handle.id): после пересоздания хеш тот же,
-     * а алерты старого экземпляра - чужие. [trackers] - для пересоздания, [file] - файл, открытый последним.
+     * а алерты старого экземпляра - чужие. [trackers] и [urlSeeds] - для пересоздания, [file] - файл, открытый последним.
      */
-    internal class Torrent(val trackers: List<String>) {
+    internal class Torrent(val trackers: List<String>, val urlSeeds: List<String>, val tuner: TorrentPeerTuner?) {
         @Volatile
         var id = -1L
         var file: Int? = null
+        @Volatile
+        var numPieces = 0
         // Блоки (16 КБ) недокачанных кусков, уже записанные на диск: плеер читает их сразу, не дожидаясь
         // всего куска и проверки хеша - как responsive-чтение TorrServer. Кусок 16 МБ иначе ждать десятки секунд
         val blocks = ConcurrentHashMap<Int, BitSet>()
+        val blocksReceived = AtomicInteger()
+        // libtorrent stops loading after such an error
+        @Volatile
+        var diskError: String? = null
+        // The disk is full or the files are gone: the next opening adds the torrent anew, see switchFile
+        @Volatile
+        var needsNewFiles = false
         // Pieces with the frames of seek previews; guarded by wanted
         val previewPieces = HashMap<Int, PreviewWant>()
     }
@@ -99,6 +138,9 @@ object TorrentEngine {
     // Открытые раздачи по хешу (hex): у каждого плеера своя, плееры друг друга не вытесняют
     private val torrents = ConcurrentHashMap<String, Torrent>()
     private val magnets = ConcurrentHashMap<String, String>()
+    // .torrent files opened in this run, to read them again after close(). Not magnets: peers do not give
+    // the metadata of a private torrent, and its hash must not go to the public trackers
+    private val files = ConcurrentHashMap<String, ByteArray>()
     @Volatile
     private var extraTrackers: List<String> = emptyList()
 
@@ -142,24 +184,39 @@ object TorrentEngine {
         // а не целиком у одного (whole_pieces_threshold 20 с по умолчанию), пиры подключаются быстро
         mapOf(
             settings_pack.int_types.whole_pieces_threshold to 1,
-            settings_pack.int_types.connections_limit to 400,
+            // By default the first 4 pieces are random, whatever the priorities: with pieces of 16 MB the start waits for 64 MB
+            settings_pack.int_types.initial_picker_threshold to 0,
+            // Of the whole session, more than of a torrent: the next episode's magnet opens while the old torrent is still there
+            settings_pack.int_types.connections_limit to SESSION_PEERS,
+            // Slow peers give way to new ones: 10% every 20 s
+            settings_pack.int_types.peer_turnover to 10,
+            settings_pack.int_types.peer_turnover_interval to 20,
+            // 15 s by default. A peer behind NAT connects to us itself, but not while our own attempt is still waiting
+            settings_pack.int_types.peer_connect_timeout to 3,
             settings_pack.int_types.connection_speed to 200,
             settings_pack.int_types.torrent_connect_boost to 255,
-            settings_pack.int_types.peer_connect_timeout to 7,
             settings_pack.int_types.min_reconnect_time to 1,
             settings_pack.int_types.request_timeout to 10,
             settings_pack.int_types.piece_timeout to 5,
             settings_pack.int_types.max_out_request_queue to 1500,
-            settings_pack.int_types.max_queued_disk_bytes to 16 * 1024 * 1024
+            // Seconds of requests waiting at a peer (3 by default): after a seek it first sends all of them
+            settings_pack.int_types.request_queue_time to 1,
+            settings_pack.int_types.max_queued_disk_bytes to 16 * 1024 * 1024,
+            // Writing through mmap to a full disk is a SIGBUS, not an error
+            settings_pack.int_types.disk_write_mode to settings_pack.mmap_write_mode_t.always_pwrite.swigValue()
         ).forEach { (key, value) -> settings.setInteger(key.swigValue(), value) }
         settings.setBoolean(settings_pack.bool_types.smooth_connects.swigValue(), false)
-        settings.setBoolean(settings_pack.bool_types.prioritize_partial_pieces.swigValue(), true)
-        settings.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), true)
+        // By default one answering tracker is enough: a public one from our list would leave the torrent's own unasked
+        settings.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+        settings.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+        settings.setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), false)
+        settings.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
         SessionManager(false).also { sm ->
             sm.addListener(object : AlertListener {
                 override fun types(): IntArray = intArrayOf(
                     AlertType.PIECE_FINISHED.swig(), AlertType.ADD_TORRENT.swig(), AlertType.METADATA_RECEIVED.swig(),
-                    AlertType.BLOCK_FINISHED.swig(), AlertType.HASH_FAILED.swig()
+                    AlertType.BLOCK_FINISHED.swig(), AlertType.HASH_FAILED.swig(), AlertType.FILE_PRIO.swig(),
+                    AlertType.FILE_ERROR.swig(), AlertType.TORRENT_ERROR.swig()
                 )
                 override fun alert(alert: Alert<*>) {
                     if (alert is AddTorrentAlert && alert.handle().isValid) {
@@ -172,8 +229,13 @@ object TorrentEngine {
                         torrents.values.firstOrNull { it.id == id }
                     }
                     if (torrent != null) when (alert) {
-                        is BlockFinishedAlert -> torrent.blocks.getOrPut(alert.pieceIndex()) { BitSet() }
-                            .let { synchronized(it) { it.set(alert.blockIndex()) } }
+                        is BlockFinishedAlert -> {
+                            torrent.blocksReceived.incrementAndGet()
+                            torrent.blocks.getOrPut(alert.pieceIndex()) { BitSet() }
+                                .let { synchronized(it) { it.set(alert.blockIndex()) } }
+                        }
+                        // libtorrent has just given all pieces of the file the same priority (see enableFile)
+                        is FilePrioAlert -> applyPriorities(torrent, alert.handle(), torrent.numPieces)
                         is PieceFinishedAlert -> {
                             torrent.blocks.remove(alert.pieceIndex())
                             // Кусок под чтением готов - открываем окно впереди
@@ -181,12 +243,25 @@ object TorrentEngine {
                             streams.forEach { it.onPieceFinished(alert.pieceIndex()) }
                         }
                         is HashFailedAlert -> torrent.blocks.remove(alert.pieceIndex())
+                        // Out of memory is the only one libtorrent goes on after
+                        is FileErrorAlert -> if (alert.error().value != OsConstants.ENOMEM) torrent.diskError = alert.error().message
+                        is TorrentErrorAlert -> torrent.diskError = alert.error().message
                     }
                     synchronized(signal) { signal.notifyAll() }
                 }
             })
             sm.start(SessionParams(settings))
             session = sm
+        }
+    }
+
+    private val utpLock = Any()
+    private var isUtpOn = false
+
+    private fun setOutgoingUtp(isOn: Boolean) = synchronized(utpLock) {
+        if (isUtpOn != isOn) {
+            isUtpOn = isOn
+            session?.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.enable_outgoing_utp.swigValue(), isOn))
         }
     }
 
@@ -207,29 +282,46 @@ object TorrentEngine {
     fun openMagnet(magnet: String): Pair<String, TorrentInfo> {
         val params = AddTorrentParams.parseMagnetUri(magnet)
         val hash = params.infoHashes.best.toHex()
+        // The history keeps a .torrent file as a magnet with the hash only
+        files[hash]?.let { return openTorrent(it) }
         magnets[hash] = magnet // reopened with its own trackers when the file is read again after close()
-        add(hash, params, MAX_FILES)
-        return hash to awaitMetadata(awaitHandle(hash))
+        add(hash, params, MAX_FILES, isPrivate = false)
+        return hash to awaitMetadata(awaitHandle(hash).also { it.resume() })
     }
 
-    /** Добавляет раздачу из файла .torrent. */
-    fun openTorrent(info: TorrentInfo): String {
+    /** Adds a torrent from the bytes of a .torrent file. */
+    fun openTorrent(file: ByteArray): Pair<String, TorrentInfo> {
+        // Not TorrentInfo(file): in libtorrent 2.1 it has neither the trackers nor the web seeds of the file
+        val error = error_code()
+        val params = AddTorrentParams(add_torrent_params.load_torrent_buffer(Vectors.bytes2byte_vector(file), error))
+        if (error.failed()) throw IOException("Bad .torrent file: ${error.message()}")
+        // A copy: the original belongs to params (see awaitMetadata)
+        val info = TorrentInfo(torrent_info(params.torrentInfo.swig()))
         val hash = info.infoHash().toHex()
-        add(hash, AddTorrentParams().apply { torrentInfo = info }, info.numFiles())
-        return hash
+        files[hash] = file
+        add(hash, params, info.numFiles(), info.isPrivate)
+        return hash to info
     }
 
     /** Добавляет раздачу, ничего не качая (куски включает чтение). Уже открытая - не трогается. */
     @Synchronized
-    private fun add(hash: String, params: AddTorrentParams, fileCount: Int) {
+    private fun add(hash: String, params: AddTorrentParams, fileCount: Int, isPrivate: Boolean) {
         val sm = session()
         if (torrents.containsKey(hash) && sm.find(Sha1Hash.parseHex(hash)) != null) return
         // Свой пустой каталог на экземпляр: файлы прошлого экземпляра удаляются асинхронно,
         // и в том же каталоге новый сначала проверял бы их хеши (CHECKING_FILES, десятки секунд без загрузки)
         params.savePath = File(saveDir!!, "${hash}_${System.currentTimeMillis()}").absolutePath
-        params.trackers = (params.trackers + TorrentLogic.DEFAULT_TRACKERS + extraTrackers).distinct()
+        // A private torrent (closed tracker) must not be announced to the public ones
+        if (!isPrivate) params.trackers = (params.trackers + TorrentLogic.DEFAULT_TRACKERS + extraTrackers).distinct()
         params.filePriorities(Priority.array(Priority.IGNORE, fileCount))
-        torrents[hash] = Torrent(params.trackers)
+        val maxPeers = SettingsRepository.getInstance(appContext).getTorrentMaxPeers()
+        val tuner = if (maxPeers == TorrentLogic.AUTO_MAX_PEERS) TorrentPeerTuner() else null
+        params.maxConnections = tuner?.limit ?: maxPeers
+        // Added paused, as by default, but resumed by us: the queue of libtorrent does it up to a second later.
+        // Not before some pieces are wanted: the trackers would get "paused" instead of "started", and no statistics
+        params.flags = params.flags.or_(TorrentFlags.PAUSED).and_(TorrentFlags.AUTO_MANAGED.inv())
+        setOutgoingUtp(false)
+        torrents[hash] = Torrent(params.trackers, params.urlSeeds, tuner)
         SessionHandle(sm.swig()).asyncAddTorrent(params)
     }
 
@@ -251,16 +343,30 @@ object TorrentEngine {
         // как дубликат, а find() отдает умирающую раздачу - без пиров и с чужими кусками
         val start = System.currentTimeMillis()
         synchronized(signal) {
-            while (sm.find(sha)?.isValid == true && System.currentTimeMillis() - start < ADD_TIMEOUT_MS) {
+            waitUninterrupted({ sm.find(sha)?.isValid != true || System.currentTimeMillis() - start >= ADD_TIMEOUT_MS }) {
                 signal.wait(WAIT_STEP_MS)
             }
         }
+    }
+
+    // A seek interrupts the loading. Between removing a torrent and adding it anew that would lose it
+    private inline fun waitUninterrupted(isDone: () -> Boolean, pause: () -> Unit) {
+        var isInterrupted = false
+        while (!isDone()) {
+            try {
+                pause()
+            } catch (_: InterruptedException) {
+                isInterrupted = true
+            }
+        }
+        if (isInterrupted) Thread.currentThread().interrupt()
     }
 
     @Synchronized
     private fun addTrackersToOpen(trackers: List<String>) {
         torrents.keys.forEach { hash ->
             val handle = session?.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return@forEach
+            if (handle.torrentFile()?.isPrivate == true) return@forEach
             val known = handle.trackers().map { it.url() }.toSet()
             trackers.filter { it !in known }.forEach { handle.addTracker(AnnounceEntry(it)) }
         }
@@ -270,6 +376,8 @@ object TorrentEngine {
      * Переход к другому файлу раздачи: куски прошлого больше не нужны. Удалить один файл libtorrent не умеет,
      * поэтому раздача пересоздается без файлов (метаданные уже есть). Прошлый файл, который еще читают
      * (плеер заранее открыл следующую серию), не трогаем - удалится на следующем переходе.
+     * The same when there is no room left on the disk ([Torrent.needsNewFiles]): what is watched goes away, and the loading
+     * goes on from the place being read, while the player plays its buffer.
      * @return true - раздача пересоздана, нужен новый handle
      */
     @Synchronized
@@ -277,12 +385,18 @@ object TorrentEngine {
         val torrent = torrents[hash] ?: return false
         val previous = torrent.file
         torrent.file = fileIndex
-        if (previous == null || previous == fileIndex) return false
-        if (synchronized(wanted) { wanted.keys.any { it.torrent === torrent && it.fileIndex == previous } }) return false
+        // The trouble may have passed since then
+        val isTrim = torrent.needsNewFiles &&
+            (torrent.diskError != null || freeBytes() == 0L || !File(handle.savePath(), info.files().filePath(fileIndex)).exists())
+        torrent.needsNewFiles = isTrim
+        if (!isTrim && (previous == null || previous == fileIndex)) return false
+        if (synchronized(wanted) { wanted.keys.any { it.torrent === torrent && !it.closed && (if (isTrim) !it.isBackground else it.fileIndex == previous) } }) return false
+        val oldDir = File(handle.savePath())
         // Пиры - сразу к новой раздаче: иначе их искать заново (трекеры, DHT), минуты без данных
         val peers = handle.peerInfo().map { it.ip() }
         remove(session(), hash)
-        add(hash, AddTorrentParams().apply { torrentInfo = info; trackers = torrent.trackers }, info.numFiles())
+        if (isTrim) awaitDeleted(oldDir)
+        add(hash, AddTorrentParams().apply { torrentInfo = info; trackers = torrent.trackers; urlSeeds = torrent.urlSeeds }, info.numFiles(), info.isPrivate)
         torrents[hash]?.file = fileIndex
         val fresh = awaitHandle(hash)
         // ip() - "tcp://host:port" или "utp://[v6]:port": схему отрезаем
@@ -294,22 +408,30 @@ object TorrentEngine {
         return true
     }
 
+    // The disk thread deletes the files after the torrent has left the session
+    private fun awaitDeleted(dir: File) {
+        val start = System.currentTimeMillis()
+        waitUninterrupted({ dir.walk().none { it.isFile } || System.currentTimeMillis() - start >= ADD_TIMEOUT_MS }) { Thread.sleep(WAIT_STEP_MS) }
+    }
+
+    /** How much the torrents may still take on the disk. */
+    private fun freeBytes(): Long = (appContext.cacheDir.usableSpace - DISK_RESERVE_BYTES).coerceAtLeast(0)
 
     /**
      * Открывает файл раздачи для чтения. Раздачу из прошлого запуска (продолжить просмотр) ищет по хешу через DHT.
      */
     fun openFile(hash: String, fileIndex: Int): FileStream {
         // shortcut: без исходной ссылки (раздача из прошлого запуска) только DHT и общие трекеры
-        if (!torrents.containsKey(hash)) openMagnet(magnets[hash] ?: TorrentLogic.magnetForHash(hash))
+        if (!torrents.containsKey(hash)) files[hash]?.let { openTorrent(it) } ?: openMagnet(magnets[hash] ?: TorrentLogic.magnetForHash(hash))
         var handle = awaitHandle(hash)
         val info = awaitMetadata(handle)
         if (fileIndex >= info.numFiles()) throw IOException("No file $fileIndex in torrent")
         if (switchFile(hash, fileIndex, info, handle)) handle = awaitHandle(hash).also { awaitMetadata(it) }
         // Куски файла с приоритетом 0 libtorrent пишет в .parts, а не в сам файл: файл включаем,
         // а что качать, решают приоритеты кусков (FileStream сразу их выставит)
-        handle.filePriority(fileIndex, Priority.DEFAULT)
         val torrent = torrents[hash] ?: throw IOException("Torrent closed")
-        return FileStream(handle, torrent, info, fileIndex, File(handle.savePath(), info.files().filePath(fileIndex)))
+        enableFile(torrent, handle, info, fileIndex)
+        return FileStream(handle, torrent, info, fileIndex, File(handle.savePath(), info.files().filePath(fileIndex))).also { handle.resume() }
     }
 
     /**
@@ -325,9 +447,10 @@ object TorrentEngine {
         if (fileIndex >= info.numFiles() || size <= 0 || size > TorrentLogic.MAX_POSTER_BYTES) return null
         val path = File(handle.savePath(), storage.filePath(fileIndex))
         // Pieces of a priority-0 file go to .parts, not to the file (see openFile)
-        handle.filePriority(fileIndex, Priority.DEFAULT)
-        // The stream's edge ranges cover a small file whole, with top priority and deadlines
-        val stream = FileStream(handle, torrent, info, fileIndex, path)
+        enableFile(torrent, handle, info, fileIndex)
+        // The stream's edge ranges cover a small file whole, with top priority
+        val stream = FileStream(handle, torrent, info, fileIndex, path, isBackground = true)
+        handle.resume()
         try {
             val offset = storage.fileOffset(fileIndex)
             val pieces = TorrentLogic.pieceAt(offset, 0, info.pieceLength())..TorrentLogic.pieceAt(offset, size - 1, info.pieceLength())
@@ -353,8 +476,9 @@ object TorrentEngine {
         val info = awaitMetadata(handle)
         val torrent = torrents[hash] ?: return null
         if (fileIndex >= info.numFiles()) return null
-        handle.filePriority(fileIndex, Priority.DEFAULT)
-        val stream = FileStream(handle, torrent, info, fileIndex, File(handle.savePath(), info.files().filePath(fileIndex)))
+        enableFile(torrent, handle, info, fileIndex)
+        val stream = FileStream(handle, torrent, info, fileIndex, File(handle.savePath(), info.files().filePath(fileIndex)), isBackground = true)
+        handle.resume()
         // FileStream.read waits for pieces as long as needed: a watchdog interrupts it after the timeout
         val reader = Thread.currentThread()
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -386,16 +510,16 @@ object TorrentEngine {
 
     /**
      * Состояние раздачи для экрана плеера: скорость (байт/с), пиры, скачано из файла и его размер,
-     * скачано подряд от места просмотра.
+     * скачано подряд от места просмотра, [room] - how much more fits on the disk.
      */
     data class Stats(
-        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long
+        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long, val room: Long
     )
 
     /** [positionMs] из [durationMs] - место просмотра: от него считается "скачано подряд" (длительность неизвестна - от начала). */
     // Под общей блокировкой с add/switchFile: torrentFile() не должен пережить удаление раздачи
     @Synchronized
-    fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long): Stats? {
+    fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long, playbackSpeed: Float): Stats? {
         val sm = session ?: return null
         val handle = sm.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return null
         val status = handle.status()
@@ -410,7 +534,20 @@ object TorrentEngine {
         val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), handle::havePiece, BLOCK_SIZE) { piece, block ->
             blocks?.get(piece)?.let { synchronized(it) { it.get(block) } } == true
         }
-        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready)
+        val bytesPerSecond = if (durationMs > 0) (size * 1000.0 / durationMs * playbackSpeed).toLong() else 0
+        torrents[hash]?.tuner?.takeIf { bytesPerSecond > 0 }?.let { tuner ->
+            val before = tuner.limit
+            val limit = tuner.update(
+                System.nanoTime() / 1_000_000, positionMs, status.downloadPayloadRate().toLong(), bytesPerSecond, status.isFinished, status.numConnections()
+            )
+            if (limit != before) {
+                Log.d(TAG, "Limit of peers: $before -> $limit")
+                handle.swig().set_max_connections(limit)
+            }
+        }
+        // After an error nothing more is downloaded
+        val room = if (torrents[hash]?.diskError != null) 0L else freeBytes() / info.pieceLength() * info.pieceLength()
+        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready, room)
     }
 
     /** A file of an open torrent for seek previews: read without a [FileStream], which would move the download window. */
@@ -484,10 +621,8 @@ object TorrentEngine {
             applyPriorities(torrent, handle, numPieces)
         }
 
-        /** Not if the player itself has come to this piece: the deadline is its own by now. */
         private fun dropDeadline(piece: Int) {
-            val isPlayers = streams().any { ranges -> ranges.any { (range, priority) -> priority != Priority.LOW && piece in range } }
-            if (!isPlayers && handle.isValid && !handle.havePiece(piece)) handle.resetPieceDeadline(piece)
+            if (handle.isValid && !handle.havePiece(piece)) handle.resetPieceDeadline(piece)
         }
 
         private fun streams() = wanted.filterKeys { it.torrent === torrent }.values
@@ -512,12 +647,19 @@ object TorrentEngine {
         )
     }
 
+    /** Works later, after the disk thread, and overwrites the priorities of all pieces: they are set again on [FilePrioAlert]. */
+    private fun enableFile(torrent: Torrent, handle: TorrentHandle, info: TorrentInfo, fileIndex: Int) {
+        torrent.numPieces = info.numPieces()
+        handle.filePriority(fileIndex, Priority.DEFAULT)
+    }
+
     /** Предзагрузка перед стартом: окно чтения растягивается до [bytes] (0 - обычное окно). */
     fun setPreload(bytes: Long) {
-        if (preloadBytes == bytes) return
+        val isSame = preloadBytes == bytes
         preloadBytes = bytes
         val streams = synchronized(wanted) { wanted.keys.toList() }
-        streams.forEach { it.refreshWindow() }
+        // More room may have appeared on the disk
+        streams.forEach { if (!isSame || it.isCut) it.refreshWindow() }
     }
 
     /** Нужные куски открытых файлов - на загрузку, остальные - не качать (как clearPriority в TorrServer). */
@@ -556,7 +698,11 @@ object TorrentEngine {
         val start = System.currentTimeMillis()
         synchronized(signal) {
             while (true) {
-                sm.find(sha)?.takeIf { it.isValid }?.let { return it }
+                sm.find(sha)?.takeIf { it.isValid }?.let { handle ->
+                    // The alert of a hybrid torrent may come with its other hash
+                    torrents[hash]?.takeIf { it.id == -1L }?.id = handle.swig().id()
+                    return handle
+                }
                 if (System.currentTimeMillis() - start > ADD_TIMEOUT_MS) throw IOException("Torrent was not added")
                 signal.wait(WAIT_STEP_MS)
             }
@@ -568,6 +714,7 @@ object TorrentEngine {
         synchronized(signal) {
             while (!handle.status().hasMetadata()) {
                 if (System.currentTimeMillis() - start > METADATA_TIMEOUT_MS) throw IOException("Torrent metadata not found")
+                if (System.currentTimeMillis() - start > UTP_AFTER_MS) setOutgoingUtp(true)
                 signal.wait(WAIT_STEP_MS)
             }
         }
@@ -578,7 +725,7 @@ object TorrentEngine {
     }
 
     /**
-     * Чтение одного файла раздачи. Окно загрузки едет за местом чтения, куски сразу за ним - с дедлайнами.
+     * Чтение одного файла раздачи. Окно загрузки едет за местом чтения.
      * Начало и конец файла качаются сразу при открытии: там заголовок и индекс контейнера.
      */
     class FileStream internal constructor(
@@ -586,7 +733,9 @@ object TorrentEngine {
         internal val torrent: Torrent,
         info: TorrentInfo,
         internal val fileIndex: Int,
-        private val path: File
+        private val path: File,
+        // A cover or a poster read next to the player: must not take the peers away from it
+        internal val isBackground: Boolean = false
     ) : Closeable {
 
         private val storage = info.files()
@@ -598,21 +747,26 @@ object TorrentEngine {
         private val readahead = TorrentLogic.readaheadPieces(pieceLength)
         private val edges = TorrentLogic.edgeRanges(fileOffset, size, pieceLength)
         private var windowFrom = -1
-        private var deadlines = IntRange.EMPTY
+        private var windowEnd = -1
+        // The window is smaller than it should be: no room on the disk
+        @Volatile
+        internal var isCut = false
+            private set
+        // For the whole stream, not for a block: a swarm slower than the video would cancel its requests all the time
+        private var retryAfter = STUCK_BLOCK_MS
+        private var retriedAt = 0L
+        private var retriedReceived = 0
+        @Volatile
+        internal var closed = false
+            private set
         private var file: RandomAccessFile? = null
 
-        // Начало и конец файла - срочно: без заголовка и индекса плеер не стартует
-        private val edgeWants = edges.map { it to Priority.TOP_PRIORITY }
-        private val deadlineStep = maxOf(MIN_DEADLINE_STEP_MS, (pieceLength / DEADLINE_SPEED_BYTES_PER_MS).toInt())
+        // The start and the end of the file (header, index) early too, but after the place being read:
+        // with one slow peer they would keep it waiting for tens of seconds
+        private val edgeWants = edges.map { it to Priority.FIVE }
 
         init {
             setWanted(this, edgeWants, handle, numPieces)
-            // Начало (заголовок) и конец (индекс MKV/MP4) - параллельно: плееру нужны оба до первого кадра.
-            // Начало срочнее с первого куска, конец - с последнего: индекс лежит в самом конце файла
-            val head = edges.firstOrNull() ?: IntRange.EMPTY
-            val tail = edges.getOrNull(1) ?: IntRange.EMPTY
-            for (p in head) if (!handle.havePiece(p)) handle.setPieceDeadline(p, (p - head.first + 1) * deadlineStep)
-            for (p in tail) if (!handle.havePiece(p)) handle.setPieceDeadline(p, (tail.last - p + 1) * deadlineStep)
         }
 
         /** Читает с [position] файла не дальше конца куска. Ждет кусок сколько нужно; отмена плеером - InterruptedException. */
@@ -625,16 +779,26 @@ object TorrentEngine {
         fun read(buffer: ByteArray, offset: Int, length: Int, position: Long): Int {
             if (position < chunkStart || position >= chunkStart + chunkLength) {
                 val piece = TorrentLogic.pieceAt(fileOffset, position, pieceLength)
-                if (piece != windowFrom) moveWindow(piece)
+                if (piece != windowFrom) {
+                    moveWindow(piece)
+                    // The next piece is here already: the swarm keeps up
+                    if (handle.havePiece(piece)) retryAfter = STUCK_BLOCK_MS
+                }
                 val inPiece = ((fileOffset + position) % pieceLength).toInt()
                 val whole = awaitData(piece, inPiece / BLOCK_SIZE)
                 // Из недокачанного куска - до конца блока
                 val limit = if (whole) TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength) else (BLOCK_SIZE - inPiece % BLOCK_SIZE).toLong()
                 val toRead = min(READ_CHUNK_BYTES.toLong(), limit).toInt()
-                val f = file ?: RandomAccessFile(path, "r").also { file = it }
+                val f = file ?: try {
+                    RandomAccessFile(path, "r").also { file = it }
+                } catch (e: FileNotFoundException) {
+                    torrent.needsNewFiles = true
+                    throw IOException(e)
+                }
                 f.seek(position)
                 val n = f.read(chunk, 0, toRead)
                 if (n <= 0) {
+                    torrent.needsNewFiles = true
                     Log.w(TAG, "Short read: file $fileIndex at $position, on disk ${f.length()} of $size, exists=${path.exists()}")
                     return n
                 }
@@ -647,62 +811,126 @@ object TorrentEngine {
             return n
         }
 
+        @Synchronized
         internal fun onPieceFinished(piece: Int) {
-            if (piece == windowFrom) refreshWindow()
+            if (piece == windowFrom || isCut) refreshWindow()
         }
 
         /** Окно заново (изменился размер предзагрузки). */
+        @Synchronized
         internal fun refreshWindow() {
             val from = windowFrom
             if (from >= 0) moveWindow(from)
         }
 
-        // Окно впереди места чтения со ступенями приоритета, как в TorrServer; ближайшие куски - с дедлайнами
+        // The window ahead of the reader with steps of priority, like TorrServer. No deadlines: they make the pieces equal
         @Synchronized
         private fun moveWindow(piece: Int) {
+            if (closed) return
+            val isJump = piece !in windowFrom..windowEnd && !isBackground
             windowFrom = piece
-            val preloadPieces = (preloadBytes / pieceLength).toInt() + 1
-            val window = TorrentLogic.windowPieces(pieceLength, windowBytes)
-            val windowEnd = min(piece + maxOf(window, preloadPieces), lastPiece)
-            val next = piece..min(piece + readahead, lastPiece)
-            setWanted(
-                this,
-                // Ступени: кусок под чтением - срочно, ближайшие - обычно, остальное окно - низко.
-                // Пока кусок под чтением не скачан (старт, перемотка), качаем только его и концы файла:
-                // окно отнимает пиров, и нужные плееру блоки куска 16 МБ приходят в разы дольше
-                if (!handle.havePiece(piece)) edgeWants + listOf(piece..piece to Priority.TOP_PRIORITY)
-                else edgeWants + listOf(
-                    (piece..windowEnd) to Priority.LOW, next to Priority.DEFAULT, piece..piece to Priority.TOP_PRIORITY
-                ),
-                handle, numPieces
-            )
-            // Дедлайны позади (после перемотки) больше не нужны
-            for (p in deadlines) if (p !in next && !handle.havePiece(p)) handle.resetPieceDeadline(p)
-            for (p in next) if (!handle.havePiece(p)) handle.setPieceDeadline(p, (p - piece + 1) * deadlineStep)
-            deadlines = next
+            // The window of the stream before the seek has done its job
+            if (!isBackground) synchronized(wanted) { wanted.keys.removeAll { it.closed && it.torrent === torrent } }
+            if (isBackground) return setWanted(this, edgeWants + (piece..piece to Priority.TOP_PRIORITY), handle, numPieces)
+            val window = maxOf(TorrentLogic.windowPieces(pieceLength, windowBytes), (preloadBytes / pieceLength).toInt() + 1)
+            val ahead = if (handle.havePiece(piece)) window
+            else TorrentLogic.waitingPieces(pieceLength, handle.status().downloadPayloadRate(), window)
+            val end = min(piece + ahead, lastPiece)
+            val room = freeBytes() / pieceLength
+            isCut = room < end - piece
+            windowEnd = if (isCut) {
+                val have = handle.status(TorrentHandle.QUERY_PIECES).pieces()
+                TorrentLogic.lastFittingPiece(piece, end, room) { it < have.size() && have.getBit(it) }
+            } else end
+            // The steps follow the speed: with a fixed near part a fast swarm would load mostly what is far ahead
+            val steps = WINDOW_STEPS.map { (part, priority) -> piece..min(piece + maxOf(ahead / part, 1), windowEnd) to priority }
+            setWanted(this, edgeWants + steps + (piece..piece to Priority.TOP_PRIORITY), handle, numPieces)
+            // After a seek the peers would first send all that was asked for the old place
+            if (isJump && !handle.havePiece(piece)) dropRequests((piece..windowEnd) + edges.flatten())
+        }
+
+        /** Takes [piece] and the next ones back from the peers that keep them, to be asked for anew from those that answer. */
+        private fun retryPiece(piece: Int) {
+            val stuck = piece..piece + (readahead - 1) / 2
+            dropRequests(((stuck.last + 1..windowEnd) + edges.flatten()).filter { it !in stuck }, stuck.toList())
+        }
+
+        /**
+         * Cancels what the peers have not sent yet, except the pieces to [keep] (not guaranteed, some may be cancelled too).
+         * libtorrent has no call for it, but the first deadline cancels the requests of all pieces without one.
+         * With nothing to keep the last of [spare] gets the deadline.
+         */
+        private fun dropRequests(keep: List<Int>, spare: List<Int> = emptyList()) {
+            val previews = synchronized(wanted) { torrent.previewPieces.keys.toList() }
+            // One call for all pieces: havePiece waits for libtorrent each time
+            val have = handle.status(TorrentHandle.QUERY_PIECES).pieces()
+            val isMissing = { p: Int -> p < have.size() && !have.getBit(p) }
+            val kept = (keep + previews).filter(isMissing).ifEmpty { listOfNotNull(spare.drop(1).lastOrNull(isMissing)) }
+            // While there is a deadline, a new one cancels nothing
+            previews.filter(isMissing).forEach { handle.resetPieceDeadline(it) }
+            kept.forEach { handle.setPieceDeadline(it, FAR_DEADLINE_MS) }
+            // A synchronous call (not the cached status()): the deadlines are set and the cancelling is queued
+            handle.status(true)
+            // This lowers the priority of the piece, so all of them are set again
+            kept.forEach { handle.resetPieceDeadline(it) }
+            applyPriorities(torrent, handle, numPieces)
         }
 
         /** Ждет кусок или хотя бы его блок [block]; true - кусок скачан целиком. */
         private fun awaitData(piece: Int, block: Int): Boolean {
             val start = System.currentTimeMillis()
             var logged = start
-            synchronized(signal) {
-                while (!handle.havePiece(piece)) {
+            val received = torrent.blocksReceived.get()
+            while (true) {
+                synchronized(signal) {
+                    if (handle.havePiece(piece)) return true
                     if (torrent.blocks[piece]?.let { synchronized(it) { it.get(block) } } == true) return false
                     signal.wait(WAIT_STEP_MS)
-                    val now = System.currentTimeMillis()
-                    if (now - logged >= STALL_LOG_MS) {
-                        logged = now
-                        val st = handle.status()
-                        Log.d(TAG, "Waiting piece $piece ${(now - start) / 1000} s: has ${handle.pieceAvailability().getOrNull(piece)} of ${st.numPeers()} peers, ${st.downloadPayloadRate()} B/s, ${st.state()}")
-                    }
+                }
+                checkDisk(start)
+                val now = System.currentTimeMillis()
+                if (now - start > UTP_AFTER_MS) setOutgoingUtp(true)
+                // Not under the lock: other readers and the alerts must not wait for it
+                if (!isBackground && now - start >= STUCK_BLOCK_MS && now - retriedAt >= retryAfter &&
+                    torrent.blocksReceived.get() - maxOf(received, retriedReceived) >= STUCK_OTHER_BLOCKS
+                ) {
+                    retryPiece(piece)
+                    retriedAt = now
+                    retriedReceived = torrent.blocksReceived.get()
+                    retryAfter = minOf(retryAfter * 2, MAX_RETRY_INTERVAL_MS)
+                }
+                if (now - logged >= STALL_LOG_MS) {
+                    logged = now
+                    val st = handle.status()
+                    Log.d(TAG, "Waiting piece $piece ${(now - start) / 1000} s: has ${handle.pieceAvailability().getOrNull(piece)} of ${st.numPeers()} peers, ${st.downloadPayloadRate()} B/s, ${st.state()}")
                 }
             }
-            return true
         }
 
+        /** What is waited for will not come if there is nowhere to write it. The player opens the file again after the error. */
+        private fun checkDisk(waitingSince: Long) {
+            val error = torrent.diskError
+            val isFull = freeBytes() == 0L
+            if (error == null && !isFull) return
+            val isFinal = isFull && torrent.blocksReceived.get().toLong() * BLOCK_SIZE < MIN_TRIM_BYTES
+            // The files of the previous torrent may still be being deleted
+            if (isFinal && error == null && System.currentTimeMillis() - waitingSince < ADD_TIMEOUT_MS) return
+            torrent.needsNewFiles = true
+            if (isFinal) throw TorrentDiskFullException()
+            Log.w(TAG, "Torrent is to be added anew: ${error ?: "no room on the disk"}")
+            throw IOException(error ?: "No room on the disk")
+        }
+
+        // The window stays until the next stream sets its own. Without wanted pieces libtorrent tells the peers
+        // it is not interested, they stop sending, and after every seek the speed grows from zero
         override fun close() {
-            setWanted(this, null, handle, numPieces)
+            closed = true
+            if (isBackground) setWanted(this, null, handle, numPieces)
+            else thread(isDaemon = true, name = "TorrentWindow") {
+                Thread.sleep(CLOSED_WINDOW_MS)
+                // The torrent may be removed at any moment
+                if (synchronized(wanted) { this in wanted }) runCatching { setWanted(this, null, handle, numPieces) }
+            }
             try {
                 file?.close()
             } finally {
