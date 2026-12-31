@@ -39,6 +39,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `clock_transparency` | `CLOCK_OFF` (-1) | -1 off, 0..80 % transparency. Migrates from the old `show_clock` |
 | `buffer_display_mode` | `BUFFER_DISPLAY_OFF` (0) | 0 off, 1 in the panel, 2 next to the clock (and in the info panel) |
 | `target_buffer_mb` | `BUFFER_SIZE_AUTO` (-1) | Network video buffer in MB, the options are limited by the heap |
+| `torrent_max_peers` | 60 | Most connections of one torrent: 30, 60, 100, 200 or 0 — "Auto" (`TorrentLogic.MAX_PEERS_OPTIONS`): `TorrentPeerTuner` starts with 60 and adds 20 at a time while the speed is too low for the film and it helps. Read when a torrent is added, so it applies to the next one opened |
 | `render_api_mode` | `RENDER_API_AUTO` (0) | 0 auto (ES 3.0 if available), 1 force GLES 2.0 |
 | `pause_dim_level` | 60 | Dimming on pause, % |
 | `seek_step_ms` | 5000 | Seek step for one ←/→ press, ms: 500 (0.5 s), then 1000…60000 |

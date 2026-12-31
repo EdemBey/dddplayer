@@ -702,6 +702,8 @@
     <string name="torbox_not_ready_toast">种子仍在 TorBox 下载中（%1$d%%）</string>
     <string name="torbox_state_on">开</string>
     <string name="torbox_state_off">关</string>
+    <string name="pref_torrent_max_peers">种子：最大节点数</string>
+    <string name="pref_torrent_max_peers_desc">单个种子连接的节点数量。并非越多越快：慢速节点会占用播放器正在等待的数据块。性能较弱的设备可尝试减少。“自动”从 60 开始，仅在速度不足以播放影片且增加节点有效时才继续增加。对下一个打开的种子生效</string>
     <string name="pref_torbox_api_key">TorBox API 密钥</string>
     <string name="pref_torbox_api_key_desc">连接您的 TorBox 账户以播放云端种子</string>
     <string name="pref_torbox_open_torrents">通过 TorBox 打开种子</string>

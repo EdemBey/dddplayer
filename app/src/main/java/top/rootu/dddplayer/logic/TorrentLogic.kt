@@ -11,6 +11,12 @@ object TorrentLogic {
 
     const val SCHEME = "torrent"
 
+    // With hundreds of peers the slow ones hold the blocks the player waits for, and libtorrent itself chokes
+    const val DEFAULT_MAX_PEERS = 60
+    /** [TorrentPeerTuner] chooses. */
+    const val AUTO_MAX_PEERS = 0
+    val MAX_PEERS_OPTIONS = listOf(AUTO_MAX_PEERS, 30, DEFAULT_MAX_PEERS, 100, 200)
+
     // The smallest window while the player waits (like TorrServer's readahead)
     private const val READAHEAD_BYTES = 16L * 1024 * 1024
     private const val MIN_READAHEAD_PIECES = 2

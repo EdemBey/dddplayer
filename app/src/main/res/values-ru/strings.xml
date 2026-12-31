@@ -719,6 +719,8 @@
     <string name="torbox_not_ready_toast">Раздача ещё загружается на TorBox (%1$d%%)</string>
     <string name="torbox_state_on">Вкл</string>
     <string name="torbox_state_off">Выкл</string>
+    <string name="pref_torrent_max_peers">Торренты: максимум пиров</string>
+    <string name="pref_torrent_max_peers_desc">К скольким пирам подключается одна раздача. Больше не всегда быстрее: медленные пиры держат куски, которых ждёт плеер. На слабом устройстве попробуйте меньше. «Авто» начинает с 60 и добавляет ещё, пока скорости не хватает на фильм и это помогает. Действует со следующей открытой раздачи</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Подключите аккаунт TorBox для просмотра облачных торрентов</string>
     <string name="pref_torbox_open_torrents">Открывать торренты через TorBox</string>

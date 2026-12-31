@@ -17,6 +17,7 @@ import top.rootu.dddplayer.logic.ControlsRowLogic
 import top.rootu.dddplayer.logic.HomeLogic
 import top.rootu.dddplayer.logic.SeekStepLogic
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.model.AnaglyphCalibration
 import top.rootu.dddplayer.model.AudioTrackStat
 import top.rootu.dddplayer.model.HistoryEntry
@@ -481,6 +482,10 @@ class SettingsRepository private constructor(context: Context) {
     }
     fun getTargetBufferMB(): Int = prefs.getInt("target_buffer_mb", BUFFER_SIZE_AUTO)
     fun setTargetBufferMB(sizeInMB: Int) = prefs.edit { putInt("target_buffer_mb", sizeInMB) }
+
+    /** Most connections of one torrent or [TorrentLogic.AUTO_MAX_PEERS]. Applies to the next torrent opened. */
+    fun getTorrentMaxPeers(): Int = prefs.getInt("torrent_max_peers", TorrentLogic.DEFAULT_MAX_PEERS).takeIf { it in TorrentLogic.MAX_PEERS_OPTIONS } ?: TorrentLogic.DEFAULT_MAX_PEERS
+    fun setTorrentMaxPeers(count: Int) = prefs.edit { putInt("torrent_max_peers", count) }
 
     // --- UI Settings ---
     fun getPauseDimLevel(): Int = prefs.getInt("pause_dim_level", 60)

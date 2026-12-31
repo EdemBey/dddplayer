@@ -82,7 +82,7 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   the next one sets its own: otherwise every seek tells the peers that nothing is needed, and the speed grows from zero again. Reads go through a 256 KB chunk (the MKV extractor reads the index
   a few bytes at a time). Session settings follow Stremio's libtorrent server: `whole_pieces_threshold = 1` (a piece is split among peers),
   `initial_picker_threshold = 0` (otherwise the first 4 pieces are random, whatever the priorities),
-  60 connections per torrent (with hundreds slow peers hold the blocks the player waits for, and libtorrent itself chokes),
+  60 connections per torrent by default (`torrent_max_peers`; with hundreds slow peers hold the blocks the player waits for, and libtorrent itself chokes),
   all trackers are asked at once (the torrent's own and the public ones; a private torrent keeps only its own), TCP first, uTP (slow to gain speed) only after 3 s without the data or the metadata,
   fast connects (`connection_speed`, `torrent_connect_boost`, short timeouts). The ngosang tracker list arrives asynchronously and is
   added to the torrent that is already open. A torrent is added paused and resumed by us once its pieces are chosen: libtorrent's queue does it up to
