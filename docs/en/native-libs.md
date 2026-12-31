@@ -258,3 +258,35 @@ Remember that the version the AARs were built from and the `media3` modules must
 down at once. Android's software HEVC decoder cannot do 10 bits, and a second hardware 4K decoder does not fit into the memory
 of an S905X4. To build: `./previewdec/build_previewdec.sh <NDK>` puts the libraries into `app/src/main/jniLibs/<abi>/`; in CI the
 "Build preview decoder" workflow does it (started by hand).
+
+## Torrents: our build of libtorrent (`libtorrent4j-android-*`)
+
+The Java classes are the stock `org.libtorrent4j:libtorrent4j` from Maven Central. The native libraries are ours, from the fork
+[EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), branch `dddplayer-seek`: the same libtorrent plus
+`patches/libtorrent-seek.patch`, which loads a piece from the block being read. They are not in this repository: Gradle downloads
+the four jars from a GitHub Release of the fork (`settings.gradle.kts`), no token is needed.
+
+- **Version:** `libtorrent4j-android` in `gradle/libs.versions.toml` is the tag of the release and a part of the file names. It must be
+  built from the same libtorrent4j version as the Java jar (`libtorrent4j`).
+- **Checksums:** the sha256 of each jar is in `gradle/verification-metadata.xml`; another file fails the build. All other dependencies are trusted there.
+- **Stock natives do not resolve:** they would take the start block for a real deadline. The fork is the only repository for `libtorrent4j-android-*`,
+  so a stock version stops the build instead of getting into the APK.
+
+To rebuild and update:
+
+1. In the fork change the patch and raise the suffix of the version in `.github/workflows/android.yml` (`2.1.0-38-dddplayer` → `2.1.0-38-dddplayer2`,
+   everywhere in the file). Never replace the files of a published release: old commits of the player are pinned to them. Push, the `Android` workflow builds the jars (about 10 minutes).
+2. Download them into a folder named after the version:
+   ```bash
+   V=2.1.0-38-dddplayer2
+   mkdir -p lt/$V && gh run download <run id> -R EdemBey/libtorrent4j -D lt/run && mv lt/run/*/*.jar lt/$V/
+   shasum -a 256 lt/$V/*.jar
+   ```
+3. Here put the version into `libs.versions.toml`, and the version, the file names and the sha256 into `verification-metadata.xml`.
+4. Try it before the release: `./gradlew -PlibtorrentRepo=/absolute/path/to/lt assembleRelease`.
+5. Publish: `gh release create $V lt/$V/*.jar -R EdemBey/libtorrent4j --target <commit of the run> --title $V --notes "Natives for DDD Player Plus"`.
+   Until then the build without `-PlibtorrentRepo` and CI fail.
+
+On Android 6 `libtorrentshim.so` (`torrentshim/build_shim.sh`) gives the library the libc functions it lacks. After an update of libtorrent4j or its NDK
+compare the undefined symbols (`llvm-nm -D --undefined-only libtorrent4j.so`) with the old ones: a new one missing in API 23 has to be added to the shim.
+The 64-bit libraries must keep the 16 KB alignment (`llvm-readelf -lW`: `LOAD` ... `0x4000`).
