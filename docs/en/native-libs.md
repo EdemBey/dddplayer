@@ -263,7 +263,8 @@ of an S905X4. To build: `./previewdec/build_previewdec.sh <NDK>` puts the librar
 
 The Java classes are the stock `org.libtorrent4j:libtorrent4j` from Maven Central. The native libraries are ours, from the fork
 [EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), branch `dddplayer-seek`: the same libtorrent plus
-`patches/libtorrent-seek.patch`, which loads a piece from the block being read. They are not in this repository: Gradle downloads
+`patches/libtorrent-seek.patch` (a piece loads from the block being read, far peers do not idle, the download does not stop when the disk is
+slower than the network) and `patches/try_signal.patch` (leaves the signal handlers to the JVM), with OpenSSL built for threads. They are not in this repository: Gradle downloads
 the four jars from a GitHub Release of the fork (`settings.gradle.kts`), no token is needed.
 
 - **Version:** `libtorrent4j-android` in `gradle/libs.versions.toml` is the tag of the release and a part of the file names. It must be

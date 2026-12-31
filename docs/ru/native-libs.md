@@ -263,7 +263,8 @@ meson --version
 
 Java-классы - обычный `org.libtorrent4j:libtorrent4j` из Maven Central. Нативные библиотеки свои, из форка
 [EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), ветка `dddplayer-seek`: тот же libtorrent плюс
-`patches/libtorrent-seek.patch`, с которым кусок качается с читаемого блока. В этом репозитории их нет: Gradle скачивает
+`patches/libtorrent-seek.patch` (кусок качается с читаемого блока, далекие пиры не простаивают, загрузка не встает, когда диск медленнее
+сети) и `patches/try_signal.patch` (не отбирает у JVM обработчики сигналов), а OpenSSL собран с поддержкой потоков. В этом репозитории их нет: Gradle скачивает
 четыре jar из GitHub Release форка (`settings.gradle.kts`), токен не нужен.
 
 - **Версия:** `libtorrent4j-android` в `gradle/libs.versions.toml` - это тег релиза и часть имен файлов. Она должна быть собрана
