@@ -688,6 +688,8 @@
     <string name="torbox_not_ready_toast">Роздача ще завантажується на TorBox (%1$d%%)</string>
     <string name="torbox_state_on">Увімк</string>
     <string name="torbox_state_off">Вимк</string>
+    <string name="pref_torrent_max_peers">Торенти: максимум пірів</string>
+    <string name="pref_torrent_max_peers_desc">До скількох пірів підключається одна роздача. Більше не завжди швидше: повільні піри тримають частини, на які чекає плеєр. На слабкому пристрої спробуйте менше. «Авто» починає з 60 і додає ще, поки швидкості не вистачає на фільм і це допомагає. Діє з наступної відкритої роздачі</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Підключіть акаунт TorBox для перегляду хмарних торентів</string>
     <string name="pref_torbox_open_torrents">Відкривати торенти через TorBox</string>

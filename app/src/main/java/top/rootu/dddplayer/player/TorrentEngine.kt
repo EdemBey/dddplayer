@@ -35,7 +35,9 @@ import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.add_torrent_params
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.torrent_info
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.TorrentLogic
+import top.rootu.dddplayer.logic.TorrentPeerTuner
 import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
@@ -72,9 +74,6 @@ object TorrentEngine {
     // uTP yields the line to others and gains speed for seconds, but some peers behind NAT answer only to it:
     // new connections are TCP until something is waited for this long
     private const val UTP_AFTER_MS = 3_000L
-    // Per torrent. With hundreds of peers the slow ones hold the blocks the player waits for, and libtorrent itself chokes.
-    // The limit of the session is higher: the next episode's magnet opens while the old torrent is still there
-    private const val MAX_PEERS = 60
     // The nearest 1/16 of the window goes first, then 1/8 and so on
     private val WINDOW_STEPS = listOf(16 to Priority.SIX, 8 to Priority.FIVE, 4 to Priority.DEFAULT, 2 to Priority.THREE, 1 to Priority.LOW)
     // How long the window of a closed stream stays: a seek closes one stream and opens another
@@ -84,6 +83,7 @@ object TorrentEngine {
     private const val BLOCK_SIZE = 16 * 1024
     // У magnet число файлов до метаданных неизвестно: лишние приоритеты libtorrent отбросит
     private const val MAX_FILES = 65_536
+    private val SESSION_PEERS = TorrentLogic.MAX_PEERS_OPTIONS.max() + 100
     private const val TRACKERS_TIMEOUT_MS = 5_000
     // Left free on the disk: the pieces on their way, the edges of the file and previews come on top of the window
     private const val DISK_RESERVE_BYTES = 64L * 1024 * 1024
@@ -113,7 +113,7 @@ object TorrentEngine {
      * Открытая раздача. [id] - экземпляр в сессии (torrent_handle.id): после пересоздания хеш тот же,
      * а алерты старого экземпляра - чужие. [trackers] и [urlSeeds] - для пересоздания, [file] - файл, открытый последним.
      */
-    internal class Torrent(val trackers: List<String>, val urlSeeds: List<String>) {
+    internal class Torrent(val trackers: List<String>, val urlSeeds: List<String>, val tuner: TorrentPeerTuner?) {
         @Volatile
         var id = -1L
         var file: Int? = null
@@ -186,7 +186,8 @@ object TorrentEngine {
             settings_pack.int_types.whole_pieces_threshold to 1,
             // By default the first 4 pieces are random, whatever the priorities: with pieces of 16 MB the start waits for 64 MB
             settings_pack.int_types.initial_picker_threshold to 0,
-            settings_pack.int_types.connections_limit to 200,
+            // Of the whole session, more than of a torrent: the next episode's magnet opens while the old torrent is still there
+            settings_pack.int_types.connections_limit to SESSION_PEERS,
             // Slow peers give way to new ones: 10% every 20 s
             settings_pack.int_types.peer_turnover to 10,
             settings_pack.int_types.peer_turnover_interval to 20,
@@ -313,12 +314,14 @@ object TorrentEngine {
         // A private torrent (closed tracker) must not be announced to the public ones
         if (!isPrivate) params.trackers = (params.trackers + TorrentLogic.DEFAULT_TRACKERS + extraTrackers).distinct()
         params.filePriorities(Priority.array(Priority.IGNORE, fileCount))
-        params.maxConnections = MAX_PEERS
+        val maxPeers = SettingsRepository.getInstance(appContext).getTorrentMaxPeers()
+        val tuner = if (maxPeers == TorrentLogic.AUTO_MAX_PEERS) TorrentPeerTuner() else null
+        params.maxConnections = tuner?.limit ?: maxPeers
         // Added paused, as by default, but resumed by us: the queue of libtorrent does it up to a second later.
         // Not before some pieces are wanted: the trackers would get "paused" instead of "started", and no statistics
         params.flags = params.flags.or_(TorrentFlags.PAUSED).and_(TorrentFlags.AUTO_MANAGED.inv())
         setOutgoingUtp(false)
-        torrents[hash] = Torrent(params.trackers, params.urlSeeds)
+        torrents[hash] = Torrent(params.trackers, params.urlSeeds, tuner)
         SessionHandle(sm.swig()).asyncAddTorrent(params)
     }
 
@@ -516,7 +519,7 @@ object TorrentEngine {
     /** [positionMs] из [durationMs] - место просмотра: от него считается "скачано подряд" (длительность неизвестна - от начала). */
     // Под общей блокировкой с add/switchFile: torrentFile() не должен пережить удаление раздачи
     @Synchronized
-    fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long): Stats? {
+    fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long, playbackSpeed: Float): Stats? {
         val sm = session ?: return null
         val handle = sm.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return null
         val status = handle.status()
@@ -530,6 +533,17 @@ object TorrentEngine {
         val blocks = torrents[hash]?.blocks
         val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), handle::havePiece, BLOCK_SIZE) { piece, block ->
             blocks?.get(piece)?.let { synchronized(it) { it.get(block) } } == true
+        }
+        val bytesPerSecond = if (durationMs > 0) (size * 1000.0 / durationMs * playbackSpeed).toLong() else 0
+        torrents[hash]?.tuner?.takeIf { bytesPerSecond > 0 }?.let { tuner ->
+            val before = tuner.limit
+            val limit = tuner.update(
+                System.nanoTime() / 1_000_000, positionMs, status.downloadPayloadRate().toLong(), bytesPerSecond, status.isFinished, status.numConnections()
+            )
+            if (limit != before) {
+                Log.d(TAG, "Limit of peers: $before -> $limit")
+                handle.swig().set_max_connections(limit)
+            }
         }
         // After an error nothing more is downloaded
         val room = if (torrents[hash]?.diskError != null) 0L else freeBytes() / info.pieceLength() * info.pieceLength()

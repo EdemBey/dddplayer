@@ -719,6 +719,8 @@
     <string name="torbox_not_ready_toast">Torrent is still downloading on TorBox (%1$d%%)</string>
     <string name="torbox_state_on">On</string>
     <string name="torbox_state_off">Off</string>
+    <string name="pref_torrent_max_peers">Torrents: maximum peers</string>
+    <string name="pref_torrent_max_peers_desc">How many peers one torrent connects to. More is not always faster: slow peers hold the pieces the player waits for. On a weak device try fewer. \"Auto\" starts with 60 and adds more while the speed is too low for the film and they help. Applies to the next torrent you open</string>
     <string name="pref_torbox_api_key">TorBox API key</string>
     <string name="pref_torbox_api_key_desc">Connect your TorBox account to stream cloud torrents</string>
     <string name="pref_torbox_open_torrents">Open torrents via TorBox</string>

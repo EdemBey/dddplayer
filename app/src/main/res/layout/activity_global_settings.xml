@@ -223,6 +223,29 @@
                         android:clickable="false" />
                 </LinearLayout>
 
+                <!-- Torrent peers -->
+                <LinearLayout
+                    android:id="@+id/item_torrent_max_peers"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_torrent_max_peers" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_torrent_max_peers_desc" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/text_torrent_max_peers_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="60" />
+                </LinearLayout>
+
                 <!-- TorBox API Key -->
                 <LinearLayout
                     android:id="@+id/item_torbox_api_key"

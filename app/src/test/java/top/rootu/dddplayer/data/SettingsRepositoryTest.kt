@@ -17,6 +17,7 @@ import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
 import top.rootu.dddplayer.logic.AudioProfileLogic
+import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.model.AnaglyphCalibration
 import top.rootu.dddplayer.model.HistoryEntry
 import top.rootu.dddplayer.model.SavedPlaylist
@@ -284,6 +285,19 @@ class SettingsRepositoryTest {
         assertFalse(repo.isAutoPipEnabled())
         assertTrue(repo.isConfirmExitEnabled())
         assertTrue(repo.isVolumeBrightnessGesturesEnabled())
+    }
+
+    @Test
+    fun `limit of torrent peers`() {
+        val repo = repo()
+        assertEquals(60, repo.getTorrentMaxPeers())
+        repo.setTorrentMaxPeers(200)
+        assertEquals(200, repo.getTorrentMaxPeers())
+        repo.setTorrentMaxPeers(TorrentLogic.AUTO_MAX_PEERS)
+        assertEquals(TorrentLogic.AUTO_MAX_PEERS, repo.getTorrentMaxPeers())
+        // Not one of the options
+        repo.setTorrentMaxPeers(100_000)
+        assertEquals(60, repo.getTorrentMaxPeers())
     }
 
     @Test

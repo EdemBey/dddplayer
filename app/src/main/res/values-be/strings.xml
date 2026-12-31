@@ -688,6 +688,8 @@
     <string name="torbox_not_ready_toast">Раздача яшчэ спампоўваецца на TorBox (%1$d%%)</string>
     <string name="torbox_state_on">Укл</string>
     <string name="torbox_state_off">Выкл</string>
+    <string name="pref_torrent_max_peers">Торэнты: максімум піраў</string>
+    <string name="pref_torrent_max_peers_desc">Да колькіх піраў падключаецца адна раздача. Больш не заўсёды хутчэй: павольныя піры трымаюць часткі, якіх чакае плэер. На слабай прыладзе паспрабуйце менш. «Аўта» пачынае з 60 і дадае яшчэ, пакуль хуткасці не хапае на фільм і гэта дапамагае. Дзейнічае з наступнай адкрытай раздачы</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Падключыце акаўнт TorBox для прагляду воблачных торэнтаў</string>
     <string name="pref_torbox_open_torrents">Адкрываць торэнты праз TorBox</string>

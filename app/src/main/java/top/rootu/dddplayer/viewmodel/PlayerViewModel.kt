@@ -614,8 +614,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         torrentHash = ref.infoHash
         val positionMs = p.currentPosition
         val durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        val speed = p.playbackParameters.speed
         torrentStatsJob = viewModelScope.launch {
-            val stats = withContext(Dispatchers.IO) { TorrentEngine.stats(ref.infoHash, ref.fileIndex, positionMs, durationMs) }
+            val stats = withContext(Dispatchers.IO) { TorrentEngine.stats(ref.infoHash, ref.fileIndex, positionMs, durationMs, speed) }
             _torrentStats.value = stats
             val current = playerManager.exoPlayer ?: return@launch
             if (stats != null && current.currentMediaItem?.localConfiguration?.uri == uri) {
