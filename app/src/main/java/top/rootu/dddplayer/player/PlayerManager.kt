@@ -1875,16 +1875,16 @@ class PlayerManager(
 
     /** The buttons of the media notification and what a tap on it opens. */
     private fun setupNotification(builder: MediaSession.Builder) {
-        fun seekButton(icon: Int, command: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
+        fun seekButton(icon: Int, command: Int, name: Int) = CommandButton.Builder(icon)
             .setPlayerCommand(command)
             .setDisplayName(appContext.getString(name))
-            .setSlots(slot)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
-        // Next to play/pause stay previous/next of the playlist
+        // Overflow: next to play/pause stay previous/next, and the system card (Android 13+) ignores the "secondary" slots
         builder.setMediaButtonPreferences(
             listOf(
-                seekButton(CommandButton.ICON_SKIP_BACK_15, Player.COMMAND_SEEK_BACK, R.string.media_seek_back, CommandButton.SLOT_BACK_SECONDARY),
-                seekButton(CommandButton.ICON_SKIP_FORWARD_15, Player.COMMAND_SEEK_FORWARD, R.string.media_seek_forward, CommandButton.SLOT_FORWARD_SECONDARY)
+                seekButton(CommandButton.ICON_SKIP_BACK_15, Player.COMMAND_SEEK_BACK, R.string.media_seek_back),
+                seekButton(CommandButton.ICON_SKIP_FORWARD_15, Player.COMMAND_SEEK_FORWARD, R.string.media_seek_forward)
             )
         )
         builder.setSessionActivity(PlayerActivity.openPlayerIntent(appContext))
