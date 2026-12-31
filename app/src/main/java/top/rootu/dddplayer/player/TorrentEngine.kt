@@ -76,7 +76,8 @@ object TorrentEngine {
     private const val STUCK_OTHER_BLOCKS = 16
     // Only in our build of libtorrent (EdemBey/libtorrent4j): the "deadline" is the block of the piece to load first, before everything else.
     // -1 - block: also cancel the requests for what is not wanted any more and ask for the new pieces at once
-    private val START_BLOCK = deadline_flags_t.all()
+    // Lazy: a libtorrent4j class must not load before the shim below, nor in a player that opens no torrents
+    private val START_BLOCK by lazy { deadline_flags_t.all() }
     private const val MAX_RETRY_INTERVAL_MS = 2_000L
     private const val FAR_DEADLINE_MS = 60_000
     // uTP yields the line to others and gains speed for seconds, but some peers behind NAT answer only to it:
@@ -254,7 +255,7 @@ object TorrentEngine {
                         // libtorrent has just given all pieces of the file the same priority (see enableFile)
                         is FilePrioAlert -> applyPriorities(torrent, alert.handle(), torrent.numPieces)
                         is PieceFinishedAlert -> {
-                            torrent.blocks.remove(alert.pieceIndex())
+                            // Its blocks stay known: havePiece() is true only later, when the whole piece is written
                             // Кусок под чтением готов - открываем окно впереди
                             val streams = synchronized(wanted) { wanted.keys.filter { it.torrent === torrent } }
                             streams.forEach { it.onPieceFinished(alert.pieceIndex()) }
