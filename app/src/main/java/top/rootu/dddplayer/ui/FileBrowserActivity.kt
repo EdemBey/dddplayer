@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -151,6 +152,16 @@ class FileBrowserActivity : AppCompatActivity() {
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, R.string.files_permission_denied, Toast.LENGTH_LONG).show()
         openInitial()
+    }
+
+    // The file waiting for the WRITE permission (Android 6-10)
+    private var pendingDelete: File? = null
+
+    private val writePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val file = pendingDelete
+        pendingDelete = null
+        if (!granted) Toast.makeText(this, R.string.files_permission_denied, Toast.LENGTH_LONG).show()
+        else if (file != null) removeFile(file)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -610,7 +621,7 @@ class FileBrowserActivity : AppCompatActivity() {
         }
     }
 
-    // Долгое нажатие: изменить плейлист или убрать запись из истории
+    // Long press: edit a playlist or server, remove a history entry, delete a local file
     private fun onRowLongClick(row: Row): Boolean {
         when (row.type) {
             RowType.TORBOX -> showTorBoxDialog()
@@ -630,9 +641,58 @@ class FileBrowserActivity : AppCompatActivity() {
                     open(location)
                 }
             }
+            RowType.VIDEO, RowType.PLAYLIST -> {
+                // A disc folder is a VIDEO row too: directories are never deleted
+                val file = File(row.path)
+                if (!file.isFile) return false
+                confirmDelete(file)
+            }
             else -> return false
         }
         return true
+    }
+
+    // ==================== DELETING ====================
+
+    private fun confirmDelete(file: File) {
+        // Cancel goes first, so that it gets the focus
+        val items = listOf(getString(R.string.cancel), getString(R.string.files_delete))
+        ChoiceDialog.show(this, getString(R.string.files_delete_title, file.name), items, -1) { index ->
+            if (index == 1) deleteWithPermission(file)
+        }
+    }
+
+    private fun deleteWithPermission(file: File) {
+        if (!hasAllFilesAccess()) {
+            Toast.makeText(this, R.string.files_delete_needs_access, Toast.LENGTH_LONG).show()
+            requestAllFilesAccess()
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDelete = file
+            writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            removeFile(file)
+        }
+    }
+
+    private fun removeFile(file: File) {
+        val folder = location
+        lifecycleScope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                // isDirectory: the path may have changed while the dialog was open
+                val gone = !file.isDirectory && (file.delete() || !file.exists())
+                if (gone) MediaScannerConnection.scanFile(applicationContext, arrayOf(file.path), null, null)
+                gone
+            }
+            if (!deleted) {
+                Toast.makeText(this@FileBrowserActivity, R.string.files_delete_failed, Toast.LENGTH_LONG).show()
+            } else if (location == folder) {
+                val index = rows.indexOfFirst { it.path == file.path }
+                val neighbor = rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1)
+                open(folder, focusPath = neighbor?.path)
+            }
+        }
     }
 
     // ==================== ВОСПРОИЗВЕДЕНИЕ ====================

@@ -521,6 +521,10 @@
     <string name="home_history_all">All history (%1$d)</string>
     <string name="home_history_collapse">Collapse</string>
     <string name="home_history_remove">Remove from history</string>
+    <string name="files_delete_title">Delete “%1$s”?</string>
+    <string name="files_delete">Delete permanently</string>
+    <string name="files_delete_failed">Could not delete the file</string>
+    <string name="files_delete_needs_access">To delete files, allow access to all files</string>
     <string name="home_playlist_add">Add playlist</string>
     <string name="home_playlist_add_desc">M3U link, e.g. IPTV. Long press to edit</string>
     <string name="home_playlist_edit">Playlist</string>
