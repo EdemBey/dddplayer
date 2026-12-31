@@ -434,6 +434,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val sawDirectAudio: Boolean get() = playerManager.sawDirectAudio
     val isPassthroughLostToDecoder: Boolean get() = playerManager.isPassthroughLostToDecoder()
 
+    fun attachNotification() = playerManager.attachNotification()
+
     /** Display mode switch (AFR) completed: reopen the bitstream audio output. */
     fun refreshDirectAudioOutput(reason: String) = playerManager.refreshDirectAudioOutput(reason)
     /** Плеер остановлен в onStop, чтобы освободить HDMI-выход; в onStart его нужно подготовить заново. */

@@ -39,6 +39,11 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
 - **`SettingsViewModel`** is the state of the OSD settings panel (visibility, current item).
 - **`PlayerManager`** owns ExoPlayer. It creates and recreates the player, builds sources,
   applies headers, runs the M3U probe and provides track metadata.
+- **`PlaybackService`** (phones only) shows the media notification of the player's `MediaSession` (seek bar, previous/next, ±15 s,
+  lock screen) and holds the foreground state for background playback. The player stays in `PlayerManager`: the service is
+  attached when the player is created and on every return to the screen, and stopped when the player is released.
+  With `background_play` on, `PlayerFragment.onStop` does not pause if the user left the app (not when our own screen, e.g.
+  settings, covers the player). Closing the PiP window pauses. A tap on the notification goes through `PlayerActivity.openPlayerIntent`.
 - **`GlobalSettingsActivity` / `GlobalSettingsViewModel`** are the global settings screen, plus checking
   and installing updates (`UpdateManager`, GitHub Releases).
 - **`FileBrowserActivity`** is the start screen (opened on launch from the launcher) and the built-in file browser.

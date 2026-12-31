@@ -30,6 +30,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `hold_speed` | 2.0 | Playback speed while a finger is held on the video (1.25-3x), 0 disables the gesture. Temporary: the chosen speed is not changed |
 | `confirm_exit` | true | Exit on a second Back press within 2 s |
 | `auto_pip` | false | Auto-PiP when leaving the screen |
+| `background_play` | false | Phones: the sound goes on after leaving the app or turning the screen off (see `PlaybackService` in [architecture.md](architecture.md)) |
 | `live_mode_control` | false | Live mode (see [playlists.md](playlists.md)) |
 | `show_info_on_change` | false | Info panel on playlist item change |
 | `show_playlist_index` | true | Numbers in the playlist |

@@ -2570,6 +2570,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     override fun onStart() {
         super.onStart()
+        viewModel.attachNotification()
         viewModel.resetAfrAudioRestart()
         // Resume playback only if it was playing before leaving the screen (or a new playlist).
         // Playback is paused in onStop rather than onPause so PiP keeps playing.
@@ -2601,6 +2602,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         viewModel.saveCurrentSettings()
     }
 
+    private fun shouldPlayInBackground(player: Player): Boolean =
+        !isTv() && player.playWhenReady && (activity as? PlayerActivity)?.isLeavingApp == true &&
+            SettingsRepository.getInstance(requireContext().applicationContext).isBackgroundPlayEnabled()
+
     override fun onStop() {
         inputHandler.cancelPendingSeek()
         viewModel.restSeekPreview()
@@ -2609,7 +2614,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val pausedByAfr = afrPausedPlayback
         afrPausedPlayback = false
         afrResumeHandler.removeCallbacks(afrResumeRunnable)
-        viewModel.player?.let { player ->
+        val player = viewModel.player
+        // The paused GL screen takes no frames, and a full surface would stall playback in the background
+        if (!isTv() && viewModel.inputType.value != StereoInputType.NONE) player?.clearVideoSurface()
+        if (player != null && shouldPlayInBackground(player)) {
+            // Paused from the notification stays paused on return
+            viewModel.resumePlayWhenReady = false
+        } else if (player != null) {
             viewModel.resumePlayWhenReady = player.playWhenReady || pausedByAfr
             player.pause()
             // Release the exclusive HDMI bitstream output while in background so another player
@@ -2629,6 +2640,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     fun setPictureInPictureMode(enabled: Boolean) {
         inPictureInPicture = enabled
         if (_ui == null) return
+        // The window was closed, not expanded: the video must not go on in the background
+        if (!enabled && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.player?.let {
+                viewModel.resumePlayWhenReady = viewModel.resumePlayWhenReady || it.playWhenReady
+                it.pause()
+            }
+        }
         if (enabled) {
             dimJob?.cancel()
             inputHandler.onEnterPictureInPicture()

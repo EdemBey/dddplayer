@@ -743,6 +743,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemAutoPip.setOnClickListener {
             settingsViewModel.toggleAutoPip(!switchAutoPip.isChecked)
         }
+        val switchBackgroundPlay = findViewById<SwitchCompat>(R.id.switch_background_play)
+        findViewById<View>(R.id.item_background_play).apply {
+            isVisible = !isTv()
+            setOnClickListener { settingsViewModel.toggleBackgroundPlay(!switchBackgroundPlay.isChecked) }
+        }
+        settingsViewModel.isBackgroundPlay.observe(this) { switchBackgroundPlay.isChecked = it }
 
         // Пресет микшера
         itemDownmixConfig.setOnClickListener {

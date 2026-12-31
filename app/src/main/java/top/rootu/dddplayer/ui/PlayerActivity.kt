@@ -56,6 +56,18 @@ class PlayerActivity : AppCompatActivity() {
         // поэтому новый запуск видео создает второй плеер, а открытие приложения не возвращает в видео
         private var pipActivity: WeakReference<PlayerActivity>? = null
 
+        // Media notification: back to the player, wherever its task is
+        private const val EXTRA_OPEN_PLAYER = "top.rootu.dddplayer.extra.OPEN_PLAYER"
+
+        fun openPlayerIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, PlayerActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_OPEN_PLAYER, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         private fun activePipPlayer(): PlayerActivity? = pipActivity?.get()?.takeIf {
             !it.isFinishing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && it.isInPictureInPictureMode
         }
@@ -133,6 +145,11 @@ class PlayerActivity : AppCompatActivity() {
             if (intent.action == ACTION_PIP_PLAY_PAUSE) viewModel.togglePlayPause()
         }
     }
+
+    /** The user left the app: no other screen of ours and no newer player took the place of this one. */
+    val isLeavingApp: Boolean
+        get() = !isFinishing && !isChangingConfigurations && PipReturnCallbacks.startedScreens == 0 &&
+            playerActivity?.get() === this
 
     val supportsPictureInPicture: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -269,6 +286,14 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
 
+        // The player is in another task (of the start screen or of the app that opened it)
+        if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) {
+            isTrampoline = true
+            restorePlayer(this)
+            finishAndRemoveTask()
+            return
+        }
+
         // Запуск из лаунчера -> стартовый экран (история, плейлисты, хранилища, вход в настройки)
         if (isLaunchedFromLauncher(intent)) {
             isTrampoline = true
@@ -393,7 +418,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Разворачивание окна PiP: видео то же, интент не меняем
-        if (intent.getBooleanExtra(EXTRA_RESTORE_PIP, false)) return
+        if (intent.getBooleanExtra(EXTRA_RESTORE_PIP, false) || intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) return
         setIntent(intent)
         // Также проверяем разрешения при новом интенте
         checkPermissionsAndHandleIntent(intent)
