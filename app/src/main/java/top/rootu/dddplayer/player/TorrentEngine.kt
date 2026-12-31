@@ -33,6 +33,7 @@ import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.AddTorrentAlert
 import org.libtorrent4j.alerts.TorrentAlert
 import org.libtorrent4j.alerts.TorrentErrorAlert
+import org.libtorrent4j.swig.deadline_flags_t
 import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.add_torrent_params
 import org.libtorrent4j.swig.error_code
@@ -71,8 +72,11 @@ object TorrentEngine {
     // Much sooner is worse: the blocks on their way are asked for again and again
     private const val STUCK_BLOCK_MS = 500L
     // Stuck means that this many others came meanwhile; if not, the whole swarm is slow, and asking again only harms.
-    // Nor is a block in the middle of a piece stuck after a seek: the piece is loaded from its beginning, see blocksInLine
+    // Nor is a block that waits for the ones before it, see blocksInLine
     private const val STUCK_OTHER_BLOCKS = 16
+    // Only in our build of libtorrent (EdemBey/libtorrent4j): the "deadline" is the block of the piece to load first, before everything else.
+    // -1 - block: also cancel the requests for what is not wanted any more and ask for the new pieces at once
+    private val START_BLOCK = deadline_flags_t.all()
     private const val MAX_RETRY_INTERVAL_MS = 2_000L
     private const val FAR_DEADLINE_MS = 60_000
     // uTP yields the line to others and gains speed for seconds, but some peers behind NAT answer only to it:
@@ -783,6 +787,8 @@ object TorrentEngine {
         private val edges = TorrentLogic.edgeRanges(fileOffset, size, pieceLength)
         private var windowFrom = -1
         private var windowEnd = -1
+        // The piece at windowFrom is loaded from this block on
+        private var startBlock = 0
         // The window is smaller than it should be: no room on the disk
         @Volatile
         internal var isCut = false
@@ -819,13 +825,14 @@ object TorrentEngine {
         fun read(buffer: ByteArray, offset: Int, length: Int, position: Long): Int {
             if (position < chunkStart || position >= chunkStart + chunkLength) {
                 val piece = TorrentLogic.pieceAt(fileOffset, position, pieceLength)
-                if (piece != windowFrom) {
-                    moveWindow(piece)
+                val inPiece = ((fileOffset + position) % pieceLength).toInt()
+                val block = inPiece / BLOCK_SIZE
+                if (piece != windowFrom || block < startBlock) {
+                    moveWindow(piece, block)
                     // The next piece is here already: the swarm keeps up
                     if (handle.havePiece(piece)) retryAfter = STUCK_BLOCK_MS
                 }
-                val inPiece = ((fileOffset + position) % pieceLength).toInt()
-                val whole = awaitData(piece, inPiece / BLOCK_SIZE)
+                val whole = awaitData(piece, block)
                 // Из недокачанного куска - до конца блока
                 val limit = if (whole) TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength) else (BLOCK_SIZE - inPiece % BLOCK_SIZE).toLong()
                 val toRead = min(READ_CHUNK_BYTES.toLong(), limit).toInt()
@@ -860,15 +867,16 @@ object TorrentEngine {
         @Synchronized
         internal fun refreshWindow() {
             val from = windowFrom
-            if (from >= 0) moveWindow(from)
+            if (from >= 0) moveWindow(from, startBlock)
         }
 
         // The window ahead of the reader with steps of priority, like TorrServer. No deadlines: they make the pieces equal
         @Synchronized
-        private fun moveWindow(piece: Int) {
+        private fun moveWindow(piece: Int, block: Int) {
             if (closed) return
-            val isJump = piece !in windowFrom..windowEnd && !isBackground
+            val isJump = (piece !in windowFrom..windowEnd || (piece == windowFrom && block < startBlock)) && !isBackground
             windowFrom = piece
+            startBlock = block
             // The window of the stream before the seek has done its job
             if (!isBackground) synchronized(wanted) { wanted.keys.removeAll { it.closed && it.torrent === torrent } }
             if (isBackground) return setWanted(this, edgeWants + (piece..piece to Priority.TOP_PRIORITY), handle, numPieces)
@@ -888,7 +896,7 @@ object TorrentEngine {
             val steps = WINDOW_STEPS.map { (part, priority) -> piece..min(piece + maxOf(ahead / part, 1), windowEnd) to priority }
             setWanted(this, edgesNow + steps + (piece..piece to Priority.TOP_PRIORITY), handle, numPieces)
             // After a seek the peers would first send all that was asked for the old place
-            if (isJump && !isHere) dropRequests((piece..windowEnd) + edgesNow.flatMap { it.first })
+            handle.setPieceDeadline(piece, if (isJump && !isHere) -1 - block else block, START_BLOCK)
         }
 
         /** Takes [piece] and the next ones back from the peers that keep them, to be asked for anew from those that answer. */
@@ -920,8 +928,8 @@ object TorrentEngine {
 
         /** See [TorrentLogic.blocksInLine]. */
         private fun blocksInLine(piece: Int, block: Int): Int? {
-            val blocks = torrent.blocks[piece] ?: return TorrentLogic.blocksInLine(BitSet(), block, STUCK_OTHER_BLOCKS)
-            return synchronized(blocks) { TorrentLogic.blocksInLine(blocks, block, STUCK_OTHER_BLOCKS) }
+            val blocks = torrent.blocks[piece]?.let { synchronized(it) { it.get(startBlock, maxOf(it.length(), startBlock)) } } ?: BitSet()
+            return TorrentLogic.blocksInLine(blocks, block - startBlock, STUCK_OTHER_BLOCKS)
         }
 
         /** Ждет кусок или хотя бы его блок [block]; true - кусок скачан целиком. */
