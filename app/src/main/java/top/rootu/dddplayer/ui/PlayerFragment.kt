@@ -1614,10 +1614,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         updateBufferDisplay(viewModel.bufferedPercentage.value ?: 0)
     }
 
-    /** Bitrate and download speed to put after the buffer percent. */
-    private fun streamRatesText(): String {
+    /** Bitrate and download speed to put after the buffer percent. Next to the clock a phone has no room for the unit. */
+    private fun streamRatesText(withUnit: Boolean = true): String {
         val rates = if (showStreamRates) viewModel.streamRates.value?.format().orEmpty() else ""
-        return if (rates.isEmpty()) "" else " • " + getString(R.string.stream_rates, rates)
+        return if (rates.isEmpty()) "" else " • " + if (withUnit) getString(R.string.stream_rates, rates) else rates
     }
 
     private fun updateBufferDisplay(percent: Int) {
@@ -1628,7 +1628,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         renderVersionButton()
         // Рядом с часами: и в одиночных часах, и в часах инфопанели
         timerController.bufferText =
-            if (bufferDisplayMode == SettingsRepository.BUFFER_DISPLAY_CLOCK) "$percent%" + streamRatesText() else ""
+            if (bufferDisplayMode == SettingsRepository.BUFFER_DISPLAY_CLOCK) "$percent%" + streamRatesText(withUnit = false) else ""
     }
 
     /** The new version, if there is one, once (it stays on the version button). */
