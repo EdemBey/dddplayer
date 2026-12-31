@@ -453,7 +453,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 }
                 viewModel.torBoxStatus.value != null ->
                     getString(if (isTv()) R.string.torbox_skip_tv else R.string.torbox_skip_touch)
-                else -> null
+                else -> viewModel.openingTorrentName.value
             }
         )
     }
@@ -1947,6 +1947,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
 
         viewModel.torrentWaitSec.observe(viewLifecycleOwner) { renderTorrentWait() }
+        viewModel.openingTorrentName.observe(viewLifecycleOwner) { renderTorrentWait() }
         ui.bufferingTorrentWait.setOnClickListener { if (!viewModel.startTorrentNow()) viewModel.startWithoutTorBox() }
 
         viewModel.bufferedPosition.observe(viewLifecycleOwner) { bufferedPos ->
@@ -2722,9 +2723,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     companion object {
         private const val EXIT_CONFIRM_WINDOW_MS = 2000L
-
         // Events closer than this are one held key (see PlayerInputHandler)
         private const val SPLIT_PRESS_GAP_MS = 120L
+
         fun newInstance() = PlayerFragment()
     }
 }

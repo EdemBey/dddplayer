@@ -41,6 +41,8 @@ object IntentUtils {
     const val EXTRA_FORCE_M3U = "top.rootu.dddplayer.force_m3u"
     // Внутренний: серия раздачи (torrent://), с которой продолжить
     const val EXTRA_START_URI = "top.rootu.dddplayer.start_uri"
+    // Internal: open the torrent with the built-in engine, not through TorBox
+    const val EXTRA_SKIP_TORBOX = "top.rootu.dddplayer.skip_torbox"
     // Сезон и серия, если файл по uri/имени не найден (int)
     const val EXTRA_START_SEASON = "top.rootu.dddplayer.start_season"
     const val EXTRA_START_EPISODE = "top.rootu.dddplayer.start_episode"
@@ -55,6 +57,8 @@ object IntentUtils {
     fun isForceM3u(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_FORCE_M3U, false)
 
     fun startUri(intent: Intent): String? = intent.getStringExtra(EXTRA_START_URI)
+
+    fun skipTorBox(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_SKIP_TORBOX, false)
 
     fun startSeason(intent: Intent): Int? = intent.getIntExtra(EXTRA_START_SEASON, -1).takeIf { it >= 0 }
 

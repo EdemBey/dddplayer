@@ -1,6 +1,7 @@
 package top.rootu.dddplayer.logic
 
 import android.net.Uri
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -204,6 +205,23 @@ class TorBoxLogicTest {
         assertTrue(TorBoxLogic.isDuplicateTorrentError(TorBoxApiException("Download already queued", "DIFF_ISSUE")))
         assertTrue(TorBoxLogic.isDuplicateTorrentError(TorBoxApiException("Err", "DUPLICATE_TORRENT")))
         assertFalse(TorBoxLogic.isDuplicateTorrentError(TorBoxApiException("Invalid token", "AUTH_ERROR")))
+    }
+
+    @Test
+    fun `engineMagnet keeps the TorBox magnet of the same torrent, else uses the hash`() {
+        val hash = "a".repeat(40)
+        val own = "magnet:?xt=urn:btih:$hash&tr=udp%3A%2F%2Ft.example%3A80"
+        fun magnet(hash: String, magnet: String?) = TorBoxLogic.engineMagnet(
+            TorBoxLogic.parseMyList(
+                JSONObject().put("success", true)
+                    .put("data", JSONObject().put("id", 1).put("hash", hash).put("magnet", magnet ?: JSONObject.NULL))
+                    .toString()
+            ).single()
+        )
+        assertEquals(own, magnet(hash, own))
+        assertEquals("magnet:?xt=urn:btih:$hash", magnet(hash, null))
+        assertEquals("magnet:?xt=urn:btih:$hash", magnet(hash, "magnet:?xt=urn:btih:${"b".repeat(40)}"))
+        assertNull(magnet("", own))
     }
 
     @Test

@@ -163,6 +163,14 @@ failed or has no files, and after 5 lost requests in a row. OK (or a tap on the 
 torrent is opened by the built-in engine, and its copy in TorBox stays. A torrent without videos plays its audio files
 (`FileBrowserLogic.playable`), with both engines.
 
+On a remote OK is DPAD_CENTER, Enter, numpad Enter or button A;
+with the controls open it works on play/pause, on the seek bar and with no focus, another button and the settings panel keep their own OK.
+
+Pressing a torrent that is not ready in the TorBox list opens it with the built-in engine at once, whatever "open torrents via TorBox" says
+(`IntentUtils.EXTRA_SKIP_TORBOX`): by the magnet from TorBox (`mylist`), else by the hash alone (`TorBoxLogic.engineMagnet`). The name from
+TorBox is under the buffering indicator until the metadata comes. History is the same as for a magnet. Without a hash the list only says
+that the torrent is not ready.
+
 ## Chapters
 
 Media3 does not expose container chapters, so the player reads them itself:

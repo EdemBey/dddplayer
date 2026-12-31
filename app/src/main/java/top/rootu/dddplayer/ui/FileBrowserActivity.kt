@@ -1048,6 +1048,16 @@ class FileBrowserActivity : AppCompatActivity() {
 
     private fun openTorBoxTorrent(torrent: TorBoxTorrent) {
         if (!torrent.isReady) {
+            // Watch at once: the built-in engine loads it while TorBox is still downloading
+            val magnet = TorBoxLogic.engineMagnet(torrent)
+            if (magnet != null) {
+                val source = HistorySource(HistoryEntry.KIND_TORRENT, magnet, torrent.name)
+                startActivity(
+                    playerIntent(listOf(Uri.parse(magnet)), listOf(torrent.name), 0, source, titlesAreNames = true)
+                        .putExtra(IntentUtils.EXTRA_SKIP_TORBOX, true)
+                )
+                return
+            }
             Toast.makeText(
                 this,
                 getString(R.string.torbox_not_ready_toast, torrent.progressPercent),

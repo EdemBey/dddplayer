@@ -446,7 +446,8 @@ class PlayerActivity : AppCompatActivity() {
             // Только когда видео действительно пришло: служебный запуск окно PiP не закрывает
             activePipPlayer()?.takeIf { it !== this }?.closeFromPictureInPicture(taskId)
             viewModel.loadMedia(playlist, startIndex, forceM3uProbe = IntentUtils.isForceM3u(intent), startUri = IntentUtils.startUri(intent),
-                startSeason = IntentUtils.startSeason(intent), startEpisode = IntentUtils.startEpisode(intent))
+                startSeason = IntentUtils.startSeason(intent), startEpisode = IntentUtils.startEpisode(intent),
+                skipTorBox = IntentUtils.skipTorBox(intent))
         }
     }
 
