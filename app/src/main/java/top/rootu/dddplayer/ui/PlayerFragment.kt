@@ -208,6 +208,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         // Устанавливаем видимость часов на основе настроек
         ui.updateClockTransparency(settingsRepo.getClockTransparency())
+        timerController.showBattery = !isTv() && settingsRepo.isClockBatteryEnabled()
         applyBufferDisplayMode(settingsRepo.getBufferDisplayMode())
 
         ui.onSeekTarget = { target ->
@@ -2557,6 +2558,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         // Обновляем видимость часов и стиль субтитров (на случай, если изменили в настройках)
         ui.updateClockTransparency(settingsRepo.getClockTransparency())
+        timerController.showBattery = !isTv() && settingsRepo.isClockBatteryEnabled()
         ui.applySubtitleStyle(settingsRepo.getSubtitleStyle())
         // Калибровка VR и анаглифа могла измениться в визарде
         viewModel.reloadCalibrationIfChanged()

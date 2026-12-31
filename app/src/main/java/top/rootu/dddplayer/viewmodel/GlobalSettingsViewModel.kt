@@ -27,6 +27,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _isAutoPipEnabled = MutableLiveData(repository.isAutoPipEnabled())
     val isAutoPipEnabled: LiveData<Boolean> = _isAutoPipEnabled
 
+    private val _isClockBatteryEnabled = MutableLiveData(repository.isClockBatteryEnabled())
+    val isClockBatteryEnabled: LiveData<Boolean> = _isClockBatteryEnabled
+
     private val _videoDecoderPriority = MutableLiveData(repository.getVideoDecoderPriority())
     val videoDecoderPriority: LiveData<Int> = _videoDecoderPriority
     private val _audioDecoderPriority = MutableLiveData(repository.getAudioDecoderPriority())
@@ -330,6 +333,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleAutoPip(enabled: Boolean) {
         repository.setAutoPipEnabled(enabled)
         _isAutoPipEnabled.value = enabled
+    }
+
+    fun toggleClockBattery(enabled: Boolean) {
+        repository.setClockBatteryEnabled(enabled)
+        _isClockBatteryEnabled.value = enabled
     }
 
     fun setBufferDisplayMode(mode: Int) {

@@ -207,6 +207,8 @@
     <string name="pref_remember_zoom_desc">将上次选择的缩放模式应用于所有视频</string>
     <string name="pref_show_clock">时钟与透明度</string>
     <string name="pref_show_clock_desc">您可以在右上角启用时钟并设置其透明度</string>
+    <string name="pref_clock_battery">时钟旁显示电量</string>
+    <string name="pref_clock_battery_desc">在播放器时钟旁显示手机电量</string>
     <string name="pref_show_playlist_index">播放列表序号</string>
     <string name="pref_show_playlist_index_desc">在视频缩略图上显示序号</string>
     <string name="pref_swipe_horizontal">水平滑动</string>

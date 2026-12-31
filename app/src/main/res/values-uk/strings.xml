@@ -200,6 +200,8 @@
     <string name="pref_remember_zoom_desc">Застосовувати останній вибраний режим масштабування до всіх відео</string>
     <string name="pref_show_clock">Годинник та прозорість</string>
     <string name="pref_show_clock_desc">Можна увімкнути годинник у правому верхньому кутку та задати його прозорість</string>
+    <string name="pref_clock_battery">Заряд акумулятора поруч із годинником</string>
+    <string name="pref_clock_battery_desc">Показувати заряд телефона поруч із годинником у плеєрі</string>
     <string name="pref_show_playlist_index">Номер у плейлисті</string>
     <string name="pref_show_playlist_index_desc">Відображати порядковий номер поверх мініатюри відео</string>
     <string name="pref_swipe_horizontal">Горизонтальний свайп</string>

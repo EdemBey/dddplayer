@@ -502,6 +502,10 @@ class SettingsRepository private constructor(context: Context) {
     fun isAutoPipEnabled(): Boolean = prefs.getBoolean("auto_pip", false)
     fun setAutoPipEnabled(enabled: Boolean) = prefs.edit { putBoolean("auto_pip", enabled) }
 
+    // Phone battery next to the player clock
+    fun isClockBatteryEnabled(): Boolean = prefs.getBoolean("clock_battery", false)
+    fun setClockBatteryEnabled(enabled: Boolean) = prefs.edit { putBoolean("clock_battery", enabled) }
+
     // Приоритет встроенных декодеров (EXTENSION_RENDERER_MODE_*) отдельно для видео (AV1) и аудио (FFmpeg).
     // Пока не заданы, берут прежнюю общую настройку "decoder_priority", если ее меняли
     private fun legacyDecoderPriority(default: Int): Int = prefs.getInt("decoder_priority", default)
