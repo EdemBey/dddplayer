@@ -4,8 +4,6 @@ import android.app.ActivityManager
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Debug
 import android.text.InputType
@@ -67,6 +65,7 @@ import top.rootu.dddplayer.player.NetworkBufferLoadControl
 import top.rootu.dddplayer.ui.adapter.SideMenuAdapter
 import top.rootu.dddplayer.ui.calibration.CalibrationWizardActivity
 import top.rootu.dddplayer.utils.LocaleUtils
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.viewmodel.GlobalSettingsViewModel
 import top.rootu.dddplayer.viewmodel.UpdateViewModel
 
@@ -687,8 +686,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemControlButtons = findViewById(R.id.item_control_buttons)
         textControlButtonsValue = findViewById(R.id.text_control_buttons_value)
         itemPortraitButtons = findViewById(R.id.item_portrait_buttons)
-        itemPortraitButtons.isVisible = !(packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION)
+        itemPortraitButtons.isVisible = !isTv()
         itemShowClock = findViewById(R.id.item_show_clock)
         textShowClockValue = findViewById(R.id.text_show_clock_value)
         itemPauseDim = findViewById(R.id.item_pause_dim)

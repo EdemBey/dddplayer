@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.opengl.GLSurfaceView
@@ -77,6 +76,7 @@ import top.rootu.dddplayer.ui.controller.PlayerTimerController
 import top.rootu.dddplayer.ui.controller.PlayerTouchHandler
 import top.rootu.dddplayer.ui.controller.PlayerUiController
 import top.rootu.dddplayer.utils.IntentUtils
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.utils.afr.AfrFormatItem
 import top.rootu.dddplayer.utils.afr.AutoFrameRateHelper
 import top.rootu.dddplayer.utils.afr.DisplayHolder
@@ -664,9 +664,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     /** Кнопка поворота экрана - только на сенсорных устройствах, не на ТВ. Режим живет до закрытия плеера. */
-    private fun isTv(): Boolean =
-        requireContext().packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    private fun isTv(): Boolean = requireContext().isTv()
 
     private fun setupRotateButton() {
         ui.buttonRotate.isVisible = !isTv() && SettingsRepository.BUTTON_ROTATE !in hiddenControlButtons
