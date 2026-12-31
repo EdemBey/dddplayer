@@ -29,6 +29,10 @@ class PlaybackService : MediaSessionService() {
         return START_NOT_STICKY
     }
 
+    // Any closed task of the app comes here (the old PiP window, the start screen), and Media3 would pause a player that
+    // is still buffering. The player's own task releases it, see detach()
+    override fun onTaskRemoved(rootIntent: Intent?) = Unit
+
     override fun onDestroy() {
         if (instance === this) instance = null
         sessions.forEach(::removeSession)

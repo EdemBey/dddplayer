@@ -1005,6 +1005,11 @@ class PlayerManager(
                 initLoudnessEnhancer(audioSessionId)
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Resumed from a headset after the system stopped the service of a long paused player
+                if (playWhenReady) attachNotification()
+            }
+
             override fun onMediaItemTransition(mediaItem: Media3MediaItem?, reason: Int) {
                 // Новое видео снова может идти через несущую, даже если прошлое не подошло
                 iecSink?.beginMediaItem()
