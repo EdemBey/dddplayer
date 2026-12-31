@@ -3,6 +3,7 @@ package top.rootu.dddplayer.player
 import android.content.Context
 import android.os.Build
 import android.system.OsConstants
+import android.os.SystemClock
 import android.util.Log
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.AlertListener
@@ -311,8 +312,7 @@ object TorrentEngine {
         // Свой пустой каталог на экземпляр: файлы прошлого экземпляра удаляются асинхронно,
         // и в том же каталоге новый сначала проверял бы их хеши (CHECKING_FILES, десятки секунд без загрузки)
         params.savePath = File(saveDir!!, "${hash}_${System.currentTimeMillis()}").absolutePath
-        // A private torrent (closed tracker) must not be announced to the public ones
-        if (!isPrivate) params.trackers = (params.trackers + TorrentLogic.DEFAULT_TRACKERS + extraTrackers).distinct()
+        params.trackers = TorrentLogic.trackersOf(params.trackers, extraTrackers, isPrivate)
         params.filePriorities(Priority.array(Priority.IGNORE, fileCount))
         val maxPeers = SettingsRepository.getInstance(appContext).getTorrentMaxPeers()
         val tuner = if (maxPeers == TorrentLogic.AUTO_MAX_PEERS) TorrentPeerTuner() else null
@@ -510,10 +510,10 @@ object TorrentEngine {
 
     /**
      * Состояние раздачи для экрана плеера: скорость (байт/с), пиры, скачано из файла и его размер,
-     * скачано подряд от места просмотра, [room] - how much more fits on the disk.
+     * скачано подряд от места просмотра, [room] - how much more fits on the disk, [atMs] - when [fileDone] was read (monotonic).
      */
     data class Stats(
-        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long, val room: Long
+        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long, val room: Long, val atMs: Long
     )
 
     /** [positionMs] из [durationMs] - место просмотра: от него считается "скачано подряд" (длительность неизвестна - от начала). */
@@ -522,16 +522,19 @@ object TorrentEngine {
     fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long, playbackSpeed: Float): Stats? {
         val sm = session ?: return null
         val handle = sm.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return null
-        val status = handle.status()
+        // The pieces come with it: havePiece waits for libtorrent each time, and hundreds of calls took 24 s on a TV box
+        val status = handle.status(TorrentHandle.QUERY_PIECES)
         if (!status.hasMetadata()) return null
         val info = handle.torrentFile() ?: return null
         if (fileIndex >= info.numFiles()) return null
         val done = handle.fileProgress().getOrNull(fileIndex) ?: 0L
+        val at = SystemClock.elapsedRealtime()
         val storage = info.files()
         val size = storage.fileSize(fileIndex)
         val position = TorrentLogic.byteAt(positionMs, durationMs, size)
         val blocks = torrents[hash]?.blocks
-        val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), handle::havePiece, BLOCK_SIZE) { piece, block ->
+        val have = status.pieces()
+        val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), { it < have.size() && have.getBit(it) }, BLOCK_SIZE) { piece, block ->
             blocks?.get(piece)?.let { synchronized(it) { it.get(block) } } == true
         }
         val bytesPerSecond = if (durationMs > 0) (size * 1000.0 / durationMs * playbackSpeed).toLong() else 0
@@ -547,7 +550,7 @@ object TorrentEngine {
         }
         // After an error nothing more is downloaded
         val room = if (torrents[hash]?.diskError != null) 0L else freeBytes() / info.pieceLength() * info.pieceLength()
-        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready, room)
+        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready, room, at)
     }
 
     /** A file of an open torrent for seek previews: read without a [FileStream], which would move the download window. */
@@ -628,8 +631,13 @@ object TorrentEngine {
         private fun streams() = wanted.filterKeys { it.torrent === torrent }.values
 
         /** Whether the player has all it wants with this priority or a higher one. */
-        private fun hasPieces(from: Priority): Boolean = handle.isValid && streams().all { ranges ->
-            ranges.all { (range, priority) -> priority.swig() < from.swig() || range.all { it >= numPieces || handle.havePiece(it) } }
+        private fun hasPieces(from: Priority): Boolean {
+            if (!handle.isValid) return false
+            // One call for all pieces, as in [stats]
+            val have = handle.status(TorrentHandle.QUERY_PIECES).pieces()
+            return streams().all { ranges ->
+                ranges.all { (range, priority) -> priority.swig() < from.swig() || range.all { it >= numPieces || (it < have.size() && have.getBit(it)) } }
+            }
         }
     }
 

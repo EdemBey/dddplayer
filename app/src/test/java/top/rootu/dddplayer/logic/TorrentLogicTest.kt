@@ -284,4 +284,21 @@ class TorrentLogicTest {
         assertEquals(false, TorrentLogic.mustWait(5, 7, setOf(7)))
         assertEquals(true, TorrentLogic.mustWait(5, 7, setOf(7, 9)))
     }
+
+    @Test
+    fun `trackers of WebTorrent are left out, and a private torrent gets no public ones`() {
+        val own = listOf("udp://own:1", "wss://web", "WS://web2")
+        val open = TorrentLogic.trackersOf(own, listOf("udp://extra:1", "udp://own:1", "wss://web3"), isPrivate = false)
+        assertEquals(listOf("udp://own:1") + TorrentLogic.DEFAULT_TRACKERS + "udp://extra:1", open)
+        assertEquals(listOf("udp://own:1"), TorrentLogic.trackersOf(own, listOf("udp://extra:1"), isPrivate = true))
+    }
+
+    @Test
+    fun `speed for the start does not lag behind a torrent that speeds up`() {
+        assertEquals(6_000_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 2000))
+        // The average since the first bytes is lower when the speed has grown since
+        assertEquals(3_000_000L, TorrentLogic.startSpeed(3_000_000, 12_000_000, 10_000))
+        // One burst is not a speed yet
+        assertEquals(500_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 1500))
+    }
 }
