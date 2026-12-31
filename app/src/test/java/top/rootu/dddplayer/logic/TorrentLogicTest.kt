@@ -80,6 +80,17 @@ class TorrentLogicTest {
     }
 
     @Test
+    fun `last block of a piece with data of the file`() {
+        // Pieces of 1000, blocks of 100, the file is 2500..5320
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2820, 2, 1000, 100))
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2820, 4, 1000, 100))
+        assertEquals(3, TorrentLogic.lastBlock(2500, 2820, 5, 1000, 100))
+        // The file ends with a block and with a piece
+        assertEquals(2, TorrentLogic.lastBlock(2500, 2800, 5, 1000, 100))
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2500, 4, 1000, 100))
+    }
+
+    @Test
     fun `window that fits on the disk`() {
         val have = setOf(10, 11, 13)
         // Downloaded pieces take no more room

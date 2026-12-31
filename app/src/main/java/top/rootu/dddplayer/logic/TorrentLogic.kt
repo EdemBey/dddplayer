@@ -220,6 +220,10 @@ object TorrentLogic {
     fun bytesLeftInPiece(fileOffset: Long, position: Long, pieceLength: Int): Long =
         pieceLength - (fileOffset + position) % pieceLength
 
+    /** The last block of [piece] with data of the file. After it there may be padding, which is never downloaded. */
+    fun lastBlock(fileOffset: Long, size: Long, piece: Int, pieceLength: Int, blockSize: Int): Int =
+        ((minOf((piece + 1L) * pieceLength, fileOffset + size) - 1) % pieceLength / blockSize).toInt()
+
     /** Сколько кусков качать наперед. */
     fun readaheadPieces(pieceLength: Int): Int =
         (READAHEAD_BYTES / pieceLength).toInt().coerceIn(MIN_READAHEAD_PIECES, MAX_READAHEAD_PIECES)

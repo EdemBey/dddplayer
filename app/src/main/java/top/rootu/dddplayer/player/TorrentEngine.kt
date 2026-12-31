@@ -140,6 +140,13 @@ object TorrentEngine {
         var needsNewFiles = false
         // Pieces with the frames of seek previews; guarded by wanted
         val previewPieces = HashMap<Int, PreviewWant>()
+        // The stream of the player that moved its window last
+        @Volatile
+        var reader: FileStream? = null
+
+        /** How many blocks of an unfinished [piece] in a row from [block] on are here. */
+        fun readyBlocks(piece: Int, block: Int): Int =
+            blocks[piece]?.let { synchronized(it) { it.nextClearBit(block) - block } } ?: 0
     }
     /** A piece asked for by [count] frames of seek previews. */
     internal class PreviewWant(var priority: Priority = Priority.LOW, var count: Int = 0)
@@ -242,6 +249,7 @@ object TorrentEngine {
                             torrent.blocksReceived.incrementAndGet()
                             torrent.blocks.getOrPut(alert.pieceIndex()) { BitSet() }
                                 .let { synchronized(it) { it.set(alert.blockIndex()) } }
+                            torrent.reader?.onBlockFinished(alert.pieceIndex())
                         }
                         // libtorrent has just given all pieces of the file the same priority (see enableFile)
                         is FilePrioAlert -> applyPriorities(torrent, alert.handle(), torrent.numPieces)
@@ -554,7 +562,9 @@ object TorrentEngine {
         val at = SystemClock.elapsedRealtime()
         val storage = info.files()
         val size = storage.fileSize(fileIndex)
-        val position = TorrentLogic.byteAt(positionMs, durationMs, size)
+        // The bytes before the start of the stream are not needed and may stay missing, but the estimate may get there
+        val streamStart = torrents[hash]?.reader?.takeIf { it.fileIndex == fileIndex && !it.closed }?.startPosition ?: 0L
+        val position = maxOf(TorrentLogic.byteAt(positionMs, durationMs, size), streamStart)
         val blocks = torrents[hash]?.blocks
         val have = status.pieces()
         val ready = TorrentLogic.readyFrom(storage.fileOffset(fileIndex), position, size, info.pieceLength(), { it < have.size() && have.getBit(it) }, BLOCK_SIZE) { piece, block ->
@@ -591,11 +601,11 @@ object TorrentEngine {
         fun readyBytes(position: Long): Long {
             if (!handle.isValid) return 0L
             val piece = pieceAt(position)
-            if (handle.havePiece(piece)) return TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength)
             // As for the player: the blocks of an unfinished piece are on the disk already
             val inPiece = ((fileOffset + position) % pieceLength).toInt()
-            val hasBlock = torrent.blocks[piece]?.let { synchronized(it) { it.get(inPiece / BLOCK_SIZE) } } == true
-            return if (hasBlock) (BLOCK_SIZE - inPiece % BLOCK_SIZE).toLong() else 0L
+            val blocks = torrent.readyBlocks(piece, inPiece / BLOCK_SIZE)
+            if (blocks > 0) return blocks.toLong() * BLOCK_SIZE - inPiece % BLOCK_SIZE
+            return if (handle.havePiece(piece)) TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength) else 0L
         }
 
         /**
@@ -655,15 +665,15 @@ object TorrentEngine {
             if (handle.isValid && !handle.havePiece(piece)) handle.resetPieceDeadline(piece)
         }
 
-        private fun streams() = wanted.filterKeys { it.torrent === torrent }.values
-
         /** Whether the player has all it wants with this priority or a higher one. */
         private fun hasPieces(from: Priority): Boolean {
             if (!handle.isValid) return false
             // One call for all pieces, as in [stats]
             val have = handle.status(TorrentHandle.QUERY_PIECES).pieces()
-            return streams().all { ranges ->
-                ranges.all { (range, priority) -> priority.swig() < from.swig() || range.all { it >= numPieces || (it < have.size() && have.getBit(it)) } }
+            return wanted.filterKeys { it.torrent === torrent }.all { (stream, ranges) ->
+                ranges.all { (range, priority) ->
+                    priority.swig() < from.swig() || range.all { it >= numPieces || (it < have.size() && have.getBit(it)) || stream.hasRest(it) }
+                }
             }
         }
     }
@@ -785,10 +795,19 @@ object TorrentEngine {
         private val lastPiece = if (size > 0) TorrentLogic.pieceAt(fileOffset, size - 1, pieceLength) else 0
         private val readahead = TorrentLogic.readaheadPieces(pieceLength)
         private val edges = TorrentLogic.edgeRanges(fileOffset, size, pieceLength)
+        // Changed by the reading thread only, under the lock
+        @Volatile
         private var windowFrom = -1
         private var windowEnd = -1
-        // The piece at windowFrom is loaded from this block on
+        // The piece at windowFrom is loaded from this block on. The blocks before it come after the whole window, or never
+        @Volatile
         private var startBlock = 0
+        // All that the reader needs of the piece at windowFrom is here
+        private var isHere = false
+        // Of the first read: a seek opens a new stream
+        @Volatile
+        internal var startPosition = 0L
+            private set
         // The window is smaller than it should be: no room on the disk
         @Volatile
         internal var isCut = false
@@ -805,8 +824,7 @@ object TorrentEngine {
         // The start and the end of the file (header, index) early too, but after the place being read:
         // with one slow peer they would keep it waiting for tens of seconds
         private val edgeWants = edges.map { it to Priority.FIVE }
-        // Without them while a place in the middle is waited for. With few peers and big pieces libtorrent finishes the pieces
-        // it has begun first, whatever the priorities: a seek would wait for all 16 MB of the end of the file
+        // Without them while a place in the middle is waited for: they would take a part of the speed
         private var edgesNow = edgeWants
 
         init {
@@ -828,13 +846,13 @@ object TorrentEngine {
                 val inPiece = ((fileOffset + position) % pieceLength).toInt()
                 val block = inPiece / BLOCK_SIZE
                 if (piece != windowFrom || block < startBlock) {
+                    if (windowFrom < 0) startPosition = position
                     moveWindow(piece, block)
                     // The next piece is here already: the swarm keeps up
-                    if (handle.havePiece(piece)) retryAfter = STUCK_BLOCK_MS
+                    if (isHere) retryAfter = STUCK_BLOCK_MS
                 }
-                val whole = awaitData(piece, block)
-                // Из недокачанного куска - до конца блока
-                val limit = if (whole) TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength) else (BLOCK_SIZE - inPiece % BLOCK_SIZE).toLong()
+                val ready = awaitData(piece, block).toLong() * BLOCK_SIZE - inPiece % BLOCK_SIZE
+                val limit = min(ready, TorrentLogic.bytesLeftInPiece(fileOffset, position, pieceLength))
                 val toRead = min(READ_CHUNK_BYTES.toLong(), limit).toInt()
                 val f = file ?: try {
                     RandomAccessFile(path, "r").also { file = it }
@@ -863,6 +881,19 @@ object TorrentEngine {
             if (piece == windowFrom || isCut) refreshWindow()
         }
 
+        /** The window may grow: the piece being read may never be complete, see [hasRest]. */
+        @Synchronized
+        internal fun onBlockFinished(piece: Int) {
+            if (!isHere && hasRest(piece)) refreshWindow()
+        }
+
+        /** Whether [piece] is the one being read and only the blocks before the start of the reading are missing. */
+        internal fun hasRest(piece: Int): Boolean {
+            val from = startBlock
+            return piece == windowFrom &&
+                torrent.readyBlocks(piece, from) > TorrentLogic.lastBlock(fileOffset, size, piece, pieceLength, BLOCK_SIZE) - from
+        }
+
         /** Окно заново (изменился размер предзагрузки). */
         @Synchronized
         internal fun refreshWindow() {
@@ -877,11 +908,12 @@ object TorrentEngine {
             val isJump = (piece !in windowFrom..windowEnd || (piece == windowFrom && block < startBlock)) && !isBackground
             windowFrom = piece
             startBlock = block
-            // The window of the stream before the seek has done its job
-            if (!isBackground) synchronized(wanted) { wanted.keys.removeAll { it.closed && it.torrent === torrent } }
             if (isBackground) return setWanted(this, edgeWants + (piece..piece to Priority.TOP_PRIORITY), handle, numPieces)
+            torrent.reader = this
+            // The window of the stream before the seek has done its job
+            synchronized(wanted) { wanted.keys.removeAll { it.closed && it.torrent === torrent } }
             val window = maxOf(TorrentLogic.windowPieces(pieceLength, windowBytes), (preloadBytes / pieceLength).toInt() + 1)
-            val isHere = handle.havePiece(piece)
+            isHere = hasRest(piece) || handle.havePiece(piece)
             edgesNow = if (isHere || edges.any { piece in it }) edgeWants else emptyList()
             val ahead = if (isHere) window
             else TorrentLogic.waitingPieces(pieceLength, handle.status().downloadPayloadRate(), window)
@@ -932,8 +964,8 @@ object TorrentEngine {
             return TorrentLogic.blocksInLine(blocks, block - startBlock, STUCK_OTHER_BLOCKS)
         }
 
-        /** Ждет кусок или хотя бы его блок [block]; true - кусок скачан целиком. */
-        private fun awaitData(piece: Int, block: Int): Boolean {
+        /** Waits for [block] of [piece]. How many blocks in a row from it on are here, [Int.MAX_VALUE] if the piece is complete. */
+        private fun awaitData(piece: Int, block: Int): Int {
             val start = System.currentTimeMillis()
             var logged = start
             // Since when it is the turn of the block, or the line to it does not move
@@ -942,8 +974,9 @@ object TorrentEngine {
             var inLine = -1
             while (true) {
                 synchronized(signal) {
-                    if (handle.havePiece(piece)) return true
-                    if (torrent.blocks[piece]?.let { synchronized(it) { it.get(block) } } == true) return false
+                    // First: havePiece waits for libtorrent each time, and a piece without its first blocks stays unfinished
+                    torrent.readyBlocks(piece, block).let { if (it > 0) return it }
+                    if (handle.havePiece(piece)) return Int.MAX_VALUE
                     signal.wait(WAIT_STEP_MS)
                 }
                 checkDisk(start)
