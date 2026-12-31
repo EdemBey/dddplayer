@@ -292,4 +292,13 @@ class TorrentLogicTest {
         assertEquals(listOf("udp://own:1") + TorrentLogic.DEFAULT_TRACKERS + "udp://extra:1", open)
         assertEquals(listOf("udp://own:1"), TorrentLogic.trackersOf(own, listOf("udp://extra:1"), isPrivate = true))
     }
+
+    @Test
+    fun `speed for the start does not lag behind a torrent that speeds up`() {
+        assertEquals(6_000_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 2000))
+        // The average since the first bytes is lower when the speed has grown since
+        assertEquals(3_000_000L, TorrentLogic.startSpeed(3_000_000, 12_000_000, 10_000))
+        // One burst is not a speed yet
+        assertEquals(500_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 1500))
+    }
 }

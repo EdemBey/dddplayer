@@ -3,6 +3,7 @@ package top.rootu.dddplayer.player
 import android.content.Context
 import android.os.Build
 import android.system.OsConstants
+import android.os.SystemClock
 import android.util.Log
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.AlertListener
@@ -509,10 +510,10 @@ object TorrentEngine {
 
     /**
      * Состояние раздачи для экрана плеера: скорость (байт/с), пиры, скачано из файла и его размер,
-     * скачано подряд от места просмотра, [room] - how much more fits on the disk.
+     * скачано подряд от места просмотра, [room] - how much more fits on the disk, [atMs] - when [fileDone] was read (monotonic).
      */
     data class Stats(
-        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long, val room: Long
+        val downloadRate: Long, val peers: Int, val fileDone: Long, val fileSize: Long, val readyAhead: Long, val room: Long, val atMs: Long
     )
 
     /** [positionMs] из [durationMs] - место просмотра: от него считается "скачано подряд" (длительность неизвестна - от начала). */
@@ -521,12 +522,13 @@ object TorrentEngine {
     fun stats(hash: String, fileIndex: Int, positionMs: Long, durationMs: Long, playbackSpeed: Float): Stats? {
         val sm = session ?: return null
         val handle = sm.find(Sha1Hash.parseHex(hash))?.takeIf { it.isValid } ?: return null
-        // The pieces come with it: havePiece waits for libtorrent each time, and hundreds of calls took 24 s on a weak box
+        // The pieces come with it: havePiece waits for libtorrent each time, and hundreds of calls took 24 s on a TV box
         val status = handle.status(TorrentHandle.QUERY_PIECES)
         if (!status.hasMetadata()) return null
         val info = handle.torrentFile() ?: return null
         if (fileIndex >= info.numFiles()) return null
         val done = handle.fileProgress().getOrNull(fileIndex) ?: 0L
+        val at = SystemClock.elapsedRealtime()
         val storage = info.files()
         val size = storage.fileSize(fileIndex)
         val position = TorrentLogic.byteAt(positionMs, durationMs, size)
@@ -548,7 +550,7 @@ object TorrentEngine {
         }
         // After an error nothing more is downloaded
         val room = if (torrents[hash]?.diskError != null) 0L else freeBytes() / info.pieceLength() * info.pieceLength()
-        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready, room)
+        return Stats(status.downloadPayloadRate().toLong(), status.numPeers(), done, size, ready, room, at)
     }
 
     /** A file of an open torrent for seek previews: read without a [FileStream], which would move the download window. */

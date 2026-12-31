@@ -259,6 +259,8 @@ object TorrentLogic {
 
     // Запас видео перед стартом, когда интернет медленнее видео
     const val MIN_START_SECONDS = 10L
+    // In less time than this one burst looks like the speed
+    private const val MIN_SPEED_SAMPLE_MS = 2000L
     // Скорость скачет: считаем по 80% текущей
     private const val SPEED_MARGIN = 0.8
 
@@ -279,6 +281,13 @@ object TorrentLogic {
         val deficit = remainingBytes * (1 - speed / bitrate)
         return (deficit + bitrate * MIN_START_SECONDS).toLong().coerceAtMost(remainingBytes)
     }
+
+    /**
+     * The speed to plan the start with: [smoothed], or what [bytes] were really loaded in [ms] if that is more. While a
+     * torrent speeds up, the rate of libtorrent (an average itself) is several times behind, and the start would wait for nothing.
+     */
+    fun startSpeed(smoothed: Long, bytes: Long, ms: Long): Long =
+        if (ms < MIN_SPEED_SAMPLE_MS) smoothed else maxOf(smoothed, bytes * 1000 / ms)
 
     /** Секунд до конца предзагрузки: [missingBytes] при скорости [speedBytesPerSec] (с округлением вверх); 0 - неизвестно. */
     fun waitSeconds(missingBytes: Long, speedBytesPerSec: Long): Long =

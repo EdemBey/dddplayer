@@ -493,6 +493,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Сглаженная скорость для расчета старта: на разгоне она скачет в разы
     private var torrentSpeedUri: String? = null
     private var torrentSpeedAvg = 0.0
+    // When the first bytes of the file came, and how many had been there before
+    private var torrentLoadFromMs = 0L
+    private var torrentLoadFromBytes = 0L
     private var lastTorrentStatsMs = 0L
     // Сторож зависшей загрузки: буфер не растет при буферизации - переоткрываем соединение
     private var stallBufferedPos = -1L
@@ -639,12 +642,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (torrentSpeedUri != uri) {
             torrentSpeedUri = uri
             torrentSpeedAvg = 0.0
+            torrentLoadFromBytes = stats.fileDone
         }
+        if (stats.fileDone <= torrentLoadFromBytes) torrentLoadFromMs = stats.atMs
         if (stats.downloadRate > 0) {
             torrentSpeedAvg = if (torrentSpeedAvg == 0.0) stats.downloadRate.toDouble()
             else torrentSpeedAvg + TORRENT_SPEED_SMOOTHING * (stats.downloadRate - torrentSpeedAvg)
         }
-        val speed = torrentSpeedAvg.toLong()
+        val speed = TorrentLogic.startSpeed(torrentSpeedAvg.toLong(), stats.fileDone - torrentLoadFromBytes, stats.atMs - torrentLoadFromMs)
         if (duration == C.TIME_UNSET || duration <= 0 || stats.fileSize <= 0) return
         val bytesPerMs = stats.fileSize.toDouble() / duration
         val remaining = stats.fileSize - (p.currentPosition * bytesPerMs).toLong()
