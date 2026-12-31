@@ -41,10 +41,18 @@ object TorrentLogic {
         "udp://public.popcorn-tracker.org:6969/announce",
         "udp://tracker.opentrackr.org:1337/announce",
         "http://bt.svao-ix.ru/announce",
-        "udp://explodie.org:6969/announce",
-        "wss://tracker.btorrent.xyz",
-        "wss://tracker.openwebtorrent.com"
+        "udp://explodie.org:6969/announce"
     )
+
+    /**
+     * The trackers to add a torrent with. Without those of WebTorrent (ws://, wss://): they start WebRTC, whose threads free
+     * the same memory twice and crash the player, as OpenSSL in libtorrent4j 2.1.0-38 is built with no-threads
+     * (https://github.com/aldenml/libtorrent4j/issues/318).
+     */
+    fun trackersOf(own: List<String>, extra: List<String>, isPrivate: Boolean): List<String> =
+        // A private torrent (closed tracker) must not be announced to the public ones
+        (if (isPrivate) own else own + DEFAULT_TRACKERS + extra)
+            .filterNot { it.startsWith("ws://", ignoreCase = true) || it.startsWith("wss://", ignoreCase = true) }.distinct()
 
     /** Список трекеров из ngosang/trackerslist: по строке, пустые строки между ними. */
     const val TRACKERS_LIST_URL = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best_ip.txt"

@@ -284,4 +284,12 @@ class TorrentLogicTest {
         assertEquals(false, TorrentLogic.mustWait(5, 7, setOf(7)))
         assertEquals(true, TorrentLogic.mustWait(5, 7, setOf(7, 9)))
     }
+
+    @Test
+    fun `trackers of WebTorrent are left out, and a private torrent gets no public ones`() {
+        val own = listOf("udp://own:1", "wss://web", "WS://web2")
+        val open = TorrentLogic.trackersOf(own, listOf("udp://extra:1", "udp://own:1", "wss://web3"), isPrivate = false)
+        assertEquals(listOf("udp://own:1") + TorrentLogic.DEFAULT_TRACKERS + "udp://extra:1", open)
+        assertEquals(listOf("udp://own:1"), TorrentLogic.trackersOf(own, listOf("udp://extra:1"), isPrivate = true))
+    }
 }

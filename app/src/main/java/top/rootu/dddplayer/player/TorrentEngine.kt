@@ -311,8 +311,7 @@ object TorrentEngine {
         // Свой пустой каталог на экземпляр: файлы прошлого экземпляра удаляются асинхронно,
         // и в том же каталоге новый сначала проверял бы их хеши (CHECKING_FILES, десятки секунд без загрузки)
         params.savePath = File(saveDir!!, "${hash}_${System.currentTimeMillis()}").absolutePath
-        // A private torrent (closed tracker) must not be announced to the public ones
-        if (!isPrivate) params.trackers = (params.trackers + TorrentLogic.DEFAULT_TRACKERS + extraTrackers).distinct()
+        params.trackers = TorrentLogic.trackersOf(params.trackers, extraTrackers, isPrivate)
         params.filePriorities(Priority.array(Priority.IGNORE, fileCount))
         val maxPeers = SettingsRepository.getInstance(appContext).getTorrentMaxPeers()
         val tuner = if (maxPeers == TorrentLogic.AUTO_MAX_PEERS) TorrentPeerTuner() else null
