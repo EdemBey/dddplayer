@@ -2,6 +2,7 @@ package top.rootu.dddplayer.player
 
 import android.net.Uri
 import android.util.Log
+import androidx.media3.common.C
 import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -50,7 +51,8 @@ class ParsingDataSource(
     private val upstream: DataSource,
     // Метаданные хранятся по URI файла: у каждого элемента плейлиста они свои
     private val onMetadataParsed: (Uri, Map<Int, UnifiedMetadataReader.TrackInfo>) -> Unit,
-    private val isMetadataParsed: (Uri) -> Boolean
+    private val isMetadataParsed: (Uri) -> Boolean,
+    private val onSizeKnown: (Uri, Long) -> Unit
 ) : DataSource {
 
     private var teeDataSource: TeeDataSource? = null
@@ -133,6 +135,14 @@ class ParsingDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
+        val length = openUpstream(dataSpec)
+        if (length != C.LENGTH_UNSET.toLong() && dataSpec.length == C.LENGTH_UNSET.toLong()) {
+            onSizeKnown(dataSpec.uri, dataSpec.position + length)
+        }
+        return length
+    }
+
+    private fun openUpstream(dataSpec: DataSpec): Long {
         // Если это начало файла и метаданные еще не распарсены, используем TeeDataSource
         if (dataSpec.position == 0L && !isMetadataParsed(dataSpec.uri)) {
             teeDataSource = TeeDataSource(upstream, pipeSink)
@@ -174,9 +184,10 @@ class ParsingDataSourceFactory(
     private val upstreamFactory: DataSource.Factory,
     // Метаданные хранятся по URI файла: у каждого элемента плейлиста они свои
     private val onMetadataParsed: (Uri, Map<Int, UnifiedMetadataReader.TrackInfo>) -> Unit,
-    private val isMetadataParsed: (Uri) -> Boolean
+    private val isMetadataParsed: (Uri) -> Boolean,
+    private val onSizeKnown: (Uri, Long) -> Unit
 ) : DataSource.Factory {
     override fun createDataSource(): DataSource {
-        return ParsingDataSource(upstreamFactory.createDataSource(), onMetadataParsed, isMetadataParsed)
+        return ParsingDataSource(upstreamFactory.createDataSource(), onMetadataParsed, isMetadataParsed, onSizeKnown)
     }
 }

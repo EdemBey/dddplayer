@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.util.LruCache
 import android.view.Display
 import android.view.accessibility.CaptioningManager
 import androidx.core.net.toUri
@@ -28,6 +29,7 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -111,6 +113,7 @@ import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.UnifiedMetadataReader
 import top.rootu.dddplayer.model.MediaItem
 import top.rootu.dddplayer.model.SubtitleItem
+import top.rootu.dddplayer.logic.StreamRates
 import top.rootu.dddplayer.ui.PlayerActivity
 import top.rootu.dddplayer.utils.MediaFormatHelper
 import top.rootu.dddplayer.utils.isTv
@@ -123,6 +126,7 @@ import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManager
@@ -364,6 +368,30 @@ class PlayerManager(
     // Типы, определенные при проверке ссылки (переживают очистку resolvedMediaTypes в loadPlaylist)
     private val probedMediaTypes = ConcurrentHashMap<String, String>()
 
+    // Everything the player has read from the network, and the sizes of the last opened files
+    private val networkBytes = AtomicLong()
+    private val sizeByUri = LruCache<String, Long>(32)
+    private val networkByteCounter = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            if (isNetwork) networkBytes.addAndGet(bytesTransferred.toLong())
+        }
+    }
+    val networkBytesTotal: Long get() = networkBytes.get()
+
+    /** Average bitrate of the current file, or of the chosen quality of a stream (HLS, DASH). */
+    fun currentBitrate(): Long? {
+        val player = exoPlayer ?: return null
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return null
+        // The size of an image is that of the whole disc, not of its film
+        if (DiscLogic.isDisc(uri.scheme, uri.lastPathSegment)) return null
+        // The size by the address of a stream is that of its playlist
+        if (player.currentManifest != null) return player.videoFormat?.bitrate?.takeIf { it > 0 }?.toLong()
+        return StreamRates.averageBitrate(sizeByUri.get(uri.toString()), player.duration)
+    }
+
     /** Заголовки запросов видео: свои заголовки источника и наш User-Agent, если источник его не задал. */
     private fun requestHeaders(headers: Map<String, String>): Map<String, String> =
         if (headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) headers
@@ -376,15 +404,17 @@ class PlayerManager(
      */
     private fun createParsingDataSourceFactory(headers: Map<String, String> = emptyMap()): ParsingDataSourceFactory {
         val itemHeaders = requestHeaders(headers)
+        val resolvingFactory = ResolvingDataSource.Factory(prefetchingDataSourceFactory) { dataSpec ->
+            resolveTorBoxDataSpec(dataSpec).withAdditionalHeaders(itemHeaders)
+        }
         return ParsingDataSourceFactory(
-            upstreamFactory = ResolvingDataSource.Factory(prefetchingDataSourceFactory) { dataSpec ->
-                resolveTorBoxDataSpec(dataSpec).withAdditionalHeaders(itemHeaders)
-            },
+            upstreamFactory = { resolvingFactory.createDataSource().apply { addTransferListener(networkByteCounter) } },
             onMetadataParsed = { uri, metadataMap ->
                 trackInfoByUri[uri.toString()] = metadataMap
                 onMetadataAvailable?.invoke()
             },
-            isMetadataParsed = { uri -> trackInfoByUri.containsKey(uri.toString()) }
+            isMetadataParsed = { uri -> trackInfoByUri.containsKey(uri.toString()) },
+            onSizeKnown = { uri, size -> sizeByUri.put(uri.toString(), size) }
         )
     }
 

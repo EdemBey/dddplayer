@@ -1,6 +1,7 @@
 package top.rootu.dddplayer.viewmodel
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -9,6 +10,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
+import androidx.media3.common.util.Util
 import java.util.Locale
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
@@ -49,7 +51,9 @@ import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.PlaybackErrorLogic
 import top.rootu.dddplayer.logic.SettingsMutator
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
+import top.rootu.dddplayer.logic.SpeedMeter
 import top.rootu.dddplayer.logic.StereoFormatLogic
+import top.rootu.dddplayer.logic.StreamRates
 import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorBoxLogic
 import top.rootu.dddplayer.logic.SeekPreviewLogic
@@ -712,6 +716,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         // Во время предзагрузки торрента процент показывает ее, а не буфер плеера
         if (!torrentPreloadHolding) _bufferedPercentage.value = percent
+        updateStreamRates(p)
+    }
+
+    private val speedMeter = SpeedMeter()
+    private val _streamRates = MutableLiveData<StreamRates>()
+    val streamRates: LiveData<StreamRates> = _streamRates
+
+    private fun updateStreamRates(p: Player) {
+        val uri = p.currentMediaItem?.localConfiguration?.uri ?: return
+        speedMeter.update(playerManager.networkBytesTotal, SystemClock.elapsedRealtime())
+        val speed = when {
+            // The player reads a torrent from the disk, the network belongs to the engine
+            uri.scheme == TorrentLogic.SCHEME -> _torrentStats.value?.let { it.downloadRate * 8 }
+            // Files of a disc folder on SMB are read past the counter
+            uri.scheme == "smb" && DiscLogic.isDiscFolder(uri.lastPathSegment.orEmpty()) -> null
+            Util.isLocalFileUri(uri) || uri.scheme == ContentResolver.SCHEME_CONTENT -> null
+            else -> speedMeter.bitsPerSecond
+        }
+        val rates = StreamRates(playerManager.currentBitrate(), speed)
+        if (_streamRates.value != rates) _streamRates.value = rates
     }
 
     /** Пользователь хочет, чтобы видео шло: play нажат, и видео не закончилось и не остановлено ошибкой. */
@@ -906,8 +930,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (shouldRun) {
             handler.post(progressUpdater)
         } else {
+            speedMeter.stop()
             // Последнее значение после остановки загрузки (на паузе буфер мог дозаполниться)
             updateBufferInfo(p)
+            // Nobody follows the speed until the updates start again
+            _streamRates.value = _streamRates.value?.copy(downloadSpeed = null)
         }
     }
 

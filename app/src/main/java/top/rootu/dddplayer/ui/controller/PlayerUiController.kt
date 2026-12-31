@@ -962,10 +962,10 @@ class PlayerUiController(private val rootView: View) {
     /**
      * Процент буфера под полосой перемотки (режим BUFFER_DISPLAY_PANEL).
      */
-    fun updateBufferDisplay(percent: Int, displayMode: Int) {
+    fun updateBufferDisplay(text: String, displayMode: Int) {
         if (displayMode == SettingsRepository.BUFFER_DISPLAY_PANEL) {
             bufferingValueTextView.isVisible = true
-            bufferingValueTextView.text = rootView.context.getString(R.string.buffer_percentage, percent)
+            bufferingValueTextView.text = text
         } else {
             bufferingValueTextView.isVisible = false
         }
