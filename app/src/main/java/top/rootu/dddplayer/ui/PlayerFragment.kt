@@ -460,11 +460,16 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     // Press of OK that started a torrent
     private var torrentStartDownTime = -1L
+    private var torrentStartEventTime = 0L
 
     // OK on another button or in the settings must do its own work, e.g. open the playlist to choose another episode
-    private fun canSkipTorBoxWithOk(): Boolean =
-        settingsViewModel.isSettingsPanelVisible.value != true &&
-            (!ui.controlsView.isVisible || ui.playPauseButton.isFocused)
+    private fun canSkipTorBoxWithOk(): Boolean {
+        if (settingsViewModel.isSettingsPanelVisible.value == true) return false
+        if (!ui.controlsView.isVisible) return true
+        // The seek bar, the screen itself and no focus have no work for OK
+        val focus = activity?.currentFocus
+        return focus == null || focus === view || focus === ui.playPauseButton || focus === ui.seekBar
+    }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
         if (settingsViewModel.isSettingsPanelVisible.value == true) timerController.resetSettingsTimer()
@@ -475,16 +480,26 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
 
         // Ждем предзагрузку торрента: OK запускает сразу (подсказка на экране)
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
+        val isOk = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER ||
+            event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || event.keyCode == KeyEvent.KEYCODE_BUTTON_A
+        if (isOk && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             (viewModel.torrentWaitSec.value != null && viewModel.startTorrentNow() ||
                 canSkipTorBoxWithOk() && viewModel.startWithoutTorBox())
         ) {
             torrentStartDownTime = event.downTime
+            torrentStartEventTime = event.eventTime
             return true
         }
-        // The rest of the same press must not pause the video
-        if (event.downTime == torrentStartDownTime) return true
+        // The rest of the same press must not pause the video. Some remotes send a long one as separate presses
+        if (event.downTime == torrentStartDownTime) {
+            torrentStartEventTime = event.eventTime
+            return true
+        }
+        if (isOk && event.eventTime - torrentStartEventTime in 0..SPLIT_PRESS_GAP_MS) {
+            torrentStartDownTime = event.downTime
+            torrentStartEventTime = event.eventTime
+            return true
+        }
 
         val handled = inputHandler.handleKeyEvent(event, activity?.currentFocus)
         return handled
@@ -2708,6 +2723,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     companion object {
         private const val EXIT_CONFIRM_WINDOW_MS = 2000L
 
+        // Events closer than this are one held key (see PlayerInputHandler)
+        private const val SPLIT_PRESS_GAP_MS = 120L
         fun newInstance() = PlayerFragment()
     }
 }
