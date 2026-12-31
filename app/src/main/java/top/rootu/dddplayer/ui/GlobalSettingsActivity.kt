@@ -229,6 +229,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var textExternalPositionValue: TextView
     private lateinit var itemGestureVolume: LinearLayout
     private lateinit var switchGestureVolume: SwitchCompat
+    private lateinit var itemHoldSpeed: LinearLayout
+    private lateinit var textHoldSpeedValue: TextView
     private lateinit var itemSwipeAction: LinearLayout
     private lateinit var textSwipeActionValue: TextView
     private lateinit var itemUpdate: LinearLayout
@@ -661,6 +663,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         textExternalPositionValue = findViewById(R.id.text_external_position_value)
         itemGestureVolume = findViewById(R.id.item_gesture_volume)
         switchGestureVolume = findViewById(R.id.switch_gesture_volume)
+        itemHoldSpeed = findViewById(R.id.item_hold_speed)
+        textHoldSpeedValue = findViewById(R.id.text_hold_speed_value)
         itemSwipeAction = findViewById(R.id.item_swipe_action)
         textSwipeActionValue = findViewById(R.id.text_swipe_action_value)
         itemUpdate = findViewById(R.id.item_update)
@@ -994,6 +998,13 @@ class GlobalSettingsActivity : AppCompatActivity() {
                 ) { settingsViewModel.setRemoteKey(slot, ids[it]) }
             }
         }
+        itemHoldSpeed.setOnClickListener {
+            val speeds = SettingsRepository.HOLD_SPEEDS
+            showSingleChoiceDialog(
+                getString(R.string.pref_hold_speed), speeds.map(::holdSpeedLabel), speeds.indexOf(settingsViewModel.holdSpeed.value)
+            ) { settingsViewModel.setHoldSpeed(speeds[it]) }
+        }
+
         itemGestureVolume.setOnClickListener {
             settingsViewModel.toggleVolumeBrightnessGestures(!switchGestureVolume.isChecked)
         }
@@ -1339,6 +1350,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
             settingsViewModel.remoteKey(slot).observe(this) { remoteKeyValues.getValue(slot).text = remoteKeyLabel(it) }
         }
 
+        settingsViewModel.holdSpeed.observe(this) { textHoldSpeedValue.text = holdSpeedLabel(it) }
         settingsViewModel.isVolumeBrightnessGestures.observe(this) { switchGestureVolume.isChecked = it }
         settingsViewModel.horizontalSwipeAction.observe(this) { action ->
             textSwipeActionValue.text = when (action) {
@@ -1749,6 +1761,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
+
+    private fun holdSpeedLabel(speed: Float): String =
+        if (speed == SettingsRepository.HOLD_SPEED_OFF) getString(R.string.track_off) else PlaybackSpeed.label(speed)
 
     private fun showSingleChoiceDialog(title: String, items: List<String>, currentIndex: Int, onSelected: (Int) -> Unit) {
         ChoiceDialog.show(this, title, items, currentIndex, onSelected)

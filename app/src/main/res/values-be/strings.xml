@@ -347,6 +347,8 @@
     <string name="subtitle_no_file_picker">На прыладзе няма сістэмнага выбару файлаў</string>
     <string name="pref_gesture_volume">Жэсты гучнасці і яркасці</string>
     <string name="pref_gesture_volume_desc">Свайп уверх/уніз справа мяняе гучнасць, злева — яркасць</string>
+    <string name="pref_hold_speed">Паскарэнне пры ўтрыманні</string>
+    <string name="pref_hold_speed_desc">Хуткасць прайгравання, пакуль палец трымаюць на відэа</string>
     <string name="pref_remember_audio_desc">Аўтаматычна выбіраць такую ж дарожку (назва, мова, кодэк)</string>
     <string name="audio_memory_off">Выкл</string>
     <string name="audio_memory_playlist">У межах плэйліста</string>

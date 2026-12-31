@@ -642,6 +642,14 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
         _isVolumeBrightnessGestures.value = enabled
     }
 
+    private val _holdSpeed = MutableLiveData(repository.getHoldSpeed())
+    val holdSpeed: LiveData<Float> = _holdSpeed
+
+    fun setHoldSpeed(speed: Float) {
+        repository.setHoldSpeed(speed)
+        _holdSpeed.value = speed
+    }
+
     fun setDefaultPlaybackSpeed(speed: Float) {
         repository.setDefaultPlaybackSpeed(speed)
         _defaultPlaybackSpeed.value = speed

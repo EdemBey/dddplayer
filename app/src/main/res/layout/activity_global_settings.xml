@@ -1832,6 +1832,15 @@
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_swipe_edge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:clickable="false" android:focusable="false" />
                 </LinearLayout>
 
+                <!-- Playback speed while a finger is held on the video -->
+                <LinearLayout android:id="@+id/item_hold_speed" style="@style/SettingsItemContainer">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">
+                        <TextView style="@style/SettingsItemTitle" android:text="@string/pref_hold_speed" />
+                        <TextView style="@style/SettingsItemDesc" android:text="@string/pref_hold_speed_desc" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/text_hold_speed_value" style="@style/SettingsItemValue" tools:text="2.00x" />
+                </LinearLayout>
+
                 <!-- Жесты громкости и яркости -->
                 <LinearLayout android:id="@+id/item_gesture_volume" style="@style/SettingsItemContainer">
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:duplicateParentState="true">

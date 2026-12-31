@@ -378,6 +378,8 @@
     <string name="subtitle_no_file_picker">На устройстве нет системного выбора файлов</string>
     <string name="pref_gesture_volume">Жесты громкости и яркости</string>
     <string name="pref_gesture_volume_desc">Свайп вверх/вниз справа меняет громкость, слева — яркость</string>
+    <string name="pref_hold_speed">Ускорение при удержании</string>
+    <string name="pref_hold_speed_desc">Скорость воспроизведения, пока палец держат на видео</string>
     <string name="pref_remember_audio_desc">Автоматически выбирать такую же дорожку (название, язык, кодек)</string>
     <string name="audio_memory_off">Выкл</string>
     <string name="audio_memory_playlist">В пределах плейлиста</string>

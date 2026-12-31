@@ -27,6 +27,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `portrait_control_buttons` | `rotate` | Buttons next to playback in the portrait panel on a phone (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`, `rotate`); `rotate` is also hideable via `hidden_control_buttons` |
 | `sub_font`, `sub_size`, `sub_text_color`, `sub_bg_color`, `sub_edge_type`, `sub_edge_color`, `sub_bottom`, `sub_embedded` | as in the standard `SubtitleView` | Subtitle style (`SubtitleStyle`, screen `SubtitleStyleActivity`, applied by `SubtitleStyleOptions.apply`) |
 | `gesture_volume_brightness` | true | Vertical swipes: volume on the right, brightness on the left |
+| `hold_speed` | 2.0 | Playback speed while a finger is held on the video (1.25-3x), 0 disables the gesture. Temporary: the chosen speed is not changed |
 | `confirm_exit` | true | Exit on a second Back press within 2 s |
 | `auto_pip` | false | Auto-PiP when leaving the screen |
 | `live_mode_control` | false | Live mode (see [playlists.md](playlists.md)) |

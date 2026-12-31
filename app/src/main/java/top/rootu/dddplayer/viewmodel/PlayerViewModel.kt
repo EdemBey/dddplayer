@@ -363,6 +363,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Скорость воспроизведения (может быть своей, не из списка PlaybackSpeed)
     private val _playbackSpeed = MutableLiveData(repository.getDefaultPlaybackSpeed())
     val playbackSpeed: LiveData<Float> = _playbackSpeed
+    // Temporary speed while a finger is held on the video (null - no hold); _playbackSpeed stays the chosen one
+    private val _holdSpeed = MutableLiveData<Float?>()
+    val holdSpeed: LiveData<Float?> = _holdSpeed
     // Скорость взята из настройки по умолчанию, а не выбрана в меню: в прямом эфире ее сбрасываем на 1.00x
     private var speedFromDefault = true
 
@@ -717,6 +720,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Пользователь сам запустил видео во время предзагрузки - больше не держим и потом не включаем сами
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             updatePlayIntent()
+            if (!playWhenReady) stopHoldSpeed()
             if (!torrentPreloadHolding || !playWhenReady) return
             torrentPreloadHolding = false
             _torrentWaitSec.value = null
@@ -752,6 +756,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 player?.videoFormat?.let { updateVideoInfoBadge(it) }
             }
             if (playbackState == Player.STATE_ENDED) _playbackEnded.value = true
+            if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) stopHoldSpeed()
             updateProgressUpdaterState()
             val isCurrentItemLive = player?.isCurrentMediaItemLive ?: false
             _isLive.value = isCurrentItemLive
@@ -773,6 +778,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onMediaItemTransition(mediaItem: Media3MediaItem?, reason: Int) {
+            stopHoldSpeed()
             if (isRecoveringFromError) {
                 isRecoveringFromError = false
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
@@ -841,6 +847,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.onPlayerCreated = { newPlayer ->
             // Новый плеер (и пересозданный после смены настроек) идет с выбранной скоростью
             // Sink'и узнают ее с первого выбора дорожки (скорость по умолчанию идет не через applyPlaybackSpeed)
+            _holdSpeed.value = null
             playerManager.requestedSpeed = _playbackSpeed.value ?: 1.0f
             newPlayer.setPlaybackSpeed(_playbackSpeed.value ?: 1.0f)
             _playerRecreatedEvent.postValue(newPlayer)
@@ -1844,7 +1851,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         applyPlaybackSpeed(speed)
     }
 
+    fun startHoldSpeed(speed: Float) {
+        val p = player ?: return
+        if (!p.isPlaying || p.isCurrentMediaItemLive || speed <= (_playbackSpeed.value ?: 1f)) return
+        // A bitstream cannot be sped up, and a hold must neither ask the session prompt nor restart the player
+        if (playerManager.isDirectAudioOutput && !playerManager.speedDecodeActive) return
+        _holdSpeed.value = speed
+        playerManager.requestedSpeed = speed
+        p.setPlaybackSpeed(speed)
+    }
+
+    /** Returns to the chosen speed; safe to call when nothing is held. */
+    fun stopHoldSpeed() {
+        if (_holdSpeed.value != null) applyPlaybackSpeed(_playbackSpeed.value ?: 1f)
+    }
+
     private fun applyPlaybackSpeed(speed: Float) {
+        // Any real speed change ends the hold
+        if (_holdSpeed.value != null) _holdSpeed.value = null
         _playbackSpeed.value = speed
         playerManager.requestedSpeed = speed
         player?.setPlaybackSpeed(speed)

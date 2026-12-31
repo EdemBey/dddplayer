@@ -28,6 +28,7 @@
 | `portrait_control_buttons` | `rotate` | Кнопки рядом с воспроизведением в портретной панели на телефоне (`speed`, `resize`, `pip`, `quality`, `audio`, `subtitles`, `rotate`); `rotate` также скрывается через `hidden_control_buttons` |
 | `sub_font`, `sub_size`, `sub_text_color`, `sub_bg_color`, `sub_edge_type`, `sub_edge_color`, `sub_bottom`, `sub_embedded` | как у стандартного `SubtitleView` | Стиль субтитров (`SubtitleStyle`, экран `SubtitleStyleActivity`, применение `SubtitleStyleOptions.apply`) |
 | `gesture_volume_brightness` | true | Вертикальные свайпы: громкость справа, яркость слева |
+| `hold_speed` | 2.0 | Скорость, пока палец держат на видео (1.25-3x), 0 выключает жест. Временная: выбранная скорость не меняется |
 | `confirm_exit` | true | Выход по второму нажатию «Назад» в течение 2 с |
 | `auto_pip` | false | Авто-PiP при уходе с экрана |
 | `live_mode_control` | false | Эфирный режим (см. [playlists.md](playlists.md)) |
