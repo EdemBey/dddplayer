@@ -511,9 +511,14 @@ class PlayerUiController(private val rootView: View) {
     // Подсказка для известных причин: файл не отдало приложение-источник (content://)
     private fun showErrorHint(error: PlaybackException) {
         val isIoError = error.errorCode in 2000..2999
-        val showHint = isIoError && PlaybackErrorLogic.isContentSourceError(error)
-        errorHint.isVisible = showHint
-        if (showHint) errorHint.setText(R.string.error_hint_content_source)
+        val hint = when {
+            !isIoError -> null
+            PlaybackErrorLogic.isContentSourceError(error) -> R.string.error_hint_content_source
+            PlaybackErrorLogic.isTorrentDiskFull(error) -> R.string.error_hint_torrent_disk_full
+            else -> null
+        }
+        errorHint.isVisible = hint != null
+        if (hint != null) errorHint.setText(hint)
     }
 
     private fun formatErrorDetails(error: PlaybackException): String {

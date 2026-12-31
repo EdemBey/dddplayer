@@ -113,6 +113,7 @@
     <string name="error_playback_title">Ошибка воспроизведения</string>
     <string name="error_copied">Подробности ошибки скопированы</string>
     <string name="error_hint_content_source">Приложение, через которое открыт файл (файловый менеджер, SMB-клиент), не смогло отдать данные. Такие приложения часто отдают файл без перемотки, а MP4 с индексом в конце так не открыть. Попробуйте другой файловый менеджер или перепакуйте файл с faststart.</string>
+    <string name="error_hint_torrent_disk_full">На устройстве не хватает свободного места, чтобы смотреть торрент. Освободите место и откройте его снова.</string>
     <string name="playback_error">Ошибка воспроизведения</string>
     <string name="error_video_decoder">Ошибка видео декодера.\nВоспроизводится только звук.</string>
     <string name="error_video_decoder_hw_only">HW не играет это видео.\nВыберите декодер «Авто».</string>
