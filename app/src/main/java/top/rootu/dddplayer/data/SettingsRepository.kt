@@ -501,6 +501,10 @@ class SettingsRepository private constructor(context: Context) {
     fun isShowPlaylistIndexEnabled(): Boolean = prefs.getBoolean("show_playlist_index", true)
     fun setShowPlaylistIndexEnabled(enabled: Boolean) = prefs.edit { putBoolean("show_playlist_index", enabled) }
 
+    // Background of the top and bottom panels; off - only soft gradients at the edges of the screen
+    fun isControlsBackgroundEnabled(): Boolean = prefs.getBoolean("controls_background", true)
+    fun setControlsBackgroundEnabled(enabled: Boolean) = prefs.edit { putBoolean("controls_background", enabled) }
+
     // --- Global Player Preferences ---
     // Автоматический переход в PiP при сворачивании. По умолчанию выключен
     fun isAutoPipEnabled(): Boolean = prefs.getBoolean("auto_pip", false)

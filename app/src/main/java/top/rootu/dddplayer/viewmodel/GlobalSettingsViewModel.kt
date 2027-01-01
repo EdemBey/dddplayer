@@ -171,6 +171,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _isShowPlaylistIndexEnabled = MutableLiveData(repository.isShowPlaylistIndexEnabled())
     val isShowPlaylistIndexEnabled: LiveData<Boolean> = _isShowPlaylistIndexEnabled
 
+    private val _isControlsBackgroundEnabled = MutableLiveData(repository.isControlsBackgroundEnabled())
+    val isControlsBackgroundEnabled: LiveData<Boolean> = _isControlsBackgroundEnabled
+
     private val _isConfirmExitEnabled = MutableLiveData(repository.isConfirmExitEnabled())
     val isConfirmExitEnabled: LiveData<Boolean> = _isConfirmExitEnabled
 
@@ -377,6 +380,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleShowPlaylistIndex(enabled: Boolean) {
         repository.setShowPlaylistIndexEnabled(enabled)
         _isShowPlaylistIndexEnabled.value = enabled
+    }
+
+    fun toggleControlsBackground(enabled: Boolean) {
+        repository.setControlsBackgroundEnabled(enabled)
+        _isControlsBackgroundEnabled.value = enabled
     }
 
     fun cycleClockTransparency() {

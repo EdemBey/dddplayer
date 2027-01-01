@@ -1,8 +1,11 @@
 package top.rootu.dddplayer.ui.controller
 
 import android.app.Dialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -19,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.media3.common.PlaybackException
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.SubtitleView
@@ -49,6 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.ceil
 
 class PlayerUiController(private val rootView: View) {
@@ -481,7 +486,7 @@ class PlayerUiController(private val rootView: View) {
             seekTargetText.text.toString(), "(${seekDeltaText.text})" + if (needsConfirm) "   ${seekHintText.text}" else ""
         )
         // The strip stands right above the progress bar, whichever of the two is on the screen
-        val barHeight = if (controlsView.isVisible) (controlsView.parent as View).height - controlsView.top
+        val barHeight = if (controlsView.isVisible) (controlsView.parent as View).height - controlsView.top - panelFadePx
         else (SEEK_PROGRESS_HEIGHT_DP * rootView.resources.displayMetrics.density).toInt()
         seekPreview.translationY = -barHeight.toFloat()
         onSeekTarget?.invoke(targetTimeMs)
@@ -745,6 +750,37 @@ class PlayerUiController(private val rootView: View) {
 
     /** The panel is over the picture now: what must not pop up over the video can be said. */
     var onControlsShown: (() -> Unit)? = null
+
+    // Height the gradients take beyond the panels, so that they fade out softly above the seek bar and below the title
+    private var panelFadePx = 0
+
+    // Without the panels the gradients reach the screen edges: the margins turn into padding, the content stays where it was
+    fun setPanelsBackground(panels: Boolean) {
+        fun dp(value: Int) = (value * rootView.resources.displayMetrics.density).roundToInt()
+        val margin = if (panels) dp(16) else 0
+        val edge = dp(16) - margin
+        panelFadePx = if (panels) 0 else dp(40)
+
+        topInfoPanel.background = panelBackground(panels, GradientDrawable.Orientation.BOTTOM_TOP)
+        topInfoPanel.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(margin, margin, margin, 0) }
+        topInfoPanel.setPadding(dp(12) + edge, dp(12) + edge, dp(12) + edge, dp(12) + panelFadePx)
+
+        controlsView.background = panelBackground(panels, GradientDrawable.Orientation.TOP_BOTTOM)
+        controlsView.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(margin, 0, margin, margin) }
+        controlsView.setPadding(dp(16) + edge, dp(12) + panelFadePx, dp(16) + edge, dp(12) + edge)
+
+        // Over a bright video the track and the thin text need more contrast
+        seekBar.progressBackgroundTintList = ColorStateList.valueOf(
+            if (panels) ContextCompat.getColor(rootView.context, R.color.progress_track) else Color.argb(0x59, 255, 255, 255)
+        )
+        listOf(videoTitleTextView, textClock, textEndsAt, timeCurrentTextView, timeDurationTextView, bufferingValueTextView, panelBufferTextView)
+            .forEach { it.setShadowLayer(if (panels) 0f else dp(2).toFloat(), 0f, 0f, Color.argb(0x99, 0, 0, 0)) }
+    }
+
+    private fun panelBackground(panel: Boolean, towardsEdge: GradientDrawable.Orientation): Drawable? =
+        if (panel) ContextCompat.getDrawable(rootView.context, R.drawable.bg_player_panel)
+        // Eased steps: a straight two-color gradient shows a visible line where it starts
+        else GradientDrawable(towardsEdge, intArrayOf(0x00, 0x2E, 0x70, 0x99, 0xB8, 0xCC).map { Color.argb(it, 0, 0, 0) }.toIntArray())
 
     fun showControls() {
         if (inPictureInPicture) return

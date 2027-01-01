@@ -384,15 +384,6 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- Кадры вокруг цели перемотки -->
-    <top.rootu.dddplayer.ui.view.SeekPreviewStrip
-        android:id="@+id/seek_preview"
-        android:layout_width="match_parent"
-        android:layout_height="250dp"
-        android:layout_gravity="bottom"
-        android:importantForAccessibility="no"
-        android:visibility="gone" />
-
     <LinearLayout
         android:id="@+id/seek_overlay"
         android:layout_width="wrap_content"
@@ -527,6 +518,28 @@
             tools:progress="600" />
     </LinearLayout>
 
+    <!-- Панель управления  нижняя (Элементы управления) -->
+    <include
+        android:id="@+id/playback_controls"
+        layout="@layout/playback_controls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="16dp"
+        android:visibility="gone"
+        tools:visibility="visible"/>
+
+    <!-- The strip and the skip button stay above the controls: without the panel background the gradient reaches under them -->
+    <!-- Кадры вокруг цели перемотки -->
+    <top.rootu.dddplayer.ui.view.SeekPreviewStrip
+        android:id="@+id/seek_preview"
+        android:layout_width="match_parent"
+        android:layout_height="250dp"
+        android:layout_gravity="bottom"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- Пропуск опенинга/эндинга (X-DDD-Segments) -->
     <TextView
         android:id="@+id/skip_segment_button"
@@ -546,18 +559,6 @@
         android:visibility="gone"
         tools:text="@string/skip_opening"
         tools:visibility="visible" />
-
-    <!-- Панель управления  нижняя (Элементы управления) -->
-    <include
-        android:id="@+id/playback_controls"
-        layout="@layout/playback_controls"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="16dp"
-        android:visibility="gone"
-        tools:visibility="visible"/>
 
     <!-- Индикатор буферизации (Одиночный) -->
     <FrameLayout

@@ -316,6 +316,14 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `controls background is on by default`() {
+        val repo = repo()
+        assertTrue(repo.isControlsBackgroundEnabled())
+        repo.setControlsBackgroundEnabled(false)
+        assertFalse(repo.isControlsBackgroundEnabled())
+    }
+
+    @Test
     fun `seek preview and confirmation are off by default`() {
         val repo = repo()
         assertFalse(repo.isSeekConfirmEnabled())
