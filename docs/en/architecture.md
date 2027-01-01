@@ -78,8 +78,8 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   a timeout, but not for the whole piece: 16 KB blocks already written to disk (`BlockFinishedAlert`) are served before
   the piece is complete and hash-checked, like TorrServer's responsive reader. The piece being read is loaded from the block being read, not from its beginning
   (the "start block" of our libtorrent build, set with `setPieceDeadline` and all its flags). The blocks before it come after the whole window, or never if the reader moves on to the next piece: a piece without its first blocks
-  stays unfinished, so what matters is `hasRest` (everything from the start block on is here), not `havePiece`. Until then the window is
-  smaller: 16 MB or 6 s of the current speed. A seek also cancels the requests for the pieces that are not wanted any more: the peers would send them first. A block that is late by 0.5 s while others arrive is stuck at a slow peer:
+  stays unfinished, so what matters is `hasRest` (everything from the start block on is here), not `havePiece`. `havePiece` waits for the network thread of libtorrent (up to 0.1 s on a TV box), so it is asked only in case an alert was lost, never under the lock of the alerts. Until then the window is
+  smaller: 16 MB or 6 s of the current speed. A seek also cancels the requests for the pieces that are not wanted any more: the peers would send them first. While the player waits, every 0.1 s it asks libtorrent to hurry (`HURRY`): a late block is asked from one more peer if that one would have sent it by now, nothing is cancelled. If the block is late by 0.5 s while others arrive, it is stuck at slow peers:
   `retryPiece` cancels the requests of its piece and the next ones, and the peers that answer take it. A closed stream keeps its window for 3 s or until
   the next one sets its own: otherwise every seek tells the peers that nothing is needed, and the speed grows from zero again. Reads go through a 256 KB chunk (the MKV extractor reads the index
   a few bytes at a time). Session settings follow Stremio's libtorrent server: `whole_pieces_threshold = 1` (a piece is split among peers),
