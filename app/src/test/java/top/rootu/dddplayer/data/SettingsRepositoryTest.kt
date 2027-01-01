@@ -499,10 +499,10 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `control bar defaults keep all buttons and no back arrow`() {
+    fun `control bar defaults keep all buttons and the back arrow on phones`() {
         val repo = repo()
         assertTrue(repo.getHiddenControlButtons().isEmpty())
-        assertFalse(repo.isBackButtonEnabled())
+        assertTrue(repo.isBackButtonEnabled())
         assertEquals(SettingsRepository.SWIPE_PLAYLIST, repo.getHorizontalSwipeAction())
 
         repo.setHiddenControlButtons(setOf(SettingsRepository.BUTTON_SPEED, SettingsRepository.BUTTON_RESIZE))

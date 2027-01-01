@@ -238,6 +238,11 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
 
+        if (!isTv()) {
+            ui.avoidNavigationBar()
+            ui.onControlsVisibilityChanged = { (activity as? PlayerActivity)?.showNavigationBar(it) }
+        }
+
         // === ИНИЦИАЛИЗАЦИЯ ЖЕСТОВ ===
         val touchArea = view.findViewById<View>(R.id.root_container)
 
@@ -771,7 +776,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val root = dialog.findViewById<View>(R.id.side_menu_root) ?: return
         val portrait = isPortrait()
         // Шторка над видео: полупрозрачный фон делает текст пестрым, в вертикали он сплошной
-        root.setBackgroundResource(if (portrait) R.color.bg_app else R.color.bg_panel_glass)
+        root.setBackgroundResource(if (portrait) R.drawable.bg_sheet else if (isTv()) R.color.bg_panel_glass else R.color.bg_menu_phone)
         root.layoutParams = root.layoutParams.apply {
             width = if (portrait) ViewGroup.LayoutParams.MATCH_PARENT else (400 * resources.displayMetrics.density).toInt()
         }
@@ -870,8 +875,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         ui.playPauseButton.setOnClickListener { viewModel.togglePlayPause() }
         ui.rewindButton.setOnClickListener { viewModel.seekBack() }
         ui.ffwdButton.setOnClickListener { viewModel.seekForward() }
-        ui.chapterPrevButton.setOnClickListener { viewModel.previousChapter() }
-        ui.chapterNextButton.setOnClickListener { viewModel.nextChapter() }
+        ui.chapterPrevButton.setOnClickListener { if (isPhoneMusic()) viewModel.prevTrack() else viewModel.previousChapter() }
+        ui.chapterNextButton.setOnClickListener { if (isPhoneMusic()) viewModel.nextTrack() else viewModel.nextChapter() }
 
         ui.buttonSpeed.setOnClickListener {
             ui.hideControls()
@@ -922,6 +927,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         ui.buttonQuality.setOnClickListener { showQualityPopup() }
 
         // SeekBar
+        ui.seekBar.onIdleTouch = { if (it) timerController.stopControlsTimer() else timerController.resetControlsTimer() }
         ui.seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -944,7 +950,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 timerController.stopControlsTimer()
             }
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
-                seekBar?.progress?.let { viewModel.seekToPreviewed(it.toLong()) }
+                if (!ui.seekBar.isCancelled) viewModel.seekToPreviewed(ui.seekBar.progress.toLong())
                 ui.hideSeekOverlay()
                 viewModel.isUserInteracting = false
                 timerController.resetControlsTimer()
@@ -959,6 +965,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val menuItems = viewModel.getMainMenuItems(requireContext()).toMutableList()
         // Телефон: PiP и поворот тоже в меню, в вертикали их кнопок на панели нет. На ТВ меню как было.
         if (!isTv()) {
+            if (viewModel.musicTrack.value != null) menuItems.removeAll { it.id in setOf("decoder", "resize", "aspect") }
             val at = menuItems.indexOfFirst { it.id == "quick_settings" }.let { if (it < 0) menuItems.size else it }
             val extra = mutableListOf<MenuItem>()
             if (ui.buttonPip.isVisible) extra += MenuItem("pip", getString(R.string.picture_in_picture), iconRes = R.drawable.ic_picture_in_picture)
@@ -1866,7 +1873,11 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
         }
         viewModel.seekPreview.observe(viewLifecycleOwner) { ui.setSeekPreview(it) }
-        viewModel.musicTrack.observe(viewLifecycleOwner) { ui.musicCover.update(it, viewModel.playIntent.value == true) }
+        viewModel.musicTrack.observe(viewLifecycleOwner) {
+            ui.musicCover.update(it, viewModel.playIntent.value == true)
+            if (!isTv()) ui.setMusicInfoPanel(it != null)
+            updateControlButtonsVisibility()
+        }
         // The intent, not isPlaying: seeks and buffering must not stop the record
         viewModel.playIntent.observe(viewLifecycleOwner) { ui.musicCover.update(viewModel.musicTrack.value, it) }
         viewModel.videoTitle.observe(viewLifecycleOwner) {
@@ -1929,7 +1940,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
         }
 
-        viewModel.playlistSize.observe(viewLifecycleOwner) { ui.buttonPlaylist.isVisible = it > 1 }
+        viewModel.playlistSize.observe(viewLifecycleOwner) {
+            ui.buttonPlaylist.isVisible = it > 1
+            updateControlButtonsVisibility()
+        }
         viewModel.currentQualityName.observe(viewLifecycleOwner) { ui.buttonQuality.text = it }
         // Выбор качества и аудио - только если есть из чего выбирать, субтитры - если они есть
         // (загрузка субтитров из файла остается в боковом меню)
@@ -2578,7 +2592,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         ui.buttonRotate.isVisible = !isTv() && shown(SettingsRepository.BUTTON_ROTATE)
         ui.buttonBackground.isVisible = !isTv() && shown(SettingsRepository.BUTTON_BACKGROUND)
         ui.buttonSpeed.isVisible = shown(SettingsRepository.BUTTON_SPEED)
-        ui.buttonResize.isVisible = shown(SettingsRepository.BUTTON_RESIZE)
+        // Nothing to zoom in music, and the row of a phone is narrow
+        ui.buttonResize.isVisible = shown(SettingsRepository.BUTTON_RESIZE) && (isTv() || viewModel.musicTrack.value == null)
         ui.buttonPip.isVisible = shown(SettingsRepository.BUTTON_PIP) &&
             (activity as? PlayerActivity)?.supportsPictureInPicture == true
         val urlQualityCount = viewModel.urlQualityOptions.value?.size ?: 0
@@ -2591,9 +2606,20 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         // Keep them available even without chapters: in that case they jump in
         // 5-minute blocks, matching Vimu's fallback.
-        ui.chapterPrevButton.isVisible = shown(SettingsRepository.BUTTON_CHAPTER_PREV)
-        ui.chapterNextButton.isVisible = shown(SettingsRepository.BUTTON_CHAPTER_NEXT)
+        // In music they switch tracks, a single song has nothing to switch.
+        val music = isPhoneMusic()
+        ui.chapterPrevButton.contentDescription =
+            getString(if (music) androidx.media3.ui.R.string.exo_controls_previous_description else R.string.chapter_prev)
+        ui.chapterNextButton.contentDescription =
+            getString(if (music) androidx.media3.ui.R.string.exo_controls_next_description else R.string.chapter_next)
+        val singleSong = music && (viewModel.playlistSize.value ?: 0) <= 1
+        ui.chapterPrevButton.isVisible = shown(SettingsRepository.BUTTON_CHAPTER_PREV) && !singleSong
+        ui.chapterNextButton.isVisible = shown(SettingsRepository.BUTTON_CHAPTER_NEXT) && !singleSong
     }
+
+    /** Music without chapters (an audiobook has them) on a phone. */
+    private fun isPhoneMusic(): Boolean =
+        !isTv() && viewModel.musicTrack.value != null && viewModel.chapters.value.isNullOrEmpty()
 
     private fun shouldAskExitConfirmation(): Boolean {
         val settingsRepo = SettingsRepository.getInstance(requireContext().applicationContext)

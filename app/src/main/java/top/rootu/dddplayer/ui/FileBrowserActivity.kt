@@ -655,11 +655,24 @@ class FileBrowserActivity : AppCompatActivity() {
     // ==================== DELETING ====================
 
     private fun confirmDelete(file: File) {
-        // Cancel goes first, so that it gets the focus
-        val items = listOf(getString(R.string.cancel), getString(R.string.files_delete))
-        ChoiceDialog.show(this, getString(R.string.files_delete_title, file.name), items, -1) { index ->
-            if (index == 1) deleteWithPermission(file)
+        val dialog = Dialog(this, R.style.Theme_App_Dialog)
+        dialog.setContentView(R.layout.dialog_session_prompt)
+        DialogFit.fit(dialog)
+        dialog.findViewById<TextView>(R.id.prompt_title).text = getString(R.string.files_delete_title, file.name)
+        dialog.findViewById<View>(R.id.prompt_message).isVisible = false
+        dialog.findViewById<View>(R.id.prompt_dont_ask).isVisible = false
+        val cancel = dialog.findViewById<Button>(R.id.btn_prompt_cancel)
+        cancel.setOnClickListener { dialog.dismiss() }
+        dialog.findViewById<Button>(R.id.btn_prompt_ok).apply {
+            setText(R.string.files_delete)
+            setTextColor(ContextCompat.getColor(context, R.color.error_red))
+            setOnClickListener {
+                dialog.dismiss()
+                deleteWithPermission(file)
+            }
         }
+        dialog.show()
+        cancel.requestFocus()
     }
 
     private fun deleteWithPermission(file: File) {

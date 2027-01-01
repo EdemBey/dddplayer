@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -482,7 +483,23 @@ class PlayerActivity : AppCompatActivity() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.hide(if (navigationBarShown) WindowInsetsCompat.Type.statusBars() else WindowInsetsCompat.Type.systemBars())
+    }
+
+    private var navigationBarShown = false
+
+    /** Phones: the bar is on the screen together with the controls, so that one swipe is enough to leave the app. */
+    fun showNavigationBar(show: Boolean) {
+        if (show == navigationBarShown) return
+        navigationBarShown = show
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (show) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+            controller.show(WindowInsetsCompat.Type.navigationBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

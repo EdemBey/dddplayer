@@ -30,6 +30,7 @@ import coil.transform.CircleCropTransformation
 import coil.transform.RoundedCornersTransformation
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.logic.MusicTrack
+import top.rootu.dddplayer.utils.isTv
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
@@ -219,10 +220,17 @@ class MusicCoverView @JvmOverloads constructor(context: Context, attrs: Attribut
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // The free space at the right of the cover is for the record
-        coverSize = min(h / 2, (w * 0.85f / (1 + VINYL_SHIFT)).roundToInt())
+        // A phone in landscape: smaller and higher, or the controls cover the text
+        val compact = !context.isTv() && h < 480 * resources.displayMetrics.density
+        val maxHeight = if (compact) h * 42 / 100 else h / 2
+        coverSize = min(maxHeight, (w * 0.85f / (1 + VINYL_SHIFT)).roundToInt())
         val vinylSize = coverSize * 94 / 100
         // In landscape a little above the middle, as the controls are at the bottom
-        val top = if (coverSize == h / 2) h * 13 / 100 else (h - coverSize * 14 / 10) / 2
+        val top = when {
+            coverSize < maxHeight -> (h - coverSize * 14 / 10) / 2
+            compact -> (16 * resources.displayMetrics.density).roundToInt()
+            else -> h * 13 / 100
+        }
 
         coverBackground.cornerRadius = coverSize / 30f
         cover.layoutParams = LayoutParams(coverSize, coverSize, Gravity.LEFT or Gravity.CENTER_VERTICAL)

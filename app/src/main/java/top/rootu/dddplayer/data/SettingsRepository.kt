@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.logic.RemoteKeyLogic
 import top.rootu.dddplayer.logic.SeekPreviewLogic
 import top.rootu.dddplayer.logic.AnaglyphLogic
@@ -43,6 +44,8 @@ class SettingsRepository private constructor(context: Context) {
     // TorBox API key — excluded from cloud backup and device transfer (res/xml/backup_rules*.xml)
     private val torBoxPrefs: SharedPreferences =
         context.getSharedPreferences(TORBOX_PREFS, Context.MODE_PRIVATE)
+
+    private val isTv = context.isTv()
 
     init {
         // До любого чтения или сброса настроек: сброс иначе сотрет серверы, еще лежащие в global_prefs
@@ -1106,7 +1109,7 @@ class SettingsRepository private constructor(context: Context) {
     fun setHorizontalSwipeAction(action: Int) = prefs.edit { putInt("horizontal_swipe_action", action) }
 
     // Кнопка выхода (стрелка) в инфопанели для сенсорных экранов
-    fun isBackButtonEnabled(): Boolean = prefs.getBoolean("show_back_button", false)
+    fun isBackButtonEnabled(): Boolean = prefs.getBoolean("show_back_button", !isTv)
 
     // Горизонтальный свайп не начинается в зоне системного жеста "Назад" (по умолчанию включено)
     fun isSwipeEdgeExclusionEnabled(): Boolean = prefs.getBoolean("swipe_edge_exclusion", true)
