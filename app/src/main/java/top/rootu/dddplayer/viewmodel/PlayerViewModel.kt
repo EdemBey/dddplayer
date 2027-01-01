@@ -486,6 +486,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val torBoxStatus: LiveData<String?> = _torBoxStatus
     private var torrentStatsJob: Job? = null
 
+    // Name of the torrent the built-in engine is opening instead of TorBox: shown until its metadata comes
+    private val _openingTorrentName = MutableLiveData<String?>()
+    val openingTorrentName: LiveData<String?> = _openingTorrentName
+
     /** The player screen is visible (or in PiP). */
     val screenStarted = MutableStateFlow(true)
 
@@ -495,6 +499,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // A cancelled wait ends only after its network request: its status and skip action must not outlive it
     private fun forgetTorBoxWait() {
         _torBoxStatus.value = null
+        _openingTorrentName.value = null
         reopenWithoutTorBox = null
     }
 
@@ -2038,7 +2043,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
     fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false, startUri: String? = null,
-        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false) {
+        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false, forceTorBox: Boolean = false) {
         loadMediaJob?.cancel()
         lazyResolveJob?.cancel()
         forgetTorBoxWait()
@@ -2052,10 +2057,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (playerManager.isTorrentCandidate(items)) {
-            val viaTorBox = repository.shouldUseTorBoxForTorrents() && !skipTorBox
+            val viaTorBox = (forceTorBox || repository.shouldUseTorBoxForTorrents()) && !skipTorBox
             reopenWithoutTorBox = if (viaTorBox) {
                 { loadMedia(items, startIndex, forceM3uProbe, startUri, startSeason, startEpisode, skipTorBox = true) }
             } else null
+            val openingName = items.single().title?.takeIf { skipTorBox && !TorrentLogic.isMagnet(it) }
+            if (openingName != null) {
+                _openingTorrentName.value = openingName
+                _videoTitle.value = openingName
+            }
             loadMediaJob = viewModelScope.launch {
                 if (viaTorBox || skipTorBox) _isBuffering.value = true
                 val expansion = try {
@@ -2063,7 +2073,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         if (isActive) _torBoxStatus.postValue(status)
                     }
                 } finally {
-                    if (isActive) _torBoxStatus.postValue(null)
+                    if (isActive) {
+                        _torBoxStatus.postValue(null)
+                        _openingTorrentName.value = null
+                    }
                 }
                 // The wait may be long: do not start to play behind another app
                 try {

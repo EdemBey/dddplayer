@@ -52,7 +52,9 @@ data class TorBoxTorrent(
     val seeds: Int = 0,
     val peers: Int = 0,
     /** Bytes per second. */
-    val downloadSpeed: Long = 0
+    val downloadSpeed: Long = 0,
+    /** Not in torrents added as a file or from the cache. May hold a private tracker key: never log it. */
+    val magnet: String? = null
 ) {
     /** True when TorBox has the files ready to stream/download. */
     val isReady: Boolean
@@ -116,6 +118,7 @@ object TorBoxLogic {
     fun replacementCdnHost(host: String, failed: Set<String>): String? =
         if (isCdnHost(host) && host.lowercase(Locale.ROOT) in failed) CDN_HOSTS.firstOrNull { it !in failed } else null
 
+    private val INFO_HASH = Regex("[0-9a-f]{40}")
     private val MAGNET_BTIH_HEX = Regex("(?i)(?:^|[?&])xt=urn:btih:([0-9a-f]{40})(?:&|$)")
     private val MAGNET_BTIH_B32 = Regex("(?i)(?:^|[?&])xt=urn:btih:([a-z2-7]{32})(?:&|$)")
 
@@ -195,7 +198,8 @@ object TorBoxLogic {
             files = files,
             seeds = obj.optInt("seeds", 0).coerceAtLeast(0),
             peers = obj.optInt("peers", 0).coerceAtLeast(0),
-            downloadSpeed = obj.optLong("download_speed", 0L).coerceAtLeast(0L)
+            downloadSpeed = obj.optLong("download_speed", 0L).coerceAtLeast(0L),
+            magnet = optNullableString(obj, "magnet")
         )
     }
 
@@ -299,6 +303,13 @@ object TorBoxLogic {
             }
         }
         return out.toString().takeIf { it.length == 40 }
+    }
+
+    /** A magnet for the built-in engine: TorBox's own (it has trackers), else by hash only; null without a hash. */
+    fun engineMagnet(torrent: TorBoxTorrent): String? {
+        if (!torrent.hash.matches(INFO_HASH)) return null
+        return torrent.magnet?.takeIf { TorrentLogic.isMagnet(it) && extractMagnetInfoHash(it) == torrent.hash }
+            ?: TorrentLogic.magnetForHash(torrent.hash)
     }
 
     /** Masks an API key for display (e.g. `abcd…1234`), avoiding full exposure on TV screens. */
