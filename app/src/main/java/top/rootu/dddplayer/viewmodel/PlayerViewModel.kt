@@ -721,7 +721,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelTorrentPreload(): Boolean {
         val wasHolding = torrentPreloadHolding
         torrentPreloadHolding = false
-        if (wasHolding) _torrentWaitSec.value = null
+        if (wasHolding) {
+            _torrentWaitSec.value = null
+            _isBuffering.value = player?.playbackState == Player.STATE_BUFFERING
+        }
         return wasHolding
     }
 
