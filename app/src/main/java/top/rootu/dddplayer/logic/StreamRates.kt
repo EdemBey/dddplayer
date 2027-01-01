@@ -8,9 +8,9 @@ data class StreamRates(val bitrate: Long?, val downloadSpeed: Long?) {
     /** "18.5 / ↓64.2", empty when nothing is known. The unit (Mbit/s) comes from the resources. */
     fun format(): String = listOfNotNull(bitrate?.let(::megabits), downloadSpeed?.let { "↓" + megabits(it) }).joinToString(" / ")
 
-    private fun megabits(bits: Long) = String.format(Locale.US, "%.1f", bits / 1_000_000.0)
-
     companion object {
+        fun megabits(bits: Long): String = String.format(Locale.US, "%.1f", bits / 1_000_000.0)
+
         fun averageBitrate(sizeBytes: Long?, durationMs: Long): Long? =
             if (sizeBytes == null || sizeBytes <= 0 || durationMs <= 0) null else (sizeBytes * 8000.0 / durationMs).toLong()
     }

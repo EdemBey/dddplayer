@@ -271,6 +271,29 @@
                         tools:text="60" />
                 </LinearLayout>
 
+                <!-- How long a torrent waits before the start -->
+                <LinearLayout
+                    android:id="@+id/item_torrent_start_wait"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_torrent_start_wait" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_torrent_start_wait_desc" />
+                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/text_torrent_start_wait_value"
+                        style="@style/SettingsItemValue"
+                        tools:text="@string/torrent_start_wait_smooth" />
+                </LinearLayout>
+
                 <!-- TorBox API Key -->
                 <LinearLayout
                     android:id="@+id/item_torbox_api_key"

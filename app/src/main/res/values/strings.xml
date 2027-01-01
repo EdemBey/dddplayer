@@ -302,7 +302,7 @@
     <string name="buffer_size_mb">%d MB</string>
     <string name="buffer_percentage">Buffer: %d%%</string>
     <!-- Торрент: скорость, скачано, размер файла, пиры -->
-    <string name="torrent_stats">↓ %1$s/s · %2$s of %3$s · peers: %4$d</string>
+    <string name="torrent_stats">↓ %1$s Mbps · %2$s of %3$s · peers: %4$d</string>
     <string name="select_group">Select Group</string>
     <string name="group_all">All</string>
 
@@ -709,6 +709,7 @@
     <string name="pref_portrait_buttons_desc">Buttons next to playback in portrait on a phone; the rest are in the ⚙ menu</string>
     <string name="torrent_engine_failed">Torrents don\'t work on this device: the torrent engine failed to load.</string>
     <string name="torrent_wait">Until smooth playback: ~%1$s</string>
+    <string name="torrent_wait_limited">Starts in ~%1$s</string>
     <string name="torrent_wait_minutes">%1$d min</string>
     <string name="torrent_wait_seconds">%1$d s</string>
     <string name="torrent_wait_start_tv">OK: start now</string>
@@ -743,6 +744,11 @@
     <string name="torbox_state_off">Off</string>
     <string name="pref_torrent_max_peers">Torrents: maximum peers</string>
     <string name="pref_torrent_max_peers_desc">How many peers one torrent connects to. More is not always faster: slow peers hold the pieces the player waits for. On a weak device try fewer. \"Auto\" starts with 60 and adds more while the speed is too low for the film and they help. Applies to the next torrent you open</string>
+    <string name="pref_torrent_start_wait">Torrents: wait before the start</string>
+    <string name="pref_torrent_start_wait_desc">The speed of a torrent is compared with the bitrate of the film. \"Until smooth playback\" waits until the rest can play without stops: with a slow torrent or a heavy film it may take minutes. Otherwise the film starts sooner, but may stop to load</string>
+    <string name="torrent_start_wait_smooth">Until smooth playback</string>
+    <string name="torrent_start_wait_limit">Up to %1$d s</string>
+    <string name="torrent_start_wait_none">Do not wait</string>
     <string name="pref_torbox_api_key">TorBox API key</string>
     <string name="pref_torbox_api_key_desc">Connect your TorBox account to stream cloud torrents</string>
     <string name="pref_torbox_open_torrents">Open torrents via TorBox</string>
@@ -754,7 +760,7 @@
     <string name="torbox_status_connecting">TorBox: connecting…</string>
     <string name="torbox_status_adding">TorBox: adding torrent…</string>
     <string name="torbox_status_preparing">TorBox: preparing files…</string>
-    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/s · seeds: %3$d · peers: %4$d</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s Mbps · seeds: %3$d · peers: %4$d</string>
     <string name="torbox_skip_tv">OK: start without TorBox</string>
     <string name="torbox_skip_touch">Tap here to start without TorBox</string>
     <string name="quality_auto">Auto</string>
