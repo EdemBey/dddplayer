@@ -263,6 +263,9 @@
     <string name="buffer_off">Вимк</string>
     <string name="buffer_panel">В панелі управління</string>
     <string name="buffer_clock">Поруч з годинником та в інфопанелі</string>
+    <string name="pref_stream_rates">Бітрейт і швидкість мережі</string>
+    <string name="pref_stream_rates_desc">Поруч із буфером: середній бітрейт відео та після ↓ поточна швидкість завантаження, у Мбіт/с. Коли буфер заповнено, швидкість падає</string>
+    <string name="stream_rates">%1$s Мбіт/с</string>
     <string name="pref_buffer_size">Розмір буфера</string>
     <string name="pref_buffer_size_desc">Пам\'ять для буферизації мережевого відео. «Авто» тримає запас 15–50 секунд: довантажує відео, коли попереду лишається менше 15 с, і зупиняється на 50 с. З розміром у МБ плеєр завантажує наперед, доки не заповнить цей обсяг. Локальні файли завжди використовують «Авто»</string>
     <string name="buffer_size_auto">Авто</string>

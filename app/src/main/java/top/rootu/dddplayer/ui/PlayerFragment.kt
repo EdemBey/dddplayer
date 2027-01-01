@@ -165,6 +165,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     private lateinit var scaleDetector: ScaleGestureDetector
     private var pinchZoom = 100f
     private var bufferDisplayMode = SettingsRepository.BUFFER_DISPLAY_OFF
+    private var showStreamRates = false
     // Кнопка слева в панели: новая версия (если есть), иначе буфер (вывод "в панели") или текущая версия
     private var availableUpdateVersion: String? = null
     private var checkingUpdates = false
@@ -1641,18 +1642,25 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     private fun applyBufferDisplayMode(mode: Int) {
         bufferDisplayMode = mode
+        showStreamRates = SettingsRepository.getInstance(requireContext().applicationContext).isStreamRatesEnabled()
         updateBufferDisplay(viewModel.bufferedPercentage.value ?: 0)
+    }
+
+    /** Bitrate and download speed to put after the buffer percent. Next to the clock a phone has no room for the unit. */
+    private fun streamRatesText(withUnit: Boolean = true): String {
+        val rates = if (showStreamRates) viewModel.streamRates.value?.format().orEmpty() else ""
+        return if (rates.isEmpty()) "" else " • " + if (withUnit) getString(R.string.stream_rates, rates) else rates
     }
 
     private fun updateBufferDisplay(percent: Int) {
         // Буфер "в панели" показывается на месте версии, а под полосой перемотки - только когда это место
         // заняла кнопка обновления
         val underSeekBar = bufferDisplayMode == SettingsRepository.BUFFER_DISPLAY_PANEL && availableUpdateVersion != null
-        ui.updateBufferDisplay(percent, if (underSeekBar) bufferDisplayMode else SettingsRepository.BUFFER_DISPLAY_OFF)
+        ui.updateBufferDisplay(getString(R.string.buffer_percentage, percent) + streamRatesText(), if (underSeekBar) bufferDisplayMode else SettingsRepository.BUFFER_DISPLAY_OFF)
         renderVersionButton()
         // Рядом с часами: и в одиночных часах, и в часах инфопанели
         timerController.bufferText =
-            if (bufferDisplayMode == SettingsRepository.BUFFER_DISPLAY_CLOCK) "$percent%" else ""
+            if (bufferDisplayMode == SettingsRepository.BUFFER_DISPLAY_CLOCK) "$percent%" + streamRatesText(withUnit = false) else ""
     }
 
     /** The new version, if there is one, once (it stays on the version button). */
@@ -1676,7 +1684,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         ui.panelBufferTextView.isVisible = bufferInPanel
         button.isVisible = !bufferInPanel
         if (bufferInPanel) {
-            ui.panelBufferTextView.text = getString(R.string.buffer_percentage, viewModel.bufferedPercentage.value ?: 0)
+            ui.panelBufferTextView.text = getString(R.string.buffer_percentage, viewModel.bufferedPercentage.value ?: 0) + streamRatesText()
             return
         }
         val icon = if (update != null && !checkingUpdates) R.drawable.ic_system_update_alt else 0
@@ -1909,6 +1917,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 ui.updateBufferingState(true, viewModel.outputMode.value, percent)
             }
             updateBufferDisplay(percent)
+        }
+
+        viewModel.streamRates.observe(viewLifecycleOwner) {
+            if (showStreamRates) updateBufferDisplay(viewModel.bufferedPercentage.value ?: 0)
         }
 
         viewModel.torrentStats.observe(viewLifecycleOwner) { stats ->

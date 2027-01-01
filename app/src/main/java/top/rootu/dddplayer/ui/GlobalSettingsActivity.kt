@@ -1117,6 +1117,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
             }
         }
 
+        val switchStreamRates = findViewById<SwitchCompat>(R.id.switch_stream_rates)
+        findViewById<View>(R.id.item_stream_rates).setOnClickListener {
+            settingsViewModel.toggleStreamRates(!switchStreamRates.isChecked)
+        }
+        settingsViewModel.isStreamRates.observe(this) { switchStreamRates.isChecked = it }
+
         val chooseBufferSize = View.OnClickListener {
             val availableOptions = settingsViewModel.targetBufferOptions
             val optionsLabels = availableOptions.map {
@@ -1428,6 +1434,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
         settingsViewModel.isShowInfoOnTrackChange.observe(this) { switchTrackChangeInfo.isChecked = it }
         settingsViewModel.bufferDisplayMode.observe(this) { mode ->
+            // Shown next to the buffer, so nowhere without it
+            findViewById<View>(R.id.item_stream_rates).isVisible = mode != SettingsRepository.BUFFER_DISPLAY_OFF
             textBufferDisplayValue.text = when (mode) {
                 SettingsRepository.BUFFER_DISPLAY_PANEL -> getString(R.string.buffer_panel)
                 SettingsRepository.BUFFER_DISPLAY_CLOCK -> getString(R.string.buffer_clock)

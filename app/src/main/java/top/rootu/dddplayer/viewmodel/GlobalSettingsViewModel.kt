@@ -327,6 +327,8 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     // --- Buffer Settings ---
     private val _bufferDisplayMode = MutableLiveData(repository.getBufferDisplayMode())
     val bufferDisplayMode: LiveData<Int> = _bufferDisplayMode
+    private val _isStreamRates = MutableLiveData(repository.isStreamRatesEnabled())
+    val isStreamRates: LiveData<Boolean> = _isStreamRates
     private val _targetBufferMB = MutableLiveData(repository.getTargetBufferCorrectMB())
     val targetBufferMB: LiveData<Int> = _targetBufferMB
     val targetBufferOptions = repository.getTargetBufferOptions()
@@ -345,6 +347,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleClockBattery(enabled: Boolean) {
         repository.setClockBatteryEnabled(enabled)
         _isClockBatteryEnabled.value = enabled
+    }
+
+    fun toggleStreamRates(enabled: Boolean) {
+        repository.setStreamRatesEnabled(enabled)
+        _isStreamRates.value = enabled
     }
 
     fun setBufferDisplayMode(mode: Int) {

@@ -287,6 +287,9 @@
     <string name="buffer_off">Off</string>
     <string name="buffer_panel">In control panel</string>
     <string name="buffer_clock">Near the clock and in the info panel</string>
+    <string name="pref_stream_rates">Bitrate and network speed</string>
+    <string name="pref_stream_rates_desc">Next to the buffer: average bitrate of the video and, after ↓, the current download speed, in Mbps. When the buffer is full, the speed drops</string>
+    <string name="stream_rates">%1$s Mbps</string>
     <string name="pref_buffer_size">Buffer size</string>
     <string name="pref_buffer_size_desc">Memory for buffering network video. “Auto” keeps 15–50 seconds ahead: it loads more when less than 15 s is left and stops at 50 s. With a size in MB the player loads ahead until that amount is filled. Local files always use “Auto”</string>
     <string name="buffer_size_auto">Auto</string>

@@ -469,6 +469,10 @@ class SettingsRepository private constructor(context: Context) {
     fun getBufferDisplayMode(): Int = prefs.getInt("buffer_display_mode", BUFFER_DISPLAY_OFF)
     fun setBufferDisplayMode(mode: Int) = prefs.edit { putInt("buffer_display_mode", mode) }
 
+    // Bitrate and download speed next to the buffer percent
+    fun isStreamRatesEnabled(): Boolean = prefs.getBoolean("stream_rates", false)
+    fun setStreamRatesEnabled(enabled: Boolean) = prefs.edit { putBoolean("stream_rates", enabled) }
+
     // Размер буфера сетевого видео в мегабайтах (BUFFER_SIZE_AUTO = текущие параметры плеера)
     fun getTargetBufferOptions(): List<Int> {
         val bufferSizeOptions = listOf(BUFFER_SIZE_AUTO, 16, 32, 48, 64, 96, 128, 160, 192, 224, 256, 320, 352, 384, 448, 512, 768, 1024)

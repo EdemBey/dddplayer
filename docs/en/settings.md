@@ -41,6 +41,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `clock_transparency` | `CLOCK_OFF` (-1) | -1 off, 0..80 % transparency. Migrates from the old `show_clock` |
 | `clock_battery` | false | Phone battery next to the player clock; not shown on TV |
 | `buffer_display_mode` | `BUFFER_DISPLAY_OFF` (0) | 0 off, 1 in the panel, 2 next to the clock (and in the info panel) |
+| `stream_rates` | false | Bitrate and download speed next to the buffer percent (`StreamRates`): the average bitrate is file size / duration, for HLS/DASH that of the chosen quality; the speed is what the player reads from the network, for torrents that of the engine. Hidden while `buffer_display_mode` is off |
 | `target_buffer_mb` | `BUFFER_SIZE_AUTO` (-1) | Network video buffer in MB, the options are limited by the heap |
 | `torrent_max_peers` | 60 | Most connections of one torrent: 30, 60, 100, 200 or 0 — "Auto" (`TorrentLogic.MAX_PEERS_OPTIONS`): `TorrentPeerTuner` starts with 60 and adds 20 at a time while the speed is too low for the film and it helps. Read when a torrent is added, so it applies to the next one opened |
 | `render_api_mode` | `RENDER_API_AUTO` (0) | 0 auto (ES 3.0 if available), 1 force GLES 2.0 |
