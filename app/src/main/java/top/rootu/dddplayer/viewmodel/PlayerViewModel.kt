@@ -519,6 +519,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Видео, для которого предзагрузка уже пройдена, и держим ли сейчас паузу ради нее
     private var torrentPreloadDoneUri: String? = null
     private var torrentPreloadHolding = false
+    private var torrentHoldUri: String? = null
     private var torrentHoldSinceMs = 0L
     // Сколько секунд осталось ждать предзагрузку торрента; null - не ждем
     private val _torrentWaitSec = MutableLiveData<Long?>()
@@ -704,7 +705,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val wantedBytes = if (speed > 0) target
         else (TorrentLogic.MIN_START_SECONDS * 1000 * bytesPerMs * playbackSpeed).toLong().coerceAtMost(remaining)
         val effectiveTarget = wantedBytes.coerceAtMost(ready + stats.room)
-        val heldMs = if (torrentPreloadHolding) SystemClock.elapsedRealtime() - torrentHoldSinceMs else 0L
+        // The next episode keeps the hold but gets its own time
+        if (!torrentPreloadHolding || torrentHoldUri != uri) {
+            torrentHoldUri = uri
+            torrentHoldSinceMs = SystemClock.elapsedRealtime()
+        }
+        val heldMs = SystemClock.elapsedRealtime() - torrentHoldSinceMs
         val waitLeft = TorrentLogic.startWaitLeft(repository.getTorrentStartWait(), heldMs)
         if (ready >= effectiveTarget || waitLeft == 0L) {
             torrentPreloadDoneUri = uri
@@ -717,7 +723,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             // Пользователь сам на паузе - не вмешиваемся
             if (!p.playWhenReady) return
             torrentPreloadHolding = true
-            torrentHoldSinceMs = SystemClock.elapsedRealtime()
             p.playWhenReady = false
         }
         _isBuffering.value = true

@@ -747,7 +747,7 @@
     <string name="pref_torrent_start_wait">Торренты: ожидание перед стартом</string>
     <string name="pref_torrent_start_wait_desc">Скорость раздачи сравнивается с битрейтом фильма. «До плавного просмотра» ждёт, пока остаток не сможет идти без остановок: на медленной раздаче или тяжёлом фильме это могут быть минуты. Иначе фильм начнётся раньше, но может останавливаться на подгрузку</string>
     <string name="torrent_start_wait_smooth">До плавного просмотра</string>
-    <string name="torrent_start_wait_limit">До %1$d с</string>
+    <string name="torrent_start_wait_limit">Не дольше %1$d с</string>
     <string name="torrent_start_wait_none">Не ждать</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Подключите аккаунт TorBox для просмотра облачных торрентов</string>

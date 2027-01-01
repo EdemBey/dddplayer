@@ -747,7 +747,7 @@
     <string name="pref_torrent_start_wait">Torrents: wait before the start</string>
     <string name="pref_torrent_start_wait_desc">The speed of a torrent is compared with the bitrate of the film. \"Until smooth playback\" waits until the rest can play without stops: with a slow torrent or a heavy film it may take minutes. Otherwise the film starts sooner, but may stop to load</string>
     <string name="torrent_start_wait_smooth">Until smooth playback</string>
-    <string name="torrent_start_wait_limit">Up to %1$d s</string>
+    <string name="torrent_start_wait_limit">No longer than %1$d s</string>
     <string name="torrent_start_wait_none">Do not wait</string>
     <string name="pref_torbox_api_key">TorBox API key</string>
     <string name="pref_torbox_api_key_desc">Connect your TorBox account to stream cloud torrents</string>
