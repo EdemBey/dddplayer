@@ -243,6 +243,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var switchRememberZoom: SwitchCompat
     private lateinit var itemShowIndex: LinearLayout
     private lateinit var switchShowIndex: SwitchCompat
+    private lateinit var itemControlsBackground: LinearLayout
+    private lateinit var switchControlsBackground: SwitchCompat
     private lateinit var itemConfirmExit: LinearLayout
     private lateinit var switchConfirmExit: SwitchCompat
     private lateinit var itemSwipeEdge: LinearLayout
@@ -679,6 +681,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         switchRememberZoom = findViewById(R.id.switch_remember_zoom)
         itemShowIndex = findViewById(R.id.item_show_index)
         switchShowIndex = findViewById(R.id.switch_show_index)
+        itemControlsBackground = findViewById(R.id.item_controls_background)
+        switchControlsBackground = findViewById(R.id.switch_controls_background)
         itemConfirmExit = findViewById(R.id.item_confirm_exit)
         switchConfirmExit = findViewById(R.id.switch_confirm_exit)
         itemSwipeEdge = findViewById(R.id.item_swipe_edge)
@@ -927,6 +931,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         itemShowIndex.setOnClickListener {
             settingsViewModel.toggleShowPlaylistIndex(!switchShowIndex.isChecked)
+        }
+        itemControlsBackground.setOnClickListener {
+            settingsViewModel.toggleControlsBackground(!switchControlsBackground.isChecked)
         }
 
         itemShowClock.setOnClickListener { settingsViewModel.cycleClockTransparency() }
@@ -1389,6 +1396,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         settingsViewModel.isRememberZoomEnabled.observe(this) { switchRememberZoom.isChecked = it }
         settingsViewModel.isShowPlaylistIndexEnabled.observe(this) { switchShowIndex.isChecked = it }
+        settingsViewModel.isControlsBackgroundEnabled.observe(this) { switchControlsBackground.isChecked = it }
         settingsViewModel.isConfirmExitEnabled.observe(this) { switchConfirmExit.isChecked = it }
         settingsViewModel.clockTransparency.observe(this) { transparency ->
             textShowClockValue.text = if (transparency == SettingsRepository.CLOCK_OFF) getString(R.string.track_off) else getString(R.string.percentage_int_format, transparency)

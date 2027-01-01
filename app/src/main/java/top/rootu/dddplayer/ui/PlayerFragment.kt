@@ -2687,6 +2687,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         updateControlButtonsVisibility()
         applyButtonsOrder()
         portraitLayout.refresh()
+        ui.setPanelsBackground(settingsRepo.isControlsBackgroundEnabled())
 
         // Обновляем видимость часов и стиль субтитров (на случай, если изменили в настройках)
         ui.updateClockTransparency(settingsRepo.getClockTransparency())
