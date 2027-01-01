@@ -258,3 +258,36 @@ meson --version
 уменьшает его. Программный HEVC в Android не умеет 10 бит, а второй аппаратный декодер 4K на S905X4 не помещается в память.
 Сборка: `./previewdec/build_previewdec.sh <NDK>` кладет библиотеки в `app/src/main/jniLibs/<abi>/`; в CI - workflow
 «Build preview decoder» (запускается вручную).
+
+## Торренты: своя сборка libtorrent (`libtorrent4j-android-*`)
+
+Java-классы - обычный `org.libtorrent4j:libtorrent4j` из Maven Central. Нативные библиотеки свои, из форка
+[EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), ветка `dddplayer-seek`: тот же libtorrent плюс
+`patches/libtorrent-seek.patch` (кусок качается с читаемого блока, далекие пиры не простаивают, загрузка не встает, когда диск медленнее
+сети, опоздавший блок запрашивается еще у одного пира, на 32-битных системах запись идет в отдельном потоке) и `patches/try_signal.patch` (не отбирает у JVM обработчики сигналов), а OpenSSL собран с поддержкой потоков. В этом репозитории их нет: Gradle скачивает
+четыре jar из GitHub Release форка (`settings.gradle.kts`), токен не нужен.
+
+- **Версия:** `libtorrent4j-android` в `gradle/libs.versions.toml` - это тег релиза и часть имен файлов. Она должна быть собрана
+  из той же версии libtorrent4j, что и Java-jar (`libtorrent4j`).
+- **Контрольные суммы:** sha256 каждого jar лежит в `gradle/verification-metadata.xml`, с другим файлом сборка падает. Остальные зависимости там доверенные.
+- **Обычные нативные библиотеки не находятся:** они приняли бы стартовый блок за настоящий дедлайн. Форк - единственный репозиторий для `libtorrent4j-android-*`,
+  поэтому с обычной версией сборка останавливается, и в APK она не попадает.
+
+Как пересобрать и обновить:
+
+1. В форке поменяйте патч и увеличьте суффикс версии в `.github/workflows/android.yml` (`2.1.0-38-dddplayer2` → `2.1.0-38-dddplayer3`,
+   во всем файле). Файлы опубликованного релиза не заменяйте: к ним привязаны старые коммиты плеера. После push workflow `Android` соберет jar (около 10 минут).
+2. Скачайте их в папку с именем версии:
+   ```bash
+   V=2.1.0-38-dddplayer3
+   mkdir -p lt/$V && gh run download <id запуска> -R EdemBey/libtorrent4j -D lt/run && mv lt/run/*/*.jar lt/$V/
+   shasum -a 256 lt/$V/*.jar
+   ```
+3. Здесь впишите версию в `libs.versions.toml`, а версию, имена файлов и sha256 - в `verification-metadata.xml`.
+4. Проверьте до релиза: `./gradlew -PlibtorrentRepo=/абсолютный/путь/к/lt assembleRelease`.
+5. Опубликуйте: `gh release create $V lt/$V/*.jar -R EdemBey/libtorrent4j --target <коммит запуска> --title $V --notes "Natives for DDD Player Plus"`.
+   До этого сборка без `-PlibtorrentRepo` и CI падают.
+
+На Android 6 `libtorrentshim.so` (`torrentshim/build_shim.sh`) дает библиотеке недостающие функции libc. После обновления libtorrent4j или его NDK
+сравните неопределенные символы (`llvm-nm -D --undefined-only libtorrent4j.so`) со старыми: новый символ, которого нет в API 23, нужно добавить в shim.
+У 64-битных библиотек должно остаться выравнивание 16 КБ (`llvm-readelf -lW`: `LOAD` ... `0x4000`).
