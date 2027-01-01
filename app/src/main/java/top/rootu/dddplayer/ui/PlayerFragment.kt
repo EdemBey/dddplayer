@@ -1879,6 +1879,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         viewModel.musicTrack.observe(viewLifecycleOwner) {
             ui.musicCover.update(it, viewModel.playIntent.value == true)
             if (!isTv()) ui.setMusicInfoPanel(it != null)
+            updateVideoBadge()
             updateControlButtonsVisibility()
         }
         // The intent, not isPlaying: seeks and buffering must not stop the record
@@ -2415,6 +2416,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     private fun updateVideoBadge() {
         val info = viewModel.videoResolution.value.orEmpty()
         ui.badgeResolution.text = if (viewModel.tunnelingActive.value == true) "$info ↳" else info
+        // Music has no video format, and after a video the old one stays in the LiveData
+        ui.badgeResolution.isVisible = info.isNotEmpty() && viewModel.musicTrack.value == null
     }
 
     private fun updateStereoBadge() {
