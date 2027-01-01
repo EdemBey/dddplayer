@@ -35,6 +35,11 @@
     <!-- Возврат в свернутый плеер из его задачи при открытии приложения (moveTaskToFront) -->
     <uses-permission android:name="android.permission.REORDER_TASKS" />
 
+    <!-- Media notification and background playback (phones) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application
         android:name=".App"
         android:largeHeap="true"
@@ -444,6 +449,11 @@
             android:theme="@style/Theme.AppCompat.NoActionBar"
             android:screenOrientation="fullUser"
             android:process=":crash" /> <!-- Отдельный процесс, чтобы гарантированно запуститься -->
+        <!-- No MediaSessionService intent filter on purpose: it is ours only, and without a player there is nothing to resume -->
+        <service
+            android:name=".player.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"

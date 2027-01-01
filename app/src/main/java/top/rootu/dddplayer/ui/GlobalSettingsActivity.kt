@@ -4,8 +4,6 @@ import android.app.ActivityManager
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Debug
 import android.text.InputType
@@ -67,6 +65,7 @@ import top.rootu.dddplayer.player.NetworkBufferLoadControl
 import top.rootu.dddplayer.ui.adapter.SideMenuAdapter
 import top.rootu.dddplayer.ui.calibration.CalibrationWizardActivity
 import top.rootu.dddplayer.utils.LocaleUtils
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.viewmodel.GlobalSettingsViewModel
 import top.rootu.dddplayer.viewmodel.UpdateViewModel
 
@@ -255,6 +254,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var itemPortraitButtons: LinearLayout
     private lateinit var itemShowClock: LinearLayout
     private lateinit var textShowClockValue: TextView
+    private lateinit var itemClockBattery: LinearLayout
+    private lateinit var switchClockBattery: SwitchCompat
     private lateinit var itemPauseDim: LinearLayout
     private lateinit var textPauseDimValue: TextView
     private lateinit var itemLiveMode: LinearLayout
@@ -687,10 +688,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemControlButtons = findViewById(R.id.item_control_buttons)
         textControlButtonsValue = findViewById(R.id.text_control_buttons_value)
         itemPortraitButtons = findViewById(R.id.item_portrait_buttons)
-        itemPortraitButtons.isVisible = !(packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION)
+        itemPortraitButtons.isVisible = !isTv()
         itemShowClock = findViewById(R.id.item_show_clock)
         textShowClockValue = findViewById(R.id.text_show_clock_value)
+        itemClockBattery = findViewById(R.id.item_clock_battery)
+        switchClockBattery = findViewById(R.id.switch_clock_battery)
+        itemClockBattery.isVisible = !isTv()
         itemPauseDim = findViewById(R.id.item_pause_dim)
         textPauseDimValue = findViewById(R.id.text_pause_dim_value)
         itemLiveMode = findViewById(R.id.item_live_mode)
@@ -745,6 +748,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemAutoPip.setOnClickListener {
             settingsViewModel.toggleAutoPip(!switchAutoPip.isChecked)
         }
+        val switchBackgroundPlay = findViewById<SwitchCompat>(R.id.switch_background_play)
+        findViewById<View>(R.id.item_background_play).apply {
+            isVisible = !isTv()
+            setOnClickListener { settingsViewModel.toggleBackgroundPlay(!switchBackgroundPlay.isChecked) }
+        }
+        settingsViewModel.isBackgroundPlay.observe(this) { switchBackgroundPlay.isChecked = it }
 
         // Пресет микшера
         itemDownmixConfig.setOnClickListener {
@@ -921,6 +930,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
 
         itemShowClock.setOnClickListener { settingsViewModel.cycleClockTransparency() }
+        itemClockBattery.setOnClickListener {
+            settingsViewModel.toggleClockBattery(!switchClockBattery.isChecked)
+        }
         itemDefaultSpeed.setOnClickListener {
             // Список скоростей и своя скорость из меню плеера
             val custom = settingsViewModel.getCustomPlaybackSpeed()
@@ -1153,6 +1165,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun observeViewModel() {
         // Playback
         settingsViewModel.isAutoPipEnabled.observe(this) { switchAutoPip.isChecked = it }
+        settingsViewModel.isClockBatteryEnabled.observe(this) { switchClockBattery.isChecked = it }
         settingsViewModel.videoDecoderPriority.observe(this) { mode ->
             textDecoderValue.text = DecoderLogic.label(this, mode, video = true)
             textDecoderDesc.setText(settingsViewModel.getDecoderDescResId(mode, video = true))

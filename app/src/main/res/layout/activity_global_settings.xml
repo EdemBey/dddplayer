@@ -223,6 +223,31 @@
                         android:clickable="false" />
                 </LinearLayout>
 
+                <!-- Background playback -->
+                <LinearLayout
+                    android:id="@+id/item_background_play"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_background_play" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_background_play_desc" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_background_play"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:focusable="false"
+                        android:clickable="false" />
+                </LinearLayout>
+
                 <!-- Torrent peers -->
                 <LinearLayout
                     android:id="@+id/item_torrent_max_peers"
@@ -323,6 +348,31 @@
                         android:id="@+id/text_show_clock_value"
                         style="@style/SettingsItemValue"
                         tools:text="60%" />
+                </LinearLayout>
+
+                <!-- Battery next to the clock (phones) -->
+                <LinearLayout
+                    android:id="@+id/item_clock_battery"
+                    style="@style/SettingsItemContainer">
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:duplicateParentState="true"
+                        android:orientation="vertical">
+                        <TextView
+                            style="@style/SettingsItemTitle"
+                            android:text="@string/pref_clock_battery" />
+                        <TextView
+                            style="@style/SettingsItemDesc"
+                            android:text="@string/pref_clock_battery_desc" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_clock_battery"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false" />
                 </LinearLayout>
 
                 <!-- Отображение буфера -->

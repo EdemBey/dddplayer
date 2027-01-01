@@ -134,6 +134,10 @@
     <string name="decoder_only_device">Тільки декодери пристрою</string>
     <string name="pref_audio_decoder_sw_desc">Кодеки FFmpeg: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Автоматично відкривати невелике вікно з відео під час згортання застосунку, коли триває відтворення.</string>
+    <string name="pref_background_play">Відтворення у фоні</string>
+    <string name="pref_background_play_desc">Звук триває, коли застосунок згорнуто або екран вимкнено. Керування — у сповіщенні та на екрані блокування.</string>
+    <string name="media_seek_back">Назад на 15 секунд</string>
+    <string name="media_seek_forward">Вперед на 15 секунд</string>
     <string name="pref_downmix_config">Пресет мікшера</string>
     <string name="pref_downmix_config_desc">Гучність каналів (фронт, центр, тили, бічні, сабвуфер): посилення голосу, нічний режим або свій варіант</string>
     <string name="pref_downmix_preset">Пресет:</string>
@@ -200,6 +204,8 @@
     <string name="pref_remember_zoom_desc">Застосовувати останній вибраний режим масштабування до всіх відео</string>
     <string name="pref_show_clock">Годинник та прозорість</string>
     <string name="pref_show_clock_desc">Можна увімкнути годинник у правому верхньому кутку та задати його прозорість</string>
+    <string name="pref_clock_battery">Заряд акумулятора поруч із годинником</string>
+    <string name="pref_clock_battery_desc">Показувати заряд телефона поруч із годинником у плеєрі</string>
     <string name="pref_show_playlist_index">Номер у плейлисті</string>
     <string name="pref_show_playlist_index_desc">Відображати порядковий номер поверх мініатюри відео</string>
     <string name="pref_swipe_horizontal">Горизонтальний свайп</string>
@@ -484,6 +490,10 @@
     <string name="home_history_all">Уся історія (%1$d)</string>
     <string name="home_history_collapse">Згорнути</string>
     <string name="home_history_remove">Видалити з історії</string>
+    <string name="files_delete_title">Видалити «%1$s»?</string>
+    <string name="files_delete">Видалити назавжди</string>
+    <string name="files_delete_failed">Не вдалося видалити файл</string>
+    <string name="files_delete_needs_access">Щоб видаляти файли, дозвольте доступ до всіх файлів</string>
     <string name="home_playlist_add">Додати плейлист</string>
     <string name="home_playlist_add_desc">Посилання на M3U, наприклад IPTV. Довге натискання — змінити</string>
     <string name="home_playlist_edit">Плейлист</string>

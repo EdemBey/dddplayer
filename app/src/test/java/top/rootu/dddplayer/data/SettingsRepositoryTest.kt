@@ -283,6 +283,8 @@ class SettingsRepositoryTest {
         assertEquals(SettingsRepository.BUFFER_SIZE_AUTO, repo.getTargetBufferMB())
         assertFalse(repo.isLiveModeEnabled())
         assertFalse(repo.isAutoPipEnabled())
+        assertFalse(repo.isBackgroundPlayEnabled())
+        assertFalse(repo.isClockBatteryEnabled())
         assertTrue(repo.isConfirmExitEnabled())
         assertTrue(repo.isVolumeBrightnessGesturesEnabled())
     }

@@ -2,6 +2,7 @@ package top.rootu.dddplayer.player
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.hardware.display.DisplayManager
 import android.media.audiofx.LoudnessEnhancer
@@ -76,6 +77,8 @@ import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.DvdPsExtractor
 import androidx.media3.extractor.ts.PsExtractor
 import androidx.media3.extractor.ts.TsExtractor
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,7 +111,9 @@ import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.logic.UnifiedMetadataReader
 import top.rootu.dddplayer.model.MediaItem
 import top.rootu.dddplayer.model.SubtitleItem
+import top.rootu.dddplayer.ui.PlayerActivity
 import top.rootu.dddplayer.utils.MediaFormatHelper
+import top.rootu.dddplayer.utils.isTv
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -989,6 +994,8 @@ class PlayerManager(
 
         // Handle Noisy
         player.setHandleAudioBecomingNoisy(true)
+        // Phones: keep the network going with the screen off while playing in the background
+        if (!appContext.isTv()) player.setWakeMode(C.WAKE_MODE_NETWORK)
         audioRouteWatcher.start()
 
         // Seek Parameters
@@ -999,6 +1006,11 @@ class PlayerManager(
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 initLoudnessEnhancer(audioSessionId)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Resumed from a headset after the system stopped the service of a long paused player
+                if (playWhenReady) attachNotification()
             }
 
             override fun onMediaItemTransition(mediaItem: Media3MediaItem?, reason: Int) {
@@ -1030,12 +1042,15 @@ class PlayerManager(
                     }
 
                     override fun stop() {
-                        onStopRequested?.invoke() ?: super.stop()
+                        // The screen closes the player only when it is visible, the sound must stop at once
+                        onStopRequested?.let { super.pause(); it() } ?: super.stop()
                     }
                 }
-                mediaSession = MediaSession.Builder(appContext, sessionPlayer)
+                val builder = MediaSession.Builder(appContext, sessionPlayer)
                     .setId("dddplayer-${sessionCounter.incrementAndGet()}")
-                    .build()
+                if (!appContext.isTv()) setupNotification(builder)
+                mediaSession = builder.build()
+                attachNotification()
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -1876,7 +1891,38 @@ class PlayerManager(
         if (isDirectAudioOutput) refreshAudioOutput(reason)
     }
 
+    /** The buttons of the media notification and what a tap on it opens. */
+    private fun setupNotification(builder: MediaSession.Builder) {
+        fun seekButton(icon: Int, command: Int, name: Int) = CommandButton.Builder(icon)
+            .setPlayerCommand(command)
+            .setDisplayName(appContext.getString(name))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+        // Overflow: next to play/pause stay previous/next, and the system card (Android 13+) ignores the "secondary" slots
+        builder.setMediaButtonPreferences(
+            listOf(
+                seekButton(CommandButton.ICON_SKIP_BACK_15, Player.COMMAND_SEEK_BACK, R.string.media_seek_back),
+                seekButton(CommandButton.ICON_SKIP_FORWARD_15, Player.COMMAND_SEEK_FORWARD, R.string.media_seek_forward)
+            )
+        )
+        builder.setSessionActivity(PlayerActivity.openPlayerIntent(appContext))
+        builder.setCallback(object : MediaSession.Callback {
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+                // Media3 sends "stop" when the notification is swiped away, and "stop" closes our player
+                if (!intent.getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) return false
+                session.player.pause()
+                return true
+            }
+        })
+    }
+
+    /** Phones: media notification with playback controls. */
+    fun attachNotification() {
+        if (!appContext.isTv()) mediaSession?.let { PlaybackService.attach(appContext, it) }
+    }
+
     fun releasePlayer(isFinalRelease: Boolean = false, saveState: Boolean = true) {
+        mediaSession?.let { PlaybackService.detach(appContext, it, stop = isFinalRelease) }
         activeAudioTrackCount = 0
         isDirectAudioOutput = false
         audioDecoderActive = false

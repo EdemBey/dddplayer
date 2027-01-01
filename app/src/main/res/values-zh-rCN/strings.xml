@@ -136,6 +136,10 @@
     <string name="decoder_only_device">仅使用设备解码器</string>
     <string name="pref_audio_decoder_sw_desc">FFmpeg 编解码器：vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">播放期间将应用最小化时，自动打开视频小窗。</string>
+    <string name="pref_background_play">后台播放</string>
+    <string name="pref_background_play_desc">离开应用或关闭屏幕后继续播放声音。可在通知和锁屏界面中控制。</string>
+    <string name="media_seek_back">后退 15 秒</string>
+    <string name="media_seek_forward">前进 15 秒</string>
     <string name="pref_downmix_config">混音预设</string>
     <string name="pref_downmix_config_desc">声道音量（前置、中置、后置、侧置、低音炮）：人声增强、夜间模式或自定义</string>
     <string name="pref_downmix_preset">预设：</string>
@@ -207,6 +211,8 @@
     <string name="pref_remember_zoom_desc">将上次选择的缩放模式应用于所有视频</string>
     <string name="pref_show_clock">时钟与透明度</string>
     <string name="pref_show_clock_desc">您可以在右上角启用时钟并设置其透明度</string>
+    <string name="pref_clock_battery">时钟旁显示电量</string>
+    <string name="pref_clock_battery_desc">在播放器时钟旁显示手机电量</string>
     <string name="pref_show_playlist_index">播放列表序号</string>
     <string name="pref_show_playlist_index_desc">在视频缩略图上显示序号</string>
     <string name="pref_swipe_horizontal">水平滑动</string>
@@ -498,6 +504,10 @@
     <string name="home_history_all">全部历史（%1$d）</string>
     <string name="home_history_collapse">收起</string>
     <string name="home_history_remove">从历史记录中删除</string>
+    <string name="files_delete_title">删除“%1$s”？</string>
+    <string name="files_delete">永久删除</string>
+    <string name="files_delete_failed">无法删除文件</string>
+    <string name="files_delete_needs_access">要删除文件，请授予所有文件访问权限</string>
     <string name="home_playlist_add">添加播放列表</string>
     <string name="home_playlist_add_desc">M3U 链接，例如 IPTV。长按可编辑</string>
     <string name="home_playlist_edit">播放列表</string>

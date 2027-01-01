@@ -150,6 +150,10 @@
     <string name="decoder_only_device">Device decoders only</string>
     <string name="pref_audio_decoder_sw_desc">FFmpeg codecs: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Automatically open a small video window when minimizing during playback.</string>
+    <string name="pref_background_play">Background playback</string>
+    <string name="pref_background_play_desc">The sound goes on when you leave the app or turn the screen off. Controls are in the notification and on the lock screen.</string>
+    <string name="media_seek_back">Back 15 seconds</string>
+    <string name="media_seek_forward">Forward 15 seconds</string>
     <string name="pref_downmix_config">Mixer preset</string>
     <string name="pref_downmix_config_desc">Channel volumes (front, center, rear, side, subwoofer): voice boost, night mode or your own</string>
     <string name="pref_downmix_preset">Preset:</string>
@@ -224,6 +228,8 @@
     <string name="pref_remember_zoom_desc">Apply the last selected zoom mode to all videos</string>
     <string name="pref_show_clock">Clock &amp; Transparency</string>
     <string name="pref_show_clock_desc">You can enable the clock in the top right corner and set its transparency</string>
+    <string name="pref_clock_battery">Battery next to the clock</string>
+    <string name="pref_clock_battery_desc">Show the phone\'s battery level next to the clock in the player</string>
     <string name="pref_show_playlist_index">Playlist index</string>
     <string name="pref_show_playlist_index_desc">Display the sequence number over the video thumbnail</string>
     <string name="pref_swipe_horizontal">Horizontal swipe</string>
@@ -515,6 +521,10 @@
     <string name="home_history_all">All history (%1$d)</string>
     <string name="home_history_collapse">Collapse</string>
     <string name="home_history_remove">Remove from history</string>
+    <string name="files_delete_title">Delete “%1$s”?</string>
+    <string name="files_delete">Delete permanently</string>
+    <string name="files_delete_failed">Could not delete the file</string>
+    <string name="files_delete_needs_access">To delete files, allow access to all files</string>
     <string name="home_playlist_add">Add playlist</string>
     <string name="home_playlist_add_desc">M3U link, e.g. IPTV. Long press to edit</string>
     <string name="home_playlist_edit">Playlist</string>

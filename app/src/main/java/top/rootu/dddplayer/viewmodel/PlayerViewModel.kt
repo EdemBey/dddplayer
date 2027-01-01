@@ -437,6 +437,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val sawDirectAudio: Boolean get() = playerManager.sawDirectAudio
     val isPassthroughLostToDecoder: Boolean get() = playerManager.isPassthroughLostToDecoder()
 
+    fun attachNotification() = playerManager.attachNotification()
+
     /** Display mode switch (AFR) completed: reopen the bitstream audio output. */
     fun refreshDirectAudioOutput(reason: String) = playerManager.refreshDirectAudioOutput(reason)
     /** Плеер остановлен в onStop, чтобы освободить HDMI-выход; в onStart его нужно подготовить заново. */
@@ -709,6 +711,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!torrentPreloadHolding) return false
         player?.playWhenReady = true
         return true
+    }
+
+    /** Leaving the screen: the preload must not start playback later. True if it was holding playback back. */
+    fun cancelTorrentPreload(): Boolean {
+        val wasHolding = torrentPreloadHolding
+        torrentPreloadHolding = false
+        if (wasHolding) {
+            _torrentWaitSec.value = null
+            _isBuffering.value = player?.playbackState == Player.STATE_BUFFERING
+        }
+        return wasHolding
     }
 
     private fun releaseTorrentPreload(p: Player) {
@@ -2130,8 +2143,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 screenStarted.first { it }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                ((result as? PlayerManager.LazyResolution.Ready)?.torrent as? PlayerManager.TorrentExpansion.Local)
-                    ?.let { playerManager.closeLocalTorrent(it.hash) }
+                // A newer job for the same item uses the same torrent
+                val reopened = lazyResolveJob?.isCancelled == false && getPlayingItem()?.uuid == item.uuid
+                if (!reopened) {
+                    ((result as? PlayerManager.LazyResolution.Ready)?.torrent as? PlayerManager.TorrentExpansion.Local)
+                        ?.let { playerManager.closeLocalTorrent(it.hash) }
+                }
                 throw e
             }
             // The user moved to another item while this one was opening

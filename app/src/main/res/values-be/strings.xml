@@ -134,6 +134,10 @@
     <string name="decoder_only_device">Толькі дэкодэры прылады</string>
     <string name="pref_audio_decoder_sw_desc">Кодэкі FFmpeg: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Аўтаматычна адкрываць невялікае акно з відэа пры згортванні падчас прайгравання.</string>
+    <string name="pref_background_play">Прайграванне ў фоне</string>
+    <string name="pref_background_play_desc">Гук працягваецца, калі праграма згорнута або экран выключаны. Кіраванне — у апавяшчэнні і на экране блакіроўкі.</string>
+    <string name="media_seek_back">Назад на 15 секунд</string>
+    <string name="media_seek_forward">Наперад на 15 секунд</string>
     <string name="pref_downmix_config">Прэсэт мікшара</string>
     <string name="pref_downmix_config_desc">Гучнасць каналаў (фронт, цэнтр, тылы, бакавыя, сабвуфер): узмацненне голасу, начны рэжым або свой варыянт</string>
     <string name="pref_downmix_preset">Прэсет:</string>
@@ -200,6 +204,8 @@
     <string name="pref_remember_zoom_desc">Ужываць апошні выбраны рэжым маштабавання да ўсіх відэа</string>
     <string name="pref_show_clock">Гадзіннік і празрыстасць</string>
     <string name="pref_show_clock_desc">Можна ўключыць гадзіннік у правым верхнім куце і задаць яго празрыстасць</string>
+    <string name="pref_clock_battery">Зарад батарэі побач з гадзіннікам</string>
+    <string name="pref_clock_battery_desc">Паказваць зарад тэлефона побач з гадзіннікам у плэеры</string>
     <string name="pref_show_playlist_index">Нумар у плэйлісце</string>
     <string name="pref_show_playlist_index_desc">Паказваць парадкавы нумар паверх мініяцюры відэа</string>
     <string name="pref_swipe_horizontal">Гарызантальны свайп</string>
@@ -484,6 +490,10 @@
     <string name="home_history_all">Уся гісторыя (%1$d)</string>
     <string name="home_history_collapse">Згарнуць</string>
     <string name="home_history_remove">Выдаліць з гісторыі</string>
+    <string name="files_delete_title">Выдаліць «%1$s»?</string>
+    <string name="files_delete">Выдаліць назаўсёды</string>
+    <string name="files_delete_failed">Не ўдалося выдаліць файл</string>
+    <string name="files_delete_needs_access">Каб выдаляць файлы, дазвольце доступ да ўсіх файлаў</string>
     <string name="home_playlist_add">Дадаць плэйліст</string>
     <string name="home_playlist_add_desc">Спасылка на M3U, напрыклад IPTV. Доўгае націсканне — змяніць</string>
     <string name="home_playlist_edit">Плэйліст</string>

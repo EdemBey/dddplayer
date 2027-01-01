@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.opengl.GLSurfaceView
@@ -77,6 +76,7 @@ import top.rootu.dddplayer.ui.controller.PlayerTimerController
 import top.rootu.dddplayer.ui.controller.PlayerTouchHandler
 import top.rootu.dddplayer.ui.controller.PlayerUiController
 import top.rootu.dddplayer.utils.IntentUtils
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.utils.afr.AfrFormatItem
 import top.rootu.dddplayer.utils.afr.AutoFrameRateHelper
 import top.rootu.dddplayer.utils.afr.DisplayHolder
@@ -208,6 +208,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         // Устанавливаем видимость часов на основе настроек
         ui.updateClockTransparency(settingsRepo.getClockTransparency())
+        timerController.showBattery = !isTv() && settingsRepo.isClockBatteryEnabled()
         applyBufferDisplayMode(settingsRepo.getBufferDisplayMode())
 
         ui.onSeekTarget = { target ->
@@ -696,9 +697,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     /** Кнопка поворота экрана - только на сенсорных устройствах, не на ТВ. Режим живет до закрытия плеера. */
-    private fun isTv(): Boolean =
-        requireContext().packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+    private fun isTv(): Boolean = requireContext().isTv()
 
     private fun setupRotateButton() {
         ui.buttonRotate.isVisible = !isTv() && SettingsRepository.BUTTON_ROTATE !in hiddenControlButtons
@@ -2585,6 +2584,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
         // Обновляем видимость часов и стиль субтитров (на случай, если изменили в настройках)
         ui.updateClockTransparency(settingsRepo.getClockTransparency())
+        timerController.showBattery = !isTv() && settingsRepo.isClockBatteryEnabled()
         ui.applySubtitleStyle(settingsRepo.getSubtitleStyle())
         // Калибровка VR и анаглифа могла измениться в визарде
         viewModel.reloadCalibrationIfChanged()
@@ -2599,6 +2599,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     override fun onStart() {
         super.onStart()
         viewModel.screenStarted.value = true
+        viewModel.attachNotification()
         viewModel.resetAfrAudioRestart()
         // Resume playback only if it was playing before leaving the screen (or a new playlist).
         // Playback is paused in onStop rather than onPause so PiP keeps playing.
@@ -2630,8 +2631,12 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         viewModel.saveCurrentSettings()
     }
 
+    private fun shouldPlayInBackground(player: Player): Boolean =
+        // An empty player also has playWhenReady: a torrent that is still opening must not start behind another app
+        !isTv() && player.playWhenReady && player.mediaItemCount > 0 && (activity as? PlayerActivity)?.isLeavingApp == true &&
+            SettingsRepository.getInstance(requireContext().applicationContext).isBackgroundPlayEnabled()
+
     override fun onStop() {
-        viewModel.screenStarted.value = false
         inputHandler.cancelPendingSeek()
         viewModel.restSeekPreview()
         viewModel.pauseDirectAudioRecovery()
@@ -2639,8 +2644,18 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val pausedByAfr = afrPausedPlayback
         afrPausedPlayback = false
         afrResumeHandler.removeCallbacks(afrResumeRunnable)
-        viewModel.player?.let { player ->
-            viewModel.resumePlayWhenReady = player.playWhenReady || pausedByAfr
+        val preloading = viewModel.cancelTorrentPreload()
+        val player = viewModel.player
+        val playInBackground = player != null && shouldPlayInBackground(player)
+        // The next torrent of a playlist may start in the background only if playback goes on there
+        viewModel.screenStarted.value = playInBackground
+        // The paused GL screen takes no frames, and a full surface would stall playback in the background
+        if (!isTv() && viewModel.inputType.value != StereoInputType.NONE) player?.clearVideoSurface()
+        if (playInBackground) {
+            // Paused from the notification stays paused on return
+            viewModel.resumePlayWhenReady = false
+        } else if (player != null) {
+            viewModel.resumePlayWhenReady = player.playWhenReady || pausedByAfr || preloading
             player.pause()
             // Release the exclusive HDMI bitstream output while in background so another player
             // (e.g. launched from Lampa) does not hit an AudioTrack init error. Also stop if
@@ -2659,6 +2674,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     fun setPictureInPictureMode(enabled: Boolean) {
         inPictureInPicture = enabled
         if (_ui == null) return
+        // The window was closed, not expanded: the video must not go on in the background
+        if (!enabled && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.player?.let {
+                viewModel.resumePlayWhenReady = viewModel.resumePlayWhenReady || it.playWhenReady
+                it.pause()
+            }
+        }
         if (enabled) {
             dimJob?.cancel()
             inputHandler.onEnterPictureInPicture()

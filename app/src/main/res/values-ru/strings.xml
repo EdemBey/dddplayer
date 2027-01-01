@@ -146,6 +146,10 @@
     <string name="decoder_only_device">Только декодеры устройства</string>
     <string name="pref_audio_decoder_sw_desc">Кодеки FFmpeg: vorbis, opus, flac, alac, pcm_mulaw, pcm_alaw, mp3, amrnb, amrwb, aac, ac3, eac3, dca (DTS), mlp, truehd</string>
     <string name="pref_auto_pip_desc">Автоматически открывать небольшое окно с видео при сворачивании во время воспроизведения.</string>
+    <string name="pref_background_play">Воспроизведение в фоне</string>
+    <string name="pref_background_play_desc">Звук продолжается, когда приложение свернуто или экран выключен. Управление — в уведомлении и на экране блокировки.</string>
+    <string name="media_seek_back">Назад на 15 секунд</string>
+    <string name="media_seek_forward">Вперед на 15 секунд</string>
     <string name="pref_downmix_config">Пресет микшера</string>
     <string name="pref_downmix_config_desc">Громкость каналов (фронт, центр, тылы, боковые, сабвуфер): усиление голоса, ночной режим или свой вариант</string>
     <string name="pref_downmix_preset">Пресет:</string>
@@ -217,6 +221,8 @@
     <string name="pref_remember_zoom_desc">Применять последний выбранный режим масштабирования ко всем видео</string>
     <string name="pref_show_clock">Часы и их прозрачность</string>
     <string name="pref_show_clock_desc">Можно включить часы в правом верхнем углу и задать их прозрачность</string>
+    <string name="pref_clock_battery">Заряд батареи рядом с часами</string>
+    <string name="pref_clock_battery_desc">Показывать заряд телефона рядом с часами в плеере</string>
     <string name="pref_show_playlist_index">Номер в плейлисте</string>
     <string name="pref_show_playlist_index_desc">Отображать порядковый номер поверх миниатюры видео</string>
     <string name="pref_swipe_horizontal">Горизонтальный свайп</string>
@@ -515,6 +521,10 @@
     <string name="home_history_all">Вся история (%1$d)</string>
     <string name="home_history_collapse">Свернуть</string>
     <string name="home_history_remove">Удалить из истории</string>
+    <string name="files_delete_title">Удалить «%1$s»?</string>
+    <string name="files_delete">Удалить навсегда</string>
+    <string name="files_delete_failed">Не удалось удалить файл</string>
+    <string name="files_delete_needs_access">Чтобы удалять файлы, разрешите доступ ко всем файлам</string>
     <string name="home_playlist_add">Добавить плейлист</string>
     <string name="home_playlist_add_desc">Ссылка на M3U, например IPTV. Долгое нажатие — изменить</string>
     <string name="home_playlist_edit">Плейлист</string>
