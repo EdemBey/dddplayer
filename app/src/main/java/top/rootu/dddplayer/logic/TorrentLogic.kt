@@ -311,9 +311,9 @@ object TorrentLogic {
     fun waitSeconds(missingBytes: Long, speedBytesPerSec: Long): Long =
         if (missingBytes <= 0 || speedBytesPerSec <= 0) 0 else (missingBytes + speedBytesPerSec - 1) / speedBytesPerSec
 
-    /** Seconds left of the wait allowed by the setting ([limitSec], see [START_WAIT_OPTIONS]) after [heldMs] of it, rounded up; null - no limit. */
-    fun startWaitLeft(limitSec: Int, heldMs: Long): Long? =
-        if (limitSec == START_WAIT_SMOOTH) null else ((limitSec * 1000L - heldMs).coerceAtLeast(0) + 999) / 1000
+    /** Seconds left of the wait allowed by the setting ([limitSec], see [START_WAIT_OPTIONS]) after [waitedMs] of it, rounded up; null - no limit. */
+    fun startWaitLeft(limitSec: Int, waitedMs: Long): Long? =
+        if (limitSec == START_WAIT_SMOOTH) null else ((limitSec * 1000L - waitedMs).coerceAtLeast(0) + 999) / 1000
 
     /** Байт файла размером [size], соответствующий [positionMs] из [durationMs] (битрейт считаем ровным). */
     fun byteAt(positionMs: Long, durationMs: Long, size: Long): Long {
