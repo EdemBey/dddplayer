@@ -67,7 +67,7 @@ class TorBoxLogicTest {
                   "active": true,
                   "seeds": 5,
                   "peers": 12,
-                  "download_speed": 2048,
+                  "download_speed": 2500000,
                   "cached": false,
                   "updated_at": "2025-01-02T10:00:00Z",
                   "files": null
@@ -82,7 +82,7 @@ class TorBoxLogicTest {
         assertFalse(list[0].isReady)
         assertEquals(45, list[0].progressPercent)
         assertTrue(list[0].files.isEmpty())
-        assertEquals("45% 2.0 KB 5 12", list[0].downloadStats("%1\$d%% %2\$s %3\$d %4\$d", listOf("B", "KB", "MB", "GB")))
+        assertEquals("45% 20.0 5 12", list[0].downloadStats("%1\$d%% %2\$s %3\$d %4\$d"))
 
         assertEquals(10, list[1].id)
         assertEquals("aabbcc", list[1].hash)

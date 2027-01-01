@@ -621,7 +621,7 @@
         android:textSize="16sp"
         android:visibility="gone"
         tools:visibility="visible"
-        tools:text="↓ 1.2 MB/s · 84.0 KB of 22.7 GB · peers: 1" />
+        tools:text="↓ 9.6 Mbps · 84.0 KB of 22.7 GB · peers: 1" />
 
     <!-- Сколько ждать предзагрузку торрента и как начать сразу (нажатие тоже запускает) -->
     <TextView

@@ -345,6 +345,15 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun maxPeersLabel(count: Int): String =
         if (count == TorrentLogic.AUTO_MAX_PEERS) getString(R.string.buffer_size_auto) else count.toString()
 
+    private fun startWaitLabel(seconds: Int): String = when (seconds) {
+        TorrentLogic.START_WAIT_SMOOTH -> getString(R.string.torrent_start_wait_smooth)
+        0 -> getString(R.string.torrent_start_wait_none)
+        else -> getString(
+            R.string.torrent_start_wait_limit,
+            if (seconds < 60) getString(R.string.torrent_wait_seconds, seconds) else getString(R.string.torrent_wait_minutes, seconds / 60)
+        )
+    }
+
     /** Телефон в портрете: список на всю ширину, поля 16dp; настройки категории открываются поверх списка. */
     private fun setupNarrowLayout(detail: Boolean) {
         val dp = resources.displayMetrics.density
@@ -1151,6 +1160,12 @@ class GlobalSettingsActivity : AppCompatActivity() {
                 settingsViewModel.setTorrentMaxPeers(options[it])
             }
         }
+        findViewById<View>(R.id.item_torrent_start_wait).setOnClickListener {
+            val options = TorrentLogic.START_WAIT_OPTIONS
+            showSingleChoiceDialog(getString(R.string.pref_torrent_start_wait), options.map(::startWaitLabel), options.indexOf(settingsViewModel.torrentStartWait.value)) {
+                settingsViewModel.setTorrentStartWait(options[it])
+            }
+        }
 
         // Languages
         itemAudioLang.setOnClickListener {
@@ -1455,6 +1470,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
 
         settingsViewModel.torrentMaxPeers.observe(this) { findViewById<TextView>(R.id.text_torrent_max_peers_value).text = maxPeersLabel(it) }
+        settingsViewModel.torrentStartWait.observe(this) { findViewById<TextView>(R.id.text_torrent_start_wait_value).text = startWaitLabel(it) }
 
         updateViewModel.updateInfo.observe(this) { updateUpdateUI() }
         updateViewModel.isCheckingUpdates.observe(this) { checking ->

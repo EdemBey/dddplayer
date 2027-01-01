@@ -500,6 +500,10 @@ class SettingsRepository private constructor(context: Context) {
     fun getTorrentMaxPeers(): Int = prefs.getInt("torrent_max_peers", TorrentLogic.DEFAULT_MAX_PEERS).takeIf { it in TorrentLogic.MAX_PEERS_OPTIONS } ?: TorrentLogic.DEFAULT_MAX_PEERS
     fun setTorrentMaxPeers(count: Int) = prefs.edit { putInt("torrent_max_peers", count) }
 
+    // See TorrentLogic.START_WAIT_OPTIONS
+    fun getTorrentStartWait(): Int = prefs.getInt("torrent_start_wait", TorrentLogic.START_WAIT_SMOOTH).takeIf { it in TorrentLogic.START_WAIT_OPTIONS } ?: TorrentLogic.START_WAIT_SMOOTH
+    fun setTorrentStartWait(seconds: Int) = prefs.edit { putInt("torrent_start_wait", seconds) }
+
     // --- UI Settings ---
     fun getPauseDimLevel(): Int = prefs.getInt("pause_dim_level", 60)
     fun setPauseDimLevel(level: Int) = prefs.edit { putInt("pause_dim_level", level) }

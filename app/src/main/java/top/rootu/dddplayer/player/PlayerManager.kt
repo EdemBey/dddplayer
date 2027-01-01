@@ -1641,10 +1641,7 @@ class PlayerManager(
                 if (downloading) idlePolls = 0 else if (++idlePolls > TORBOX_MAX_IDLE_POLLS) break
                 onStatus?.invoke(
                     if (torrent != null && downloading) {
-                        "TorBox: " + torrent.downloadStats(
-                            appContext.getString(R.string.torbox_download_stats),
-                            appContext.resources.getStringArray(R.array.file_size_units).toList()
-                        )
+                        "TorBox: " + torrent.downloadStats(appContext.getString(R.string.torbox_download_stats))
                     } else {
                         appContext.getString(R.string.torbox_status_preparing)
                     }

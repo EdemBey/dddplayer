@@ -17,6 +17,9 @@ object TorrentLogic {
     /** [TorrentPeerTuner] chooses. */
     const val AUTO_MAX_PEERS = 0
     val MAX_PEERS_OPTIONS = listOf(AUTO_MAX_PEERS, 30, DEFAULT_MAX_PEERS, 100, 200)
+    // How many seconds the start may be held back: until the rest plays without stops, a limited time or not at all
+    const val START_WAIT_SMOOTH = -1
+    val START_WAIT_OPTIONS = listOf(START_WAIT_SMOOTH, 0, 10, 20, 30, 60, 120, 300)
 
     // The smallest window while the player waits (like TorrServer's readahead)
     private const val READAHEAD_BYTES = 16L * 1024 * 1024
@@ -228,11 +231,11 @@ object TorrentLogic {
     fun readaheadPieces(pieceLength: Int): Int =
         (READAHEAD_BYTES / pieceLength).toInt().coerceIn(MIN_READAHEAD_PIECES, MAX_READAHEAD_PIECES)
 
-    /** Строка состояния раздачи: шаблон из ресурсов (скорость, скачано, размер, пиры), единицы размера из ресурсов. */
+    /** Torrent status line: the template (speed in Mbit/s, downloaded, size, peers) and the size units come from the resources. [rate] is in bytes/s. */
     fun formatStats(template: String, units: List<String>, rate: Long, done: Long, size: Long, peers: Int): String =
         String.format(
             template,
-            FileBrowserLogic.formatSize(rate, units), FileBrowserLogic.formatSize(done, units),
+            StreamRates.megabits(rate * 8), FileBrowserLogic.formatSize(done, units),
             FileBrowserLogic.formatSize(size, units), peers
         )
 
@@ -307,6 +310,10 @@ object TorrentLogic {
     /** Секунд до конца предзагрузки: [missingBytes] при скорости [speedBytesPerSec] (с округлением вверх); 0 - неизвестно. */
     fun waitSeconds(missingBytes: Long, speedBytesPerSec: Long): Long =
         if (missingBytes <= 0 || speedBytesPerSec <= 0) 0 else (missingBytes + speedBytesPerSec - 1) / speedBytesPerSec
+
+    /** Seconds left of the wait allowed by the setting ([limitSec], see [START_WAIT_OPTIONS]) after [waitedMs] of it, rounded up; null - no limit. */
+    fun startWaitLeft(limitSec: Int, waitedMs: Long): Long? =
+        if (limitSec == START_WAIT_SMOOTH) null else ((limitSec * 1000L - waitedMs).coerceAtLeast(0) + 999) / 1000
 
     /** Байт файла размером [size], соответствующий [positionMs] из [durationMs] (битрейт считаем ровным). */
     fun byteAt(positionMs: Long, durationMs: Long, size: Long): Long {

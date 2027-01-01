@@ -303,6 +303,19 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `a torrent waits for smooth playback by default`() {
+        val repo = repo()
+        assertEquals(TorrentLogic.START_WAIT_SMOOTH, repo.getTorrentStartWait())
+        for (option in TorrentLogic.START_WAIT_OPTIONS) {
+            repo.setTorrentStartWait(option)
+            assertEquals(option, repo.getTorrentStartWait())
+        }
+        // Not one of the options
+        repo.setTorrentStartWait(7)
+        assertEquals(TorrentLogic.START_WAIT_SMOOTH, repo.getTorrentStartWait())
+    }
+
+    @Test
     fun `limit of torrent peers`() {
         val repo = repo()
         assertEquals(60, repo.getTorrentMaxPeers())

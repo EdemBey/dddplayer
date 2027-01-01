@@ -1118,7 +1118,7 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun torBoxTorrentDetails(torrent: TorBoxTorrent): String {
         val parts = mutableListOf<String>()
         if (!torrent.isReady) {
-            parts.add(torrent.downloadStats(getString(R.string.torbox_download_stats), sizeUnits))
+            parts.add(torrent.downloadStats(getString(R.string.torbox_download_stats)))
             if (torrent.downloadState.isNotBlank()) parts.add(torrent.downloadState)
         }
         if (torrent.size > 0) {

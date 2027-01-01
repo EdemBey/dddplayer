@@ -64,8 +64,8 @@ class TorrentLogicTest {
     fun `stats line`() {
         val units = listOf("B", "KB", "MB", "GB", "TB")
         assertEquals(
-            "↓ 1.5 MB/s · 84.0 KB of 22.7 GB · peers: 3",
-            TorrentLogic.formatStats("↓ %1\$s/s · %2\$s of %3\$s · peers: %4\$d", units, 1572864, 86016, 24382322105, 3)
+            "↓ 12.6 Mbps · 84.0 KB of 22.7 GB · peers: 3",
+            TorrentLogic.formatStats("↓ %1\$s Mbps · %2\$s of %3\$s · peers: %4\$d", units, 1572864, 86016, 24382322105, 3)
         )
     }
 
@@ -188,6 +188,16 @@ class TorrentLogicTest {
         assertEquals(2L, TorrentLogic.waitSeconds(1001, 1000))
         assertEquals(0L, TorrentLogic.waitSeconds(1000, 0))
         assertEquals(0L, TorrentLogic.waitSeconds(0, 1000))
+    }
+
+    @Test
+    fun `wait before the start is limited by the setting`() {
+        assertNull(TorrentLogic.startWaitLeft(TorrentLogic.START_WAIT_SMOOTH, 600_000))
+        assertEquals(0L, TorrentLogic.startWaitLeft(0, 0))
+        assertEquals(20L, TorrentLogic.startWaitLeft(20, 0))
+        assertEquals(1L, TorrentLogic.startWaitLeft(20, 19_500))
+        assertEquals(0L, TorrentLogic.startWaitLeft(20, 20_000))
+        assertEquals(0L, TorrentLogic.startWaitLeft(20, 25_000))
     }
 
     private val m1 = "magnet:?xt=urn:btih:AAA&dn=S01E01.mkv&tr=udp%3A%2F%2Fx&so=0"

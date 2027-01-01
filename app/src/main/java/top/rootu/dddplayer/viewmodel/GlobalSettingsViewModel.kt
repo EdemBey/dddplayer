@@ -249,6 +249,14 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
         _torrentMaxPeers.value = count
     }
 
+    private val _torrentStartWait = MutableLiveData(repository.getTorrentStartWait())
+    val torrentStartWait: LiveData<Int> = _torrentStartWait
+
+    fun setTorrentStartWait(seconds: Int) {
+        repository.setTorrentStartWait(seconds)
+        _torrentStartWait.value = seconds
+    }
+
     // --- TorBox Settings ---
     private val _torBoxApiKey = MutableLiveData(repository.getTorBoxApiKey())
     val torBoxApiKey: LiveData<String> = _torBoxApiKey

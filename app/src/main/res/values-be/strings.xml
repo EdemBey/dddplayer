@@ -278,7 +278,7 @@
     <string name="buffer_size_mb">%d МБ</string>
     <string name="buffer_percentage">Буфер: %d%%</string>
     <!-- Торрент: скорость, скачано, размер файла, пиры -->
-    <string name="torrent_stats">↓ %1$s/с · %2$s з %3$s · піры: %4$d</string>
+    <string name="torrent_stats">↓ %1$s Мбіт/с · %2$s з %3$s · піры: %4$d</string>
     <string name="select_group">Выберыце групу</string>
     <string name="group_all">Усе</string>
 
@@ -678,6 +678,7 @@
     <string name="pref_portrait_buttons_desc">Кнопкі побач з прайграваннем у вертыкалі на тэлефоне; астатняе — у меню ⚙</string>
     <string name="torrent_engine_failed">Торэнты не працуюць на гэтай прыладзе: торэнт-рухавік не загрузіўся.</string>
     <string name="torrent_wait">Да плаўнага прагляду ~%1$s</string>
+    <string name="torrent_wait_limited">Пачнецца праз ~%1$s</string>
     <string name="torrent_wait_minutes">%1$d хв</string>
     <string name="torrent_wait_seconds">%1$d с</string>
     <string name="torrent_wait_start_tv">OK — пачаць зараз</string>
@@ -712,6 +713,11 @@
     <string name="torbox_state_off">Выкл</string>
     <string name="pref_torrent_max_peers">Торэнты: максімум піраў</string>
     <string name="pref_torrent_max_peers_desc">Да колькіх піраў падключаецца адна раздача. Больш не заўсёды хутчэй: павольныя піры трымаюць часткі, якіх чакае плэер. На слабай прыладзе паспрабуйце менш. «Аўта» пачынае з 60 і дадае яшчэ, пакуль хуткасці не хапае на фільм і гэта дапамагае. Дзейнічае з наступнай адкрытай раздачы</string>
+    <string name="pref_torrent_start_wait">Торэнты: чаканне перад стартам</string>
+    <string name="pref_torrent_start_wait_desc">Хуткасць раздачы параўноўваецца з бітрэйтам фільма. «Да плаўнага прагляду» чакае, пакуль астатняе не зможа ісці без спынення: на павольнай раздачы або цяжкім фільме гэта могуць быць хвіліны. Інакш фільм пачнецца раней, але можа спыняцца на падгрузку</string>
+    <string name="torrent_start_wait_smooth">Да плаўнага прагляду</string>
+    <string name="torrent_start_wait_limit">Не даўжэй за %1$s</string>
+    <string name="torrent_start_wait_none">Не чакаць</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Падключыце акаўнт TorBox для прагляду воблачных торэнтаў</string>
     <string name="pref_torbox_open_torrents">Адкрываць торэнты праз TorBox</string>
@@ -723,7 +729,7 @@
     <string name="torbox_status_connecting">TorBox: падключэнне…</string>
     <string name="torbox_status_adding">TorBox: даданне раздачы…</string>
     <string name="torbox_status_preparing">TorBox: падрыхтоўка файлаў…</string>
-    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/с · сіды: %3$d · піры: %4$d</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s Мбіт/с · сіды: %3$d · піры: %4$d</string>
     <string name="torbox_skip_tv">OK — запусціць без TorBox</string>
     <string name="torbox_skip_touch">Націсніце, каб запусціць без TorBox</string>
     <string name="quality_auto">Аўта</string>

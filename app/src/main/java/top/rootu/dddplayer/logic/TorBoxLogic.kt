@@ -66,9 +66,9 @@ data class TorBoxTorrent(
 
     fun playableFiles(): List<TorBoxFile> = TorBoxLogic.playableFiles(files)
 
-    /** Percent, speed, seeds and peers: [template] and size [units] come from the resources. */
-    fun downloadStats(template: String, units: List<String>): String =
-        String.format(template, progressPercent, FileBrowserLogic.formatSize(downloadSpeed, units), seeds, peers)
+    /** Percent, speed in Mbit/s, seeds and peers: [template] comes from the resources. */
+    fun downloadStats(template: String): String =
+        String.format(template, progressPercent, StreamRates.megabits(downloadSpeed * 8), seeds, peers)
 }
 
 /** Parsed reference from a `torbox://<torrentId>/<fileId>/<name>` URI. */

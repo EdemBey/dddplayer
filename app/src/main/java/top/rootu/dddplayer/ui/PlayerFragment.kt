@@ -463,7 +463,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 sec != null -> {
                     val time = if (sec < 60) getString(R.string.torrent_wait_seconds, sec)
                     else getString(R.string.torrent_wait_minutes, (sec + 59) / 60)
-                    getString(R.string.torrent_wait, time) + "\n" +
+                    // With a limited wait the start does not mean that the rest will play without stops
+                    val isLimited = SettingsRepository.getInstance(requireContext().applicationContext).getTorrentStartWait() != TorrentLogic.START_WAIT_SMOOTH
+                    getString(if (isLimited) R.string.torrent_wait_limited else R.string.torrent_wait, time) + "\n" +
                         getString(if (isTv()) R.string.torrent_wait_start_tv else R.string.torrent_wait_start_touch)
                 }
                 viewModel.torBoxStatus.value != null ->

@@ -285,7 +285,7 @@
     <string name="buffer_size_mb">%d MB</string>
     <string name="buffer_percentage">缓冲: %d%%</string>
     <!-- Торрент: скорость, скачано, размер файла, пиры -->
-    <string name="torrent_stats">↓ %1$s/秒 · %2$s / %3$s · 节点: %4$d</string>
+    <string name="torrent_stats">↓ %1$s Mbps · %2$s / %3$s · 节点: %4$d</string>
     <string name="select_group">选择分组</string>
     <string name="group_all">全部</string>
 
@@ -692,6 +692,7 @@
     <string name="pref_portrait_buttons_desc">手机竖屏时显示在播放控制旁的按钮;其余在 ⚙ 菜单中</string>
     <string name="torrent_engine_failed">此设备无法使用种子：种子引擎加载失败。</string>
     <string name="torrent_wait">距离流畅播放约 %1$s</string>
+    <string name="torrent_wait_limited">约 %1$s后开始</string>
     <string name="torrent_wait_minutes">%1$d 分钟</string>
     <string name="torrent_wait_seconds">%1$d 秒</string>
     <string name="torrent_wait_start_tv">OK：立即开始</string>
@@ -726,6 +727,11 @@
     <string name="torbox_state_off">关</string>
     <string name="pref_torrent_max_peers">种子：最大节点数</string>
     <string name="pref_torrent_max_peers_desc">单个种子连接的节点数量。并非越多越快：慢速节点会占用播放器正在等待的数据块。性能较弱的设备可尝试减少。“自动”从 60 开始，仅在速度不足以播放影片且增加节点有效时才继续增加。对下一个打开的种子生效</string>
+    <string name="pref_torrent_start_wait">种子：开始前等待</string>
+    <string name="pref_torrent_start_wait_desc">将种子速度与影片码率进行比较。“直到可流畅播放”会一直等待，直到剩余部分能够不中断播放：种子较慢或影片码率较高时可能需要几分钟。其他选项会更早开始，但播放中可能停下来加载</string>
+    <string name="torrent_start_wait_smooth">直到可流畅播放</string>
+    <string name="torrent_start_wait_limit">最多等待 %1$s</string>
+    <string name="torrent_start_wait_none">不等待</string>
     <string name="pref_torbox_api_key">TorBox API 密钥</string>
     <string name="pref_torbox_api_key_desc">连接您的 TorBox 账户以播放云端种子</string>
     <string name="pref_torbox_open_torrents">通过 TorBox 打开种子</string>
@@ -737,7 +743,7 @@
     <string name="torbox_status_connecting">TorBox：正在连接…</string>
     <string name="torbox_status_adding">TorBox：正在添加种子…</string>
     <string name="torbox_status_preparing">TorBox：正在准备文件…</string>
-    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/秒 · 做种: %3$d · 节点: %4$d</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s Mbps · 做种: %3$d · 节点: %4$d</string>
     <string name="torbox_skip_tv">OK：不使用 TorBox 直接播放</string>
     <string name="torbox_skip_touch">点按此处，不使用 TorBox 直接播放</string>
     <string name="quality_auto">自动</string>

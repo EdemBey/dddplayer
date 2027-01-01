@@ -10,7 +10,8 @@ object OpenSourceLicenses {
     data class Component(val name: String, val license: String, val url: String, val parts: String? = null)
 
     val components = listOf(
-        Component("DDD Video Player", "GPL-3.0", "https://github.com/usmanec/dddplayer"),
+        Component("DDD Player Plus", "GPL-3.0", "https://github.com/EdemBey/dddplayer", "this app, by EdemBey"),
+        Component("DDD Video Player", "GPL-3.0", "https://github.com/usmanec/dddplayer", "the original player by usmanec"),
         Component(
             "AndroidX Media3", "Apache-2.0", "https://github.com/androidx/media",
             "ExoPlayer, HLS, DASH, SmoothStreaming, RTSP, OkHttp DataSource, UI, Session, decoder_ffmpeg, decoder_av1, modified AviExtractor and PsExtractor"
@@ -48,6 +49,7 @@ object OpenSourceLicenses {
         Component(
             "Plezy", "GPL-3.0", "https://github.com/edde746/plezy",
             "IEC 61937 packers (DTS-HD, TrueHD/MAT), Dolby Vision P7 conversion track output"
-        )
+        ),
+        Component("SmartTube", "MIT", "https://github.com/yuliskov/SmartTube/pull/6715", "MusicCoverView (cover screen of a track), by EdemBey")
     )
 }
