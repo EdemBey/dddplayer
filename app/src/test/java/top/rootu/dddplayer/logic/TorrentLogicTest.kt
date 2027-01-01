@@ -301,4 +301,20 @@ class TorrentLogicTest {
         // One burst is not a speed yet
         assertEquals(500_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 1500))
     }
+
+    @Test
+    fun `a block in the middle of a piece waits for its turn`() {
+        val blocks = java.util.BitSet()
+        assertEquals(0, TorrentLogic.blocksInLine(blocks, 500, 16))
+        blocks.set(0, 400)
+        assertEquals(400, TorrentLogic.blocksInLine(blocks, 500, 16))
+        // Its turn has come
+        blocks.set(0, 485)
+        assertNull(TorrentLogic.blocksInLine(blocks, 500, 16))
+        // The others go after it already
+        blocks.clear()
+        blocks.set(501, 517)
+        assertNull(TorrentLogic.blocksInLine(blocks, 500, 16))
+        assertNull(TorrentLogic.blocksInLine(java.util.BitSet(), 15, 16))
+    }
 }
