@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import top.rootu.dddplayer.utils.isTv
 import top.rootu.dddplayer.logic.RemoteKeyLogic
 import top.rootu.dddplayer.logic.SeekPreviewLogic
 import top.rootu.dddplayer.logic.AnaglyphLogic
@@ -43,6 +44,8 @@ class SettingsRepository private constructor(context: Context) {
     // TorBox API key — excluded from cloud backup and device transfer (res/xml/backup_rules*.xml)
     private val torBoxPrefs: SharedPreferences =
         context.getSharedPreferences(TORBOX_PREFS, Context.MODE_PRIVATE)
+
+    private val isTv = context.isTv()
 
     init {
         // До любого чтения или сброса настроек: сброс иначе сотрет серверы, еще лежащие в global_prefs
@@ -128,18 +131,20 @@ class SettingsRepository private constructor(context: Context) {
         const val BUTTON_CHAPTER_NEXT = "chapter_next"
         const val BUTTON_ROTATE = "rotate"
         const val BUTTON_PLAYLIST = "playlist"
+        const val BUTTON_BACKGROUND = "background"
         val HIDEABLE_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
-            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_CHAPTER_PREV, BUTTON_CHAPTER_NEXT, BUTTON_ROTATE
+            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_CHAPTER_PREV, BUTTON_CHAPTER_NEXT, BUTTON_ROTATE,
+            BUTTON_BACKGROUND
         )
         // Кнопки, которые можно поставить в ряд воспроизведения в вертикали на телефоне
         val PORTRAIT_BUTTONS = listOf(
             BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
-            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE, BUTTON_PLAYLIST
+            BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE, BUTTON_BACKGROUND, BUTTON_PLAYLIST
         )
         // Кнопки правого блока, которые можно переставлять (шестеренка всегда последняя); по умолчанию порядок разметки
         val ORDERABLE_BUTTONS = listOf(
-            BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
+            BUTTON_BACKGROUND, BUTTON_SPEED, BUTTON_RESIZE, BUTTON_PIP, BUTTON_QUALITY,
             BUTTON_PLAYLIST, BUTTON_AUDIO, BUTTON_SUBTITLES, BUTTON_ROTATE
         )
 
@@ -1108,7 +1113,7 @@ class SettingsRepository private constructor(context: Context) {
     fun setHorizontalSwipeAction(action: Int) = prefs.edit { putInt("horizontal_swipe_action", action) }
 
     // Кнопка выхода (стрелка) в инфопанели для сенсорных экранов
-    fun isBackButtonEnabled(): Boolean = prefs.getBoolean("show_back_button", false)
+    fun isBackButtonEnabled(): Boolean = prefs.getBoolean("show_back_button", !isTv)
 
     // Горизонтальный свайп не начинается в зоне системного жеста "Назад" (по умолчанию включено)
     fun isSwipeEdgeExclusionEnabled(): Boolean = prefs.getBoolean("swipe_edge_exclusion", true)
@@ -1122,13 +1127,16 @@ class SettingsRepository private constructor(context: Context) {
 
     // Порядок кнопок правого блока слева направо (не влезающие на экран прячутся слева)
     fun getControlButtonsOrder(): List<String> = ControlsRowLogic.ordered(
-        prefs.getString("control_buttons_order", null)?.split(',').orEmpty(), ORDERABLE_BUTTONS
+        prefs.getString("control_buttons_order", null)?.split(',').orEmpty()
+            // Newer than the saved order. First, so it is the one that gives way on a narrow screen
+            .let { if (it.isEmpty() || BUTTON_BACKGROUND in it) it else listOf(BUTTON_BACKGROUND) + it },
+        ORDERABLE_BUTTONS
     )
     fun setControlButtonsOrder(order: List<String>) = prefs.edit { putString("control_buttons_order", order.joinToString(",")) }
 
-    // Кнопки в ряду воспроизведения в вертикали (шестеренка там всегда); по умолчанию только поворот
+    // Кнопки в ряду воспроизведения в вертикали (шестеренка там всегда); по умолчанию поворот и воспроизведение в фоне
     fun getPortraitControlButtons(): Set<String> =
-        prefs.getStringSet("portrait_control_buttons", null)?.toSet() ?: setOf(BUTTON_ROTATE)
+        prefs.getStringSet("portrait_control_buttons", null)?.toSet() ?: setOf(BUTTON_ROTATE, BUTTON_BACKGROUND)
     fun setPortraitControlButtons(buttons: Set<String>) = prefs.edit { putStringSet("portrait_control_buttons", buttons) }
 
     // Прозрачность часов (CLOCK_OFF или 0..80 %).

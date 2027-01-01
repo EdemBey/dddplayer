@@ -54,7 +54,9 @@ object IntentUtils {
         return HistorySource(kind, source, intent.getStringExtra(EXTRA_HISTORY_NAME).orEmpty())
     }
 
-    fun isForceM3u(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_FORCE_M3U, false)
+    // Other apps open playlists as audio, and a content:// link has no .m3u at the end
+    fun isForceM3u(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_FORCE_M3U, false) ||
+        intent.type?.lowercase() in setOf("audio/x-mpegurl", "audio/mpegurl")
 
     fun startUri(intent: Intent): String? = intent.getStringExtra(EXTRA_START_URI)
 

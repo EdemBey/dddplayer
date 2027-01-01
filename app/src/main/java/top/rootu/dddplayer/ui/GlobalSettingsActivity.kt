@@ -1046,7 +1046,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
             settingsViewModel.toggleBackButton(!switchBackButton.isChecked)
         }
         itemControlButtons.setOnClickListener {
-            val keys = SettingsRepository.HIDEABLE_BUTTONS
+            val keys = hideableButtons()
             val hidden = settingsViewModel.hiddenControlButtons.value ?: emptySet()
             val checked = BooleanArray(keys.size) { keys[it] !in hidden }
             ChoiceDialog.showMulti(this, getString(R.string.pref_control_buttons), keys.map { getControlButtonLabel(it) }, checked) { visible ->
@@ -1056,7 +1056,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.item_buttons_order).setOnClickListener {
             val repo = SettingsRepository.getInstance(applicationContext)
-            val keys = repo.getControlButtonsOrder()
+            val keys = repo.getControlButtonsOrder().filter { it != SettingsRepository.BUTTON_BACKGROUND || !isTv() }
             ChoiceDialog.showReorder(this, getString(R.string.pref_buttons_order), keys, keys.associateWith { getControlButtonLabel(it) }) {
                 repo.setControlButtonsOrder(it)
             }
@@ -1389,8 +1389,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         settingsViewModel.isSwipeEdgeExclusionEnabled.observe(this) { switchSwipeEdge.isChecked = it }
         settingsViewModel.isBackButtonEnabled.observe(this) { switchBackButton.isChecked = it }
         settingsViewModel.hiddenControlButtons.observe(this) { hidden ->
-            val total = SettingsRepository.HIDEABLE_BUTTONS.size
-            val visible = SettingsRepository.HIDEABLE_BUTTONS.count { it !in hidden }
+            val total = hideableButtons().size
+            val visible = hideableButtons().count { it !in hidden }
             textControlButtonsValue.text = getString(R.string.pref_control_buttons_value, visible, total)
         }
 
@@ -1613,6 +1613,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
     )
 
+    private fun hideableButtons(): List<String> =
+        SettingsRepository.HIDEABLE_BUTTONS.filter { it != SettingsRepository.BUTTON_BACKGROUND || !isTv() }
+
     private fun getControlButtonLabel(key: String): String = when (key) {
         SettingsRepository.BUTTON_SPEED -> getString(R.string.playback_speed)
         SettingsRepository.BUTTON_RESIZE -> getString(R.string.playback_zoom)
@@ -1624,6 +1627,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         SettingsRepository.BUTTON_CHAPTER_NEXT -> getString(R.string.chapter_next)
         SettingsRepository.BUTTON_ROTATE -> getString(R.string.rotate_screen)
         SettingsRepository.BUTTON_PLAYLIST -> getString(R.string.playlist)
+        SettingsRepository.BUTTON_BACKGROUND -> getString(R.string.pref_background_play)
         else -> key
     }
 

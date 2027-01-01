@@ -136,6 +136,10 @@
     <string name="pref_auto_pip_desc">Аўтаматычна адкрываць невялікае акно з відэа пры згортванні падчас прайгравання.</string>
     <string name="pref_background_play">Прайграванне ў фоне</string>
     <string name="pref_background_play_desc">Гук працягваецца, калі праграма згорнута або экран выключаны. Кіраванне — у апавяшчэнні і на экране блакіроўкі.</string>
+    <string name="menu_home_screen">На галоўны экран</string>
+    <string name="menu_exit_player">Выйсці з плэера</string>
+    <string name="background_play_on">Гук працягнецца ў фоне</string>
+    <string name="background_play_off">У фоне будзе паўза</string>
     <string name="media_seek_back">Назад на 15 секунд</string>
     <string name="media_seek_forward">Наперад на 15 секунд</string>
     <string name="pref_downmix_config">Прэсэт мікшара</string>
@@ -480,10 +484,10 @@
     <string name="wizard_param_ghost">Падаўленне двоення</string>
     <string name="files_title">Файлы</string>
     <string name="files_internal_storage">Унутраная памяць</string>
-    <string name="files_empty">Тут няма відэа</string>
+    <string name="files_empty">Тут няма відэа і музыкі</string>
     <string name="files_no_access">Няма доступу да гэтай папкі</string>
     <string name="files_all_access_title">Доступ да ўсіх файлаў</string>
-    <string name="files_all_access_desc">Патрэбны, каб бачыць субцітры побач з відэа (Android 11+)</string>
+    <string name="files_all_access_desc">Патрэбны, каб бачыць субцітры і музыку (Android 11+)</string>
     <string name="files_all_access_unavailable">На гэтай прыладзе няма экрана для выдачы доступу да ўсіх файлаў</string>
     <string name="files_permission_denied">Без доступу да сховішча файлы не бачныя</string>
     <string name="files_folder">Папка</string>
