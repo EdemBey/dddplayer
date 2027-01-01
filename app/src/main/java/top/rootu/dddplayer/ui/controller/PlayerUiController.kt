@@ -39,6 +39,7 @@ import top.rootu.dddplayer.ui.SubtitleStyleOptions
 import top.rootu.dddplayer.ui.adapter.OptionsAdapter
 import top.rootu.dddplayer.ui.adapter.PlaylistAdapter
 import top.rootu.dddplayer.ui.view.ChapterSeekBar
+import top.rootu.dddplayer.ui.view.MusicCoverView
 import top.rootu.dddplayer.ui.view.SeekPreviewStrip
 import top.rootu.dddplayer.player.SeekPreview
 import top.rootu.dddplayer.ui.view.ChapterProgressBar
@@ -59,6 +60,7 @@ class PlayerUiController(private val rootView: View) {
     val glSurfaceView: StereoGLSurfaceView = rootView.findViewById(R.id.gl_surface_view)
 
     // Views
+    val musicCover: MusicCoverView = rootView.findViewById(R.id.music_cover)
     val dimOverlay: View = rootView.findViewById(R.id.dim_overlay)
     val touchZoneTop: View = rootView.findViewById(R.id.touch_zone_top)
     val subtitleView: SubtitleView = rootView.findViewById(R.id.subtitle_view)
@@ -113,6 +115,7 @@ class PlayerUiController(private val rootView: View) {
     val buttonAudio: ImageButton = controlsView.findViewById(R.id.button_audio)
     val buttonSubs: ImageButton = controlsView.findViewById(R.id.button_subs)
     val buttonSettings: ImageButton = controlsView.findViewById(R.id.button_settings)
+    val buttonBackground: ImageButton = controlsView.findViewById(R.id.button_background)
     val buttonRotate: ImageButton = controlsView.findViewById(R.id.button_rotate)
 
     // Settings Panel

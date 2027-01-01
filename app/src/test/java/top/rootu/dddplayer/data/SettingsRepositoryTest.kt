@@ -630,4 +630,14 @@ class SettingsRepositoryTest {
         assertFalse(repo.tellUpdateOnce("v1.17.0"))
         assertTrue(repo.tellUpdateOnce("v1.18.0"))
     }
+
+    @Test
+    fun `the background button comes first in an order saved before it, and stays where the user puts it`() {
+        val repo = repo()
+        val old = listOf("audio", "speed", "resize", "pip", "quality", "playlist", "subtitles", "rotate")
+        repo.setControlButtonsOrder(old)
+        assertEquals(listOf("background") + old, repo.getControlButtonsOrder())
+        repo.setControlButtonsOrder(old + "background")
+        assertEquals(old + "background", repo.getControlButtonsOrder())
+    }
 }

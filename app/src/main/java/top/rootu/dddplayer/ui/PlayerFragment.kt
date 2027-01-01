@@ -252,6 +252,14 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 } else null
                 (insets?.left ?: 0) to (insets?.right ?: 0)
             },
+            viewHeight = { touchArea.height },
+            // The edges are wanted by the system: a swipe from there opens the shade or leaves the app
+            homeGestureEdges = {
+                val insets = ViewCompat.getRootWindowInsets(touchArea)
+                    ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemGestures())
+                val min = (32 * resources.displayMetrics.density).roundToInt()
+                maxOf(insets?.top ?: 0, min) to maxOf(insets?.bottom ?: 0, min)
+            },
             onSingleTap = {
                 // Логика одиночного тапа (показать/скрыть контролы)
                 if (settingsViewModel.isSettingsPanelVisible.value == true) {
@@ -727,6 +735,21 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
 
+    private fun toggleBackgroundPlay() {
+        val repo = SettingsRepository.getInstance(requireContext().applicationContext)
+        val enabled = !repo.isBackgroundPlayEnabled()
+        repo.setBackgroundPlayEnabled(enabled)
+        updateBackgroundButton()
+        timerController.resetControlsTimer()
+        Toast.makeText(requireContext(), if (enabled) R.string.background_play_on else R.string.background_play_off, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateBackgroundButton() {
+        val enabled = SettingsRepository.getInstance(requireContext().applicationContext).isBackgroundPlayEnabled()
+        ui.buttonBackground.alpha = if (enabled) 1f else 0.4f
+        ViewCompat.setStateDescription(ui.buttonBackground, getString(if (enabled) R.string.torbox_state_on else R.string.torbox_state_off))
+    }
+
     private fun updateRotateIcon() {
         val locked = OrientationLogic.isLocked(requireActivity().requestedOrientation)
         ui.buttonRotate.setImageResource(if (locked) R.drawable.ic_screen_lock_rotation else R.drawable.ic_screen_rotation)
@@ -780,6 +803,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
         updateControlButtonsVisibility()
         setupRotateButton()
+        updateBackgroundButton()
+        ui.buttonBackground.setOnClickListener { toggleBackgroundPlay() }
         applyButtonsOrder()
         portraitLayout.apply(isPortrait())
         ui.buttonBack.setOnClickListener { requireActivity().finish() }
@@ -940,6 +965,16 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             extra += MenuItem("rotate", getString(R.string.rotate_screen), iconRes = R.drawable.ic_screen_rotation)
             if ((viewModel.playlistSize.value ?: 0) > 1) extra += MenuItem("playlist", getString(R.string.playlist), iconRes = R.drawable.ic_playlist_play)
             menuItems.addAll(at, extra)
+            val repo = SettingsRepository.getInstance(requireContext().applicationContext)
+            menuItems.add(
+                0, MenuItem(
+                    "background", getString(R.string.pref_background_play),
+                    getString(if (repo.isBackgroundPlayEnabled()) R.string.torbox_state_on else R.string.torbox_state_off),
+                    R.drawable.ic_headphones
+                )
+            )
+            menuItems.add(1, MenuItem("home", getString(R.string.menu_home_screen), iconRes = R.drawable.ic_home))
+            menuItems.add(2, MenuItem("exit", getString(R.string.menu_exit_player), iconRes = R.drawable.ic_exit))
         }
 
         showSideMenu(getString(R.string.menu_main_title), menuItems, focusId) { selected ->
@@ -957,6 +992,16 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                     sideMenuDialog?.dismiss()
                     (activity as? PlayerActivity)?.enterPlayerPictureInPicture(showError = true)
                 }
+                "background" -> {
+                    sideMenuDialog?.dismiss()
+                    toggleBackgroundPlay()
+                }
+                // Same as the system Home: PiP or background playback go on if they are turned on
+                "home" -> {
+                    sideMenuDialog?.dismiss()
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                "exit" -> requireActivity().finish()
                 "rotate" -> {
                     sideMenuDialog?.dismiss()
                     ui.buttonRotate.performClick()
@@ -1821,6 +1866,9 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             }
         }
         viewModel.seekPreview.observe(viewLifecycleOwner) { ui.setSeekPreview(it) }
+        viewModel.musicTrack.observe(viewLifecycleOwner) { ui.musicCover.update(it, viewModel.playIntent.value == true) }
+        // The intent, not isPlaying: seeks and buffering must not stop the record
+        viewModel.playIntent.observe(viewLifecycleOwner) { ui.musicCover.update(viewModel.musicTrack.value, it) }
         viewModel.videoTitle.observe(viewLifecycleOwner) {
             refreshInfoPanelData()
             inputHandler.dropStaleSeek()
@@ -2512,6 +2560,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             SettingsRepository.BUTTON_AUDIO to ui.buttonAudio,
             SettingsRepository.BUTTON_SUBTITLES to ui.buttonSubs,
             SettingsRepository.BUTTON_ROTATE to ui.buttonRotate,
+            SettingsRepository.BUTTON_BACKGROUND to ui.buttonBackground,
         )
         val order = SettingsRepository.getInstance(requireContext().applicationContext).getControlButtonsOrder()
         val focused = row.findFocus()
@@ -2527,6 +2576,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         // До подсчета дорожек кнопки выбора остаются видимыми, как в разметке
         val counts = viewModel.trackCounts.value
         ui.buttonRotate.isVisible = !isTv() && shown(SettingsRepository.BUTTON_ROTATE)
+        ui.buttonBackground.isVisible = !isTv() && shown(SettingsRepository.BUTTON_BACKGROUND)
         ui.buttonSpeed.isVisible = shown(SettingsRepository.BUTTON_SPEED)
         ui.buttonResize.isVisible = shown(SettingsRepository.BUTTON_RESIZE)
         ui.buttonPip.isVisible = shown(SettingsRepository.BUTTON_PIP) &&
@@ -2606,6 +2656,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         holdSpeed = settingsRepo.getHoldSpeed()
         hiddenControlButtons = settingsRepo.getHiddenControlButtons()
         ui.buttonBack.isVisible = settingsRepo.isBackButtonEnabled()
+        updateBackgroundButton()
         updateControlButtonsVisibility()
         applyButtonsOrder()
         portraitLayout.refresh()
