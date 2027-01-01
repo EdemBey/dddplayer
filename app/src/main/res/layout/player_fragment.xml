@@ -606,6 +606,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:layout_marginTop="90dp"
+        android:gravity="center"
         android:textColor="@color/tv_white"
         android:shadowColor="@color/bg_placeholder_card"
         android:shadowRadius="2"

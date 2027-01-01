@@ -174,9 +174,9 @@ object TorrentLogic {
         return title
     }
 
-    /** Индексы видеофайлов раздачи по путям, в естественном порядке (серия 2 раньше серии 10). */
-    fun videoFileIndices(paths: List<String>): List<Int> =
-        paths.indices.filter { FileBrowserLogic.isVideo(paths[it]) }
+    /** Indices of the files to play (see [FileBrowserLogic.playable]) in natural order (episode 2 before episode 10). */
+    fun playableFileIndices(paths: List<String>): List<Int> =
+        FileBrowserLogic.playable(paths.indices.toList()) { paths[it] }
             .sortedWith { a, b -> FileBrowserLogic.naturalCompare(paths[a], paths[b]) }
 
     const val MAX_POSTER_BYTES = 5L * 1024 * 1024
