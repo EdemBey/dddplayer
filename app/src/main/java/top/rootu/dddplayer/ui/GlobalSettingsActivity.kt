@@ -348,7 +348,10 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private fun startWaitLabel(seconds: Int): String = when (seconds) {
         TorrentLogic.START_WAIT_SMOOTH -> getString(R.string.torrent_start_wait_smooth)
         0 -> getString(R.string.torrent_start_wait_none)
-        else -> getString(R.string.torrent_start_wait_limit, seconds)
+        else -> getString(
+            R.string.torrent_start_wait_limit,
+            if (seconds < 60) getString(R.string.torrent_wait_seconds, seconds) else getString(R.string.torrent_wait_minutes, seconds / 60)
+        )
     }
 
     /** Телефон в портрете: список на всю ширину, поля 16dp; настройки категории открываются поверх списка. */

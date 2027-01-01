@@ -716,7 +716,7 @@
     <string name="pref_torrent_start_wait">Торэнты: чаканне перад стартам</string>
     <string name="pref_torrent_start_wait_desc">Хуткасць раздачы параўноўваецца з бітрэйтам фільма. «Да плаўнага прагляду» чакае, пакуль астатняе не зможа ісці без спынення: на павольнай раздачы або цяжкім фільме гэта могуць быць хвіліны. Інакш фільм пачнецца раней, але можа спыняцца на падгрузку</string>
     <string name="torrent_start_wait_smooth">Да плаўнага прагляду</string>
-    <string name="torrent_start_wait_limit">Не даўжэй за %1$d с</string>
+    <string name="torrent_start_wait_limit">Не даўжэй за %1$s</string>
     <string name="torrent_start_wait_none">Не чакаць</string>
     <string name="pref_torbox_api_key">API-ключ TorBox</string>
     <string name="pref_torbox_api_key_desc">Падключыце акаўнт TorBox для прагляду воблачных торэнтаў</string>

@@ -19,7 +19,7 @@ object TorrentLogic {
     val MAX_PEERS_OPTIONS = listOf(AUTO_MAX_PEERS, 30, DEFAULT_MAX_PEERS, 100, 200)
     // How many seconds the start may be held back: until the rest plays without stops, a limited time or not at all
     const val START_WAIT_SMOOTH = -1
-    val START_WAIT_OPTIONS = listOf(START_WAIT_SMOOTH, 20, 0)
+    val START_WAIT_OPTIONS = listOf(START_WAIT_SMOOTH, 300, 120, 60, 30, 20, 10, 0)
 
     // The smallest window while the player waits (like TorrServer's readahead)
     private const val READAHEAD_BYTES = 16L * 1024 * 1024
