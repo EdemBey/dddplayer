@@ -264,7 +264,7 @@ meson --version
 Java-классы - обычный `org.libtorrent4j:libtorrent4j` из Maven Central. Нативные библиотеки свои, из форка
 [EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), ветка `dddplayer-seek`: тот же libtorrent плюс
 `patches/libtorrent-seek.patch` (кусок качается с читаемого блока, далекие пиры не простаивают, загрузка не встает, когда диск медленнее
-сети) и `patches/try_signal.patch` (не отбирает у JVM обработчики сигналов), а OpenSSL собран с поддержкой потоков. В этом репозитории их нет: Gradle скачивает
+сети, опоздавший блок запрашивается еще у одного пира, на 32-битных системах запись идет в отдельном потоке) и `patches/try_signal.patch` (не отбирает у JVM обработчики сигналов), а OpenSSL собран с поддержкой потоков. В этом репозитории их нет: Gradle скачивает
 четыре jar из GitHub Release форка (`settings.gradle.kts`), токен не нужен.
 
 - **Версия:** `libtorrent4j-android` в `gradle/libs.versions.toml` - это тег релиза и часть имен файлов. Она должна быть собрана
@@ -275,11 +275,11 @@ Java-классы - обычный `org.libtorrent4j:libtorrent4j` из Maven Ce
 
 Как пересобрать и обновить:
 
-1. В форке поменяйте патч и увеличьте суффикс версии в `.github/workflows/android.yml` (`2.1.0-38-dddplayer` → `2.1.0-38-dddplayer2`,
+1. В форке поменяйте патч и увеличьте суффикс версии в `.github/workflows/android.yml` (`2.1.0-38-dddplayer2` → `2.1.0-38-dddplayer3`,
    во всем файле). Файлы опубликованного релиза не заменяйте: к ним привязаны старые коммиты плеера. После push workflow `Android` соберет jar (около 10 минут).
 2. Скачайте их в папку с именем версии:
    ```bash
-   V=2.1.0-38-dddplayer2
+   V=2.1.0-38-dddplayer3
    mkdir -p lt/$V && gh run download <id запуска> -R EdemBey/libtorrent4j -D lt/run && mv lt/run/*/*.jar lt/$V/
    shasum -a 256 lt/$V/*.jar
    ```

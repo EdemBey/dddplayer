@@ -264,7 +264,7 @@ of an S905X4. To build: `./previewdec/build_previewdec.sh <NDK>` puts the librar
 The Java classes are the stock `org.libtorrent4j:libtorrent4j` from Maven Central. The native libraries are ours, from the fork
 [EdemBey/libtorrent4j](https://github.com/EdemBey/libtorrent4j), branch `dddplayer-seek`: the same libtorrent plus
 `patches/libtorrent-seek.patch` (a piece loads from the block being read, far peers do not idle, the download does not stop when the disk is
-slower than the network) and `patches/try_signal.patch` (leaves the signal handlers to the JVM), with OpenSSL built for threads. They are not in this repository: Gradle downloads
+slower than the network, a late block is asked from one more peer, 32-bit systems write in a thread of their own) and `patches/try_signal.patch` (leaves the signal handlers to the JVM), with OpenSSL built for threads. They are not in this repository: Gradle downloads
 the four jars from a GitHub Release of the fork (`settings.gradle.kts`), no token is needed.
 
 - **Version:** `libtorrent4j-android` in `gradle/libs.versions.toml` is the tag of the release and a part of the file names. It must be
@@ -275,11 +275,11 @@ the four jars from a GitHub Release of the fork (`settings.gradle.kts`), no toke
 
 To rebuild and update:
 
-1. In the fork change the patch and raise the suffix of the version in `.github/workflows/android.yml` (`2.1.0-38-dddplayer` → `2.1.0-38-dddplayer2`,
+1. In the fork change the patch and raise the suffix of the version in `.github/workflows/android.yml` (`2.1.0-38-dddplayer2` → `2.1.0-38-dddplayer3`,
    everywhere in the file). Never replace the files of a published release: old commits of the player are pinned to them. Push, the `Android` workflow builds the jars (about 10 minutes).
 2. Download them into a folder named after the version:
    ```bash
-   V=2.1.0-38-dddplayer2
+   V=2.1.0-38-dddplayer3
    mkdir -p lt/$V && gh run download <run id> -R EdemBey/libtorrent4j -D lt/run && mv lt/run/*/*.jar lt/$V/
    shasum -a 256 lt/$V/*.jar
    ```

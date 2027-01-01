@@ -10,24 +10,24 @@
       </trusted-artifacts>
    </configuration>
    <components>
-      <component group="org.libtorrent4j" name="libtorrent4j-android-arm" version="2.1.0-38-dddplayer">
-         <artifact name="libtorrent4j-android-arm-2.1.0-38-dddplayer.jar">
-            <sha256 value="0c59f3fdc2d4a4bf157b7efb7fb0d10c744f6817b3a48f17f8855561630c2261"/>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-arm" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-arm-2.1.0-38-dddplayer2.jar">
+            <sha256 value="4f3da9bd351d8ced875577c9ce21e53802bac0e282fb1dabb0b554be9020034c"/>
          </artifact>
       </component>
-      <component group="org.libtorrent4j" name="libtorrent4j-android-arm64" version="2.1.0-38-dddplayer">
-         <artifact name="libtorrent4j-android-arm64-2.1.0-38-dddplayer.jar">
-            <sha256 value="5c47a53b9c2fa27c5dfedac199af652fdd7c8bb69aa7dcabde34f74b3b28eee8"/>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-arm64" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-arm64-2.1.0-38-dddplayer2.jar">
+            <sha256 value="0d7ab38cc95bea14713ccc6b936c0e59d6c3f1813c1743c961d64326a15a073e"/>
          </artifact>
       </component>
-      <component group="org.libtorrent4j" name="libtorrent4j-android-x86" version="2.1.0-38-dddplayer">
-         <artifact name="libtorrent4j-android-x86-2.1.0-38-dddplayer.jar">
-            <sha256 value="6dff5a5e5cb2bf1631627b97725c029d37187c926fbd32449019c5b43aebe3f6"/>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-x86" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-x86-2.1.0-38-dddplayer2.jar">
+            <sha256 value="7f244b724b03d6605fff541eef7704fdb9791f71c5f97faf604accf53ccb7149"/>
          </artifact>
       </component>
-      <component group="org.libtorrent4j" name="libtorrent4j-android-x86_64" version="2.1.0-38-dddplayer">
-         <artifact name="libtorrent4j-android-x86_64-2.1.0-38-dddplayer.jar">
-            <sha256 value="ef6c6ce58d58f9bb8176cc6d68d474766f9aa8ad6be3dfe171904ffe6ee82e5d"/>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-x86_64" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-x86_64-2.1.0-38-dddplayer2.jar">
+            <sha256 value="c490b9fc4ebcfe4f1218642ce9d6f244133bf714bc67dde64ae40d5271bdb929"/>
          </artifact>
       </component>
    </components>
