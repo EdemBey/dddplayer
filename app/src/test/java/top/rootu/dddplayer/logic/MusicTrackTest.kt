@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
+import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.extractor.metadata.id3.ApicFrame
@@ -60,5 +61,22 @@ class MusicTrackTest {
         assertEquals("Time", MusicTrack.withTagTitle(item, Tracks(listOf(group("audio/mpeg", tag)))).title)
         assertEquals(item, MusicTrack.withTagTitle(item, Tracks(listOf(group("audio/mpeg")))))
         assertEquals(item, MusicTrack.withTagTitle(item, Tracks(listOf(group("video/avc"), group("audio/mpeg", tag)))))
+    }
+
+    @Test
+    fun `listener gets the tag's title, also when only the tracks change`() {
+        val calls = mutableListOf<String>()
+        val tagged = MediaMetadata.Builder().setTitle("Time").build()
+        val listener = MusicTrack.titledListener(object : Player.Listener {
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) { calls += mediaMetadata.title.toString() }
+            override fun onTracksChanged(tracks: Tracks) { calls += "tracks" }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { calls += "playing $isPlaying" }
+        }) { tagged }
+        listener.onMediaMetadataChanged(item)
+        listener.onTracksChanged(Tracks.EMPTY)
+        listener.onIsPlayingChanged(true)
+        listener.onRenderedFirstFrame()
+        assertEquals(listOf("Time", "tracks", "Time", "playing true"), calls)
+        assertEquals(1, hashSetOf(listener, listener).size)
     }
 }

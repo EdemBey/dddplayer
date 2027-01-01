@@ -1073,8 +1073,12 @@ class PlayerManager(
                     }
 
                     // The notification shows the name of the song, not of the file
-                    // shortcut: a file with a title tag and no other tags may keep its name until the next update, wrap the listeners if it matters
                     override fun getMediaMetadata(): MediaMetadata = MusicTrack.withTagTitle(super.getMediaMetadata(), currentTracks)
+
+                    private val titled = HashMap<Player.Listener, Player.Listener>()
+                    override fun addListener(listener: Player.Listener) =
+                        super.addListener(titled.getOrPut(listener) { MusicTrack.titledListener(listener) { mediaMetadata } })
+                    override fun removeListener(listener: Player.Listener) = super.removeListener(titled.remove(listener) ?: listener)
 
                     override fun stop() {
                         // The screen closes the player only when it is visible, the sound must stop at once

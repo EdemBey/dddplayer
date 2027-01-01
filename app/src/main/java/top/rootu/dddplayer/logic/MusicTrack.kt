@@ -3,8 +3,10 @@ package top.rootu.dddplayer.logic
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import java.lang.reflect.Proxy
 
 /** What the cover screen shows while a file without video plays. */
 data class MusicTrack(
@@ -29,6 +31,26 @@ data class MusicTrack(
             val title = from("", tracks, metadata, null)?.title
             return if (title == null || title == metadata.title?.toString()) metadata else metadata.buildUpon().setTitle(title).build()
         }
+
+        /**
+         * Tells the listener the title from the tag. ExoPlayer gives it the file name, and nothing at all if the title is the
+         * only tag. A proxy, because Kotlin does not delegate the default methods of a Java interface.
+         */
+        @UnstableApi
+        fun titledListener(listener: Player.Listener, metadata: () -> MediaMetadata): Player.Listener =
+            Proxy.newProxyInstance(Player.Listener::class.java.classLoader, arrayOf(Player.Listener::class.java)) { proxy, method, args ->
+                when (method.name) {
+                    "equals" -> proxy === args[0]
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "toString" -> "titled $listener"
+                    "onMediaMetadataChanged" -> listener.onMediaMetadataChanged(metadata())
+                    "onTracksChanged" -> {
+                        listener.onTracksChanged(args[0] as Tracks)
+                        listener.onMediaMetadataChanged(metadata())
+                    }
+                    else -> method.invoke(listener, *(args ?: emptyArray()))
+                }
+            } as Player.Listener
 
         /**
          * Null if there is video or no sound. Tags of the file (ID3, FLAC, MP4) win over the playlist's title, which is

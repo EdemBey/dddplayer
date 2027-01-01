@@ -953,6 +953,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 if (!ui.seekBar.isCancelled) viewModel.seekToPreviewed(ui.seekBar.progress.toLong())
                 ui.hideSeekOverlay()
                 viewModel.isUserInteracting = false
+                if (ui.seekBar.isCancelled) viewModel.refreshPosition() // on pause nothing else puts the bar back
                 timerController.resetControlsTimer()
             }
         })
