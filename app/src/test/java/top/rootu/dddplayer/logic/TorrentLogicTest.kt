@@ -40,7 +40,7 @@ class TorrentLogicTest {
     @Test
     fun `only video files in natural order`() {
         val paths = listOf("Show/E10.mkv", "Show/sample.txt", "Show/E2.mkv", "Show/Subs/E2.srt", "Show/E1.MP4")
-        assertEquals(listOf(4, 2, 0), TorrentLogic.videoFileIndices(paths))
+        assertEquals(listOf(4, 2, 0), TorrentLogic.playableFileIndices(paths))
     }
 
     @Test
@@ -77,6 +77,17 @@ class TorrentLogicTest {
         assertEquals(120, TorrentLogic.waitingPieces(mb / 4, 5 * mb, 256))
         assertEquals(256, TorrentLogic.waitingPieces(mb / 4, 500 * mb, 256))
         assertEquals(2, TorrentLogic.waitingPieces(16 * mb, mb, 4))
+    }
+
+    @Test
+    fun `last block of a piece with data of the file`() {
+        // Pieces of 1000, blocks of 100, the file is 2500..5320
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2820, 2, 1000, 100))
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2820, 4, 1000, 100))
+        assertEquals(3, TorrentLogic.lastBlock(2500, 2820, 5, 1000, 100))
+        // The file ends with a block and with a piece
+        assertEquals(2, TorrentLogic.lastBlock(2500, 2800, 5, 1000, 100))
+        assertEquals(9, TorrentLogic.lastBlock(2500, 2500, 4, 1000, 100))
     }
 
     @Test
@@ -300,5 +311,21 @@ class TorrentLogicTest {
         assertEquals(3_000_000L, TorrentLogic.startSpeed(3_000_000, 12_000_000, 10_000))
         // One burst is not a speed yet
         assertEquals(500_000L, TorrentLogic.startSpeed(500_000, 12_000_000, 1500))
+    }
+
+    @Test
+    fun `a block in the middle of a piece waits for its turn`() {
+        val blocks = java.util.BitSet()
+        assertEquals(0, TorrentLogic.blocksInLine(blocks, 500, 16))
+        blocks.set(0, 400)
+        assertEquals(400, TorrentLogic.blocksInLine(blocks, 500, 16))
+        // Its turn has come
+        blocks.set(0, 485)
+        assertNull(TorrentLogic.blocksInLine(blocks, 500, 16))
+        // The others go after it already
+        blocks.clear()
+        blocks.set(501, 517)
+        assertNull(TorrentLogic.blocksInLine(blocks, 500, 16))
+        assertNull(TorrentLogic.blocksInLine(java.util.BitSet(), 15, 16))
     }
 }

@@ -27,7 +27,10 @@ object OpenSourceLicenses {
         Component("Bouncy Castle", "MIT", "https://www.bouncycastle.org", "bcprov (SMBJ dependency)"),
         Component("SLF4J", "MIT", "https://www.slf4j.org", "slf4j-api (SMBJ dependency)"),
         Component("libtorrent4j", "MIT", "https://github.com/aldenml/libtorrent4j", "BitTorrent client (Java bindings and native libraries)"),
-        Component("libtorrent", "BSD-3-Clause", "https://www.libtorrent.org", "libtorrent-rasterbar (libtorrent4j native library)"),
+        Component(
+            "libtorrent (modified)", "BSD-3-Clause", "https://github.com/EdemBey/libtorrent4j",
+            "libtorrent-rasterbar (www.libtorrent.org) with our seeking patch, patches/libtorrent-seek.patch (libtorrent4j native library)"
+        ),
         Component("Boost", "BSL-1.0", "https://www.boost.org", "Asio and others (libtorrent4j native library)"),
         Component("OpenSSL", "Apache-2.0", "https://www.openssl.org", "libcrypto, libssl (libtorrent4j native library)"),
         Component("QR Code generator (Nayuki)", "MIT", "https://www.nayuki.io/page/qr-code-generator-library", "Java library, QR for log links"),

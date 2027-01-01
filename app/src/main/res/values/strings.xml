@@ -727,6 +727,7 @@
     <string name="torbox_refresh">Refresh list</string>
     <string name="torbox_empty">No torrents in your TorBox account</string>
     <string name="torbox_video_count">%1$d videos</string>
+    <string name="torbox_audio_count">%1$d audio files</string>
     <string name="torbox_no_videos">No video files found in this torrent</string>
     <string name="torbox_not_ready_toast">Torrent is still downloading on TorBox (%1$d%%)</string>
     <string name="torbox_state_on">On</string>
@@ -744,8 +745,9 @@
     <string name="torbox_status_connecting">TorBox: connecting…</string>
     <string name="torbox_status_adding">TorBox: adding torrent…</string>
     <string name="torbox_status_preparing">TorBox: preparing files…</string>
-    <string name="torbox_status_downloading">TorBox: downloading %1$d%%…</string>
-    <string name="torbox_status_added_downloading">Torrent added to TorBox and still downloading (%1$d%%). Open it from TorBox on the home screen once ready.</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/s · seeds: %3$d · peers: %4$d</string>
+    <string name="torbox_skip_tv">OK: start without TorBox</string>
+    <string name="torbox_skip_touch">Tap here to start without TorBox</string>
     <string name="quality_auto">Auto</string>
     <string name="video_number">Video %1$d</string>
     <string name="video_default_title">Video</string>

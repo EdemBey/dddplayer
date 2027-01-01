@@ -25,11 +25,19 @@ object FileBrowserLogic {
         "mkv", "mp4", "m4v", "mov", "avi", "webm", "ts", "m2ts", "mts", "mpg", "mpeg", "vob",
         "wmv", "flv", "3gp", "3gpp", "ogv", "divx", "iso"
     )
+    // Only what the player opens: no ape, wma or dsf
+    private val AUDIO_EXTENSIONS = setOf("flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "mka", "ac3", "eac3")
     private val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
 
     private fun extension(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
     fun isVideo(name: String): Boolean = extension(name) in VIDEO_EXTENSIONS
+
+    fun isAudio(name: String): Boolean = extension(name) in AUDIO_EXTENSIONS
+
+    /** What to play from a torrent: its videos, or its audio files if there are none (a music album). */
+    fun <T> playable(files: List<T>, name: (T) -> String): List<T> =
+        files.filter { isVideo(name(it)) }.ifEmpty { files.filter { isAudio(name(it)) } }
 
     fun isPlaylist(name: String): Boolean = extension(name) in PLAYLIST_EXTENSIONS
 

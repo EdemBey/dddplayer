@@ -38,6 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlin.concurrent.thread
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.rootu.dddplayer.R
@@ -478,6 +481,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _torBoxStatus = MutableLiveData<String?>()
     val torBoxStatus: LiveData<String?> = _torBoxStatus
     private var torrentStatsJob: Job? = null
+
+    /** The player screen is visible (or in PiP). */
+    val screenStarted = MutableStateFlow(true)
+
+    // Opens the torrent that TorBox is preparing with the built-in engine
+    private var reopenWithoutTorBox: (() -> Unit)? = null
+
+    // A cancelled wait ends only after its network request: its status and skip action must not outlive it
+    private fun forgetTorBoxWait() {
+        _torBoxStatus.value = null
+        reopenWithoutTorBox = null
+    }
+
+    /** Stop waiting for TorBox and open the torrent with the built-in engine. */
+    fun startWithoutTorBox(): Boolean {
+        if (_torBoxStatus.value == null) return false
+        val reopen = reopenWithoutTorBox ?: return false
+        forgetTorBoxWait()
+        reopen()
+        return true
+    }
     // Видео, для которого предзагрузка уже пройдена, и держим ли сейчас паузу ради нее
     private var torrentPreloadDoneUri: String? = null
     private var torrentPreloadHolding = false
@@ -1227,7 +1251,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             updateWatchHistory()
 
             if (lazyPlaylist && currentItem != null && TorrentLogic.isMagnet(currentItem.uri.toString())) resolveLazyItem(currentItem)
-            else lazyResolveJob?.cancel()
+            else {
+                lazyResolveJob?.cancel()
+                forgetTorBoxWait()
+            }
 
             // Инфопанель при смене элемента: по настройке или в эфирном режиме
             if (p.mediaItemCount > 1 && (repository.isShowInfoOnTrackChange() || isOverallLiveMode())) {
@@ -1770,6 +1797,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Not the one on the screen: that is of the video before until the new playlist has come
         val duration = player?.duration ?: 0L
         if (duration <= 0 || !repository.isSeekPreviewEnabled() || _isLive.value == true) return null
+        // Music: the search for frames would download megabytes in vain
+        if (player?.currentTracks?.containsType(C.TRACK_TYPE_VIDEO) != true) return null
         val media = player?.currentMediaItem ?: return null
         val uri = media.localConfiguration?.uri ?: return null
         val intervalMs = SeekPreviewLogic.intervalMs(repository.getSeekStepMs())
@@ -1971,9 +2000,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
     fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false, startUri: String? = null,
-        startSeason: Int? = null, startEpisode: Int? = null) {
+        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false) {
         loadMediaJob?.cancel()
         lazyResolveJob?.cancel()
+        forgetTorBoxWait()
         if (TorrentLogic.isLazyPlaylist(items.map { it.uri.toString() })) {
             // Several magnets, one torrent per item: nothing is opened up front. The item that becomes current
             // is opened by resolveLazyItem (called from handleMediaItemTransition).
@@ -1984,15 +2014,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (playerManager.isTorrentCandidate(items)) {
+            val viaTorBox = repository.shouldUseTorBoxForTorrents() && !skipTorBox
+            reopenWithoutTorBox = if (viaTorBox) {
+                { loadMedia(items, startIndex, forceM3uProbe, startUri, startSeason, startEpisode, skipTorBox = true) }
+            } else null
             loadMediaJob = viewModelScope.launch {
-                val viaTorBox = repository.shouldUseTorBoxForTorrents()
-                if (viaTorBox) _isBuffering.value = true
+                if (viaTorBox || skipTorBox) _isBuffering.value = true
                 val expansion = try {
-                    playerManager.expandTorrent(items.single()) { status ->
-                        _torBoxStatus.postValue(status)
+                    playerManager.expandTorrent(items.single(), viaTorBox) { status ->
+                        if (isActive) _torBoxStatus.postValue(status)
                     }
                 } finally {
-                    _torBoxStatus.postValue(null)
+                    if (isActive) _torBoxStatus.postValue(null)
+                }
+                // The wait may be long: do not start to play behind another app
+                try {
+                    screenStarted.first { it }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // Nobody else knows about this torrent yet
+                    if (expansion is PlayerManager.TorrentExpansion.Local) playerManager.closeLocalTorrent(expansion.hash)
+                    throw e
                 }
                 when (expansion) {
                     is PlayerManager.TorrentExpansion.TorBox -> {
@@ -2020,6 +2061,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             // Do not hand magnet/torrent URI to ExoPlayer: it would show a cryptic "Malformed URL"
                             _fatalError.postValue(
                                 PlaybackException(getString(R.string.torrent_engine_failed), null, PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK)
+                            )
+                        } else if (TorrentLogic.isMagnet(items.single().uri.toString())) {
+                            // The player would wait on a magnet forever
+                            _isBuffering.value = false
+                            _fatalError.postValue(
+                                PlaybackException(
+                                    playerManager.torrentOpenError ?: getString(R.string.torbox_no_videos), null,
+                                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                                )
                             )
                         } else {
                             loadPlaylist(items, startIndex)
@@ -2062,16 +2112,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * The current item of a lazy torrent playlist is still a magnet (the player waits on it, see SmbRoutingDataSource):
      * open its torrent, pick its file and swap the real uri in at the same index.
      */
-    private fun resolveLazyItem(item: MediaItem) {
+    private fun resolveLazyItem(item: MediaItem, skipTorBox: Boolean = false) {
         lazyResolveJob?.cancel()
+        forgetTorBoxWait()
+        val viaTorBox = repository.shouldUseTorBoxForTorrents() && !skipTorBox
+        reopenWithoutTorBox = if (viaTorBox) {
+            { resolveLazyItem(item, skipTorBox = true) }
+        } else null
         lazyResolveJob = viewModelScope.launch {
             _isBuffering.value = true
             val result = try {
                 playerManager.resolveLazyTorrentItem(
-                    item, isWanted = { lazyPlaylist && getPlayingItem()?.uuid == item.uuid }
-                ) { status -> _torBoxStatus.postValue(status) }
+                    item, viaTorBox, isWanted = { lazyPlaylist && getPlayingItem()?.uuid == item.uuid }
+                ) { status -> if (isActive) _torBoxStatus.postValue(status) }
             } finally {
-                _torBoxStatus.postValue(null)
+                if (isActive) _torBoxStatus.postValue(null)
+            }
+            // As in loadMedia: the resume question must not be answered by returning to the screen
+            try {
+                screenStarted.first { it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                ((result as? PlayerManager.LazyResolution.Ready)?.torrent as? PlayerManager.TorrentExpansion.Local)
+                    ?.let { playerManager.closeLocalTorrent(it.hash) }
+                throw e
             }
             // The user moved to another item while this one was opening
             if (getPlayingItem()?.uuid != item.uuid) return@launch

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <!-- Only our libtorrent4j natives are verified: files of a GitHub release can be replaced. See docs/en/native-libs.md -->
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!org[.]libtorrent4j$).*" regex="true"/>
+         <trust group="org.libtorrent4j" name="libtorrent4j"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-arm" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-arm-2.1.0-38-dddplayer2.jar">
+            <sha256 value="4f3da9bd351d8ced875577c9ce21e53802bac0e282fb1dabb0b554be9020034c"/>
+         </artifact>
+      </component>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-arm64" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-arm64-2.1.0-38-dddplayer2.jar">
+            <sha256 value="0d7ab38cc95bea14713ccc6b936c0e59d6c3f1813c1743c961d64326a15a073e"/>
+         </artifact>
+      </component>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-x86" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-x86-2.1.0-38-dddplayer2.jar">
+            <sha256 value="7f244b724b03d6605fff541eef7704fdb9791f71c5f97faf604accf53ccb7149"/>
+         </artifact>
+      </component>
+      <component group="org.libtorrent4j" name="libtorrent4j-android-x86_64" version="2.1.0-38-dddplayer2">
+         <artifact name="libtorrent4j-android-x86_64-2.1.0-38-dddplayer2.jar">
+            <sha256 value="c490b9fc4ebcfe4f1218642ce9d6f244133bf714bc67dde64ae40d5271bdb929"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

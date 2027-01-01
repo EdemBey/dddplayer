@@ -136,6 +136,9 @@ private const val DAV1D_OUTPUT_BUFFERS = 6
 // shortcut: the number of subtitles shown at once is capped by the text renderers built with the player; raise if users need more
 private const val TEXT_RENDERER_COUNT = 16
 private const val TORRENT_POSTER_TIMEOUT_MS = 60_000L
+private const val TORBOX_POLL_MS = 2_000L
+private const val TORBOX_MAX_IDLE_POLLS = 30
+private const val TORBOX_MAX_FAILED_POLLS = 5
 // Пауза между выключением и включением звука при пересоздании аудиовыхода
 private const val AUDIO_REFRESH_DELAY_MS = 300L
 private const val TS_SEARCH_BYTES = 5000 * TsExtractor.TS_PACKET_SIZE
@@ -1425,13 +1428,14 @@ class PlayerManager(
 
     /**
      * Expands a magnet link or `.torrent` file into a video playlist.
-     * Routes through TorBox when enabled and configured, otherwise uses the built-in libtorrent engine.
+     * Routes through TorBox when [viaTorBox], otherwise uses the built-in libtorrent engine.
      */
     suspend fun expandTorrent(
         item: MediaItem,
+        viaTorBox: Boolean,
         onStatus: ((String) -> Unit)? = null
     ): TorrentExpansion? = withContext(Dispatchers.IO) {
-        if (settingsRepo.shouldUseTorBoxForTorrents()) {
+        if (viaTorBox) {
             return@withContext expandTorrentViaTorBox(item, onStatus)
         }
         expandTorrentLocally(item)
@@ -1454,7 +1458,7 @@ class PlayerManager(
             item.posterUri?.toString()?.let { settingsRepo.recordTorrentPoster(hash, it) }
                 ?: fetchTorrentPoster(hash, paths, (0 until storage.numFiles()).map { storage.fileSize(it) })
             settingsRepo.recordTorrentHistory(TorrentHistoryEntry(hash, info.name(), historyUri))
-            val indices = TorrentLogic.videoFileIndices(paths)
+            val indices = TorrentLogic.playableFileIndices(paths)
             val names = indices.map { storage.fileName(it) }
             val titles = TorrentLogic.videoTitles(item.title, names, appContext.getString(R.string.video_default_title))
             val items = indices.mapIndexed { i, index ->
@@ -1484,7 +1488,7 @@ class PlayerManager(
         if (settingsRepo.getTorrentPoster(hash).isNotBlank()) return
         val index = TorrentLogic.posterFileIndex(paths, sizes)
         // Else a cover attached to the first MKV (mkvmerge's cover.jpg)
-        val mkv = if (index == null) TorrentLogic.videoFileIndices(paths).firstOrNull()?.takeIf { paths[it].endsWith(".mkv", true) } else null
+        val mkv = if (index == null) TorrentLogic.playableFileIndices(paths).firstOrNull()?.takeIf { paths[it].endsWith(".mkv", true) } else null
         if (index == null && mkv == null) return
         thread(isDaemon = true, name = "torrent-poster") {
             try {
@@ -1573,39 +1577,49 @@ class PlayerManager(
                 }
             }
 
-            // Wait for TorBox to populate files and finish caching/downloading (up to 60s)
-            val maxPolls = 30
-            for (attempt in 0..maxPolls) {
+            // Wait while TorBox downloads, however long: the user sees the progress and can leave or start without TorBox.
+            // Only a torrent that is missing, failed or has no files is given up on.
+            var idlePolls = 0
+            var failedPolls = 0
+            while (true) {
                 if (torrent == null || !torrent.isReady || torrent.files.isEmpty()) {
-                    torrent = when {
-                        torrentId != null -> TorBoxClient.getTorrent(apiKey, torrentId, bypassCache = true)
-                        hash != null -> TorBoxClient.listTorrents(apiKey, bypassCache = true)
-                            .firstOrNull { it.hash.equals(hash, ignoreCase = true) }
-                        else -> null
+                    try {
+                        torrent = when {
+                            torrentId != null -> TorBoxClient.getTorrent(apiKey, torrentId, bypassCache = true)
+                            hash != null -> TorBoxClient.listTorrents(apiKey, bypassCache = true)
+                                .firstOrNull { it.hash.equals(hash, ignoreCase = true) }
+                            else -> null
+                        }
+                        failedPolls = 0
+                    } catch (e: IOException) {
+                        // One lost request must not end a long wait
+                        if (++failedPolls >= TORBOX_MAX_FAILED_POLLS) throw e
                     }
                     if (torrent != null) torrentId = torrent.id
                 }
                 if (torrent != null && torrent.isReady && torrent.files.isNotEmpty()) break
-                if (attempt < maxPolls) {
-                    val statusMsg = if (torrent != null && torrent.progressPercent > 0) {
-                        appContext.getString(R.string.torbox_status_downloading, torrent.progressPercent)
+                val downloading = torrent != null && !torrent.isReady && !torrent.downloadState.startsWith("failed", ignoreCase = true)
+                if (downloading) idlePolls = 0 else if (++idlePolls > TORBOX_MAX_IDLE_POLLS) break
+                onStatus?.invoke(
+                    if (torrent != null && downloading) {
+                        "TorBox: " + torrent.downloadStats(
+                            appContext.getString(R.string.torbox_download_stats),
+                            appContext.resources.getStringArray(R.array.file_size_units).toList()
+                        )
                     } else {
                         appContext.getString(R.string.torbox_status_preparing)
                     }
-                    onStatus?.invoke(statusMsg)
-                    delay(2000L)
-                }
+                )
+                delay(TORBOX_POLL_MS)
             }
 
             val resolved = torrent
                 ?: return TorrentExpansion.Error(appContext.getString(R.string.torbox_error_not_found))
             item.posterUri?.toString()?.let { settingsRepo.recordTorrentPoster(resolved.hash.ifBlank { hash.orEmpty() }, it) }
             if (!resolved.isReady) {
-                return TorrentExpansion.Error(
-                    appContext.getString(R.string.torbox_status_added_downloading, resolved.progressPercent)
-                )
+                return TorrentExpansion.Error(appContext.getString(R.string.torbox_error, resolved.downloadState))
             }
-            val videos = resolved.videoFiles()
+            val videos = resolved.playableFiles()
             if (videos.isEmpty()) {
                 return TorrentExpansion.Error(appContext.getString(R.string.torbox_no_videos))
             }
@@ -1648,12 +1662,11 @@ class PlayerManager(
      * when the torrent knows them, subtitles change.
      */
     suspend fun resolveLazyTorrentItem(
-        item: MediaItem, isWanted: () -> Boolean, onStatus: (String?) -> Unit
+        item: MediaItem, viaTorBox: Boolean, isWanted: () -> Boolean, onStatus: (String?) -> Unit
     ): LazyResolution {
-        val viaTorBox = settingsRepo.shouldUseTorBoxForTorrents()
         // A local open is a blocking call that cannot be cancelled: let it finish, then close what it opened if nobody wants it
-        val expansion = if (viaTorBox) expandTorrent(item, onStatus)
-        else withContext(kotlinx.coroutines.NonCancellable) { expandTorrent(item, onStatus) }
+        val expansion = if (viaTorBox) expandTorrent(item, true, onStatus)
+        else withContext(kotlinx.coroutines.NonCancellable) { expandTorrent(item, false, onStatus) }
         if (expansion is TorrentExpansion.Local && !isWanted()) {
             closeLocalTorrent(expansion.hash)
             throw kotlinx.coroutines.CancellationException("Lazy torrent item dropped")
@@ -1688,7 +1701,7 @@ class PlayerManager(
     @Volatile var torrentEngineFailed = false
 
     /** The built-in engine's own message from the last failed open (null: it opened but found no video). */
-    @Volatile private var torrentOpenError: String? = null
+    @Volatile var torrentOpenError: String? = null
         private set
 
     private fun readTorrentFile(item: MediaItem): ByteArray? {

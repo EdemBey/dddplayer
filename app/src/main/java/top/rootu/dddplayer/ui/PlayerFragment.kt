@@ -441,6 +441,32 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         }
     }
 
+    /** The line under the buffering indicator: how long to wait for a torrent and how not to. */
+    private fun renderTorrentWait() {
+        val sec = viewModel.torrentWaitSec.value
+        ui.updateTorrentWait(
+            when {
+                sec != null -> {
+                    val time = if (sec < 60) getString(R.string.torrent_wait_seconds, sec)
+                    else getString(R.string.torrent_wait_minutes, (sec + 59) / 60)
+                    getString(R.string.torrent_wait, time) + "\n" +
+                        getString(if (isTv()) R.string.torrent_wait_start_tv else R.string.torrent_wait_start_touch)
+                }
+                viewModel.torBoxStatus.value != null ->
+                    getString(if (isTv()) R.string.torbox_skip_tv else R.string.torbox_skip_touch)
+                else -> null
+            }
+        )
+    }
+
+    // Press of OK that started a torrent
+    private var torrentStartDownTime = -1L
+
+    // OK on another button or in the settings must do its own work, e.g. open the playlist to choose another episode
+    private fun canSkipTorBoxWithOk(): Boolean =
+        settingsViewModel.isSettingsPanelVisible.value != true &&
+            (!ui.controlsView.isVisible || ui.playPauseButton.isFocused)
+
     fun handleKeyEvent(event: KeyEvent): Boolean {
         if (settingsViewModel.isSettingsPanelVisible.value == true) timerController.resetSettingsTimer()
 
@@ -452,8 +478,14 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         // Ждем предзагрузку торрента: OK запускает сразу (подсказка на экране)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) &&
-            viewModel.torrentWaitSec.value != null && viewModel.startTorrentNow()
-        ) return true
+            (viewModel.torrentWaitSec.value != null && viewModel.startTorrentNow() ||
+                canSkipTorBoxWithOk() && viewModel.startWithoutTorBox())
+        ) {
+            torrentStartDownTime = event.downTime
+            return true
+        }
+        // The rest of the same press must not pause the video
+        if (event.downTime == torrentStartDownTime) return true
 
         val handled = inputHandler.handleKeyEvent(event, activity?.currentFocus)
         return handled
@@ -1895,17 +1927,11 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             if (viewModel.torrentStats.value == null) {
                 ui.updateTorrentStats(status)
             }
+            renderTorrentWait()
         }
 
-        viewModel.torrentWaitSec.observe(viewLifecycleOwner) { sec ->
-            ui.updateTorrentWait(sec?.let {
-                val time = if (it < 60) getString(R.string.torrent_wait_seconds, it)
-                else getString(R.string.torrent_wait_minutes, (it + 59) / 60)
-                getString(R.string.torrent_wait, time) + "\n" +
-                    getString(if (isTv()) R.string.torrent_wait_start_tv else R.string.torrent_wait_start_touch)
-            })
-        }
-        ui.bufferingTorrentWait.setOnClickListener { viewModel.startTorrentNow() }
+        viewModel.torrentWaitSec.observe(viewLifecycleOwner) { renderTorrentWait() }
+        ui.bufferingTorrentWait.setOnClickListener { if (!viewModel.startTorrentNow()) viewModel.startWithoutTorBox() }
 
         viewModel.bufferedPosition.observe(viewLifecycleOwner) { bufferedPos ->
             ui.seekBar.secondaryProgress = bufferedPos.toInt()
@@ -2572,6 +2598,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
 
     override fun onStart() {
         super.onStart()
+        viewModel.screenStarted.value = true
         viewModel.attachNotification()
         viewModel.resetAfrAudioRestart()
         // Resume playback only if it was playing before leaving the screen (or a new playlist).
@@ -2617,9 +2644,12 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         afrPausedPlayback = false
         afrResumeHandler.removeCallbacks(afrResumeRunnable)
         val player = viewModel.player
+        val playInBackground = player != null && shouldPlayInBackground(player)
+        // The next torrent of a playlist may start in the background only if playback goes on there
+        viewModel.screenStarted.value = playInBackground
         // The paused GL screen takes no frames, and a full surface would stall playback in the background
         if (!isTv() && viewModel.inputType.value != StereoInputType.NONE) player?.clearVideoSurface()
-        if (player != null && shouldPlayInBackground(player)) {
+        if (playInBackground) {
             // Paused from the notification stays paused on return
             viewModel.resumePlayWhenReady = false
         } else if (player != null) {
