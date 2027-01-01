@@ -20,7 +20,17 @@ abstract class ContainerMarks {
     open val hasKeyframesInside: Boolean get() = false
 
     /** The first mark that is wholly within [from]..[end], -1 if there is none. */
-    fun find(data: ByteArray, from: Int, end: Int): Int = (from..end - headerSize).firstOrNull { timeAt(data, it, end) >= 0 } ?: -1
+    fun find(data: ByteArray, from: Int, end: Int): Int {
+        // Tens of megabytes go through here. Nothing but an array read per byte: with a call for each it took minutes on a TV
+        val first = firstByte
+        val offset = firstByteAt
+        for (at in from..end - headerSize) if (data[at + offset] == first && timeAt(data, at, end) >= 0) return at
+        return -1
+    }
+
+    /** What every mark has at [firstByteAt] from its beginning. */
+    protected abstract val firstByte: Byte
+    protected open val firstByteAt: Int get() = 0
 
     protected fun byte(data: ByteArray, at: Int) = data[at].toInt() and 0xFF
 
@@ -39,6 +49,8 @@ abstract class ContainerMarks {
         private var videoTrack = -1L
 
         override val headerSize = 32
+
+        override val firstByte = 0x1F.toByte()
 
         // A cluster may begin in the middle of a group of frames
         override val hasKeyframesInside get() = videoTrack > 0
@@ -114,7 +126,7 @@ abstract class ContainerMarks {
         }
 
         override fun timeAt(data: ByteArray, at: Int, end: Int): Long {
-            if (data[at] != 0x1F.toByte() || at + headerSize > end || number(data, at, 4) != 0x1F43B675L) return -1
+            if (at + headerSize > end || number(data, at, 4) != 0x1F43B675L) return -1
             // The size of the cluster: as many bytes as there are leading zeros in the first one
             var next = at + 4 + Integer.numberOfLeadingZeros(byte(data, at + 4)) - 24 + 1
             if (next > at + 12) return -1
@@ -133,6 +145,10 @@ abstract class ContainerMarks {
 
         override val headerSize = 128
 
+        // The size comes before the type
+        override val firstByte = 'm'.code.toByte()
+        override val firstByteAt = 4
+
         override fun readHead(head: ByteArray, size: Int) {
             boxes(head, 0, size, "moov") { from, to ->
                 boxes(head, from, to, "trak") { trackFrom, trackTo ->
@@ -149,7 +165,7 @@ abstract class ContainerMarks {
         }
 
         override fun timeAt(data: ByteArray, at: Int, end: Int): Long {
-            if (at + headerSize > end || data[at + 4] != 'm'.code.toByte() || !isType(data, at, "moof") || !isType(data, at + 8, "mfhd")) return -1
+            if (at + headerSize > end || !isType(data, at, "moof") || !isType(data, at + 8, "mfhd")) return -1
             val track = at + 8 + number(data, at + 8, 4).toInt()
             if (track !in at + 24..at + 40 || !isType(data, track, "traf") || !isType(data, track + 8, "tfhd")) return -1
             val id = number(data, track + 20, 4).toInt()
@@ -182,12 +198,14 @@ abstract class ContainerMarks {
 
         override val headerSize = 16
 
+        override val firstByte: Byte get() = if (hasVideo) 9 else 8
+
         override fun readHead(head: ByteArray, size: Int) {
             if (size > 4) hasVideo = head[4].toInt() and 1 != 0
         }
 
         override fun timeAt(data: ByteArray, at: Int, end: Int): Long {
-            if (at + headerSize > end || byte(data, at) != (if (hasVideo) 9 else 8)) return -1
+            if (at + headerSize > end || data[at] != firstByte) return -1
             // The number of the stream is always 0; no frame is empty
             if (number(data, at + 8, 3) != 0L || number(data, at + 1, 3) < 6) return -1
             val first = byte(data, at + 11)
