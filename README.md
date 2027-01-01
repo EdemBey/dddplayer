@@ -65,6 +65,8 @@ To experience the 3D effect, you will need **anaglyph glasses** (e.g., Red-Cyan)
     *   Configurable network buffer size in MB (limited to the available memory), buffer indicator.
     *   Auto Frame Rate (AFR): switches the display refresh rate (and optionally resolution) to match the video.
     *   Picture-in-Picture (optional auto PiP).
+    *   Download the playing video in the background, at a pace that looks like playback.
+    *   Send a video from a phone to a TV with DDD Player: completely, or through the phone (its files and local servers) with the phone as a remote control.
     *   Phones: playback controls in the notification and on the lock screen, optional background playback with a button in the player.
     *   Files without video: cover from the tags or the playlist with a spinning record.
     *   Forced aspect ratio (4:3, 16:9, 1.85, 2.35, 2.39), fit / crop / stretch / custom zoom modes.

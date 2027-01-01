@@ -49,6 +49,7 @@ import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.data.VideoSettings
 import top.rootu.dddplayer.logic.AnaglyphLogic
+import top.rootu.dddplayer.logic.CastPlaylist
 import top.rootu.dddplayer.logic.DecoderLogic
 import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.MusicTrack
@@ -91,6 +92,7 @@ import top.rootu.dddplayer.player.HlsPreviewSource
 import top.rootu.dddplayer.model.UrlQuality
 import top.rootu.dddplayer.model.Voiceover
 import top.rootu.dddplayer.player.FfmpegVideoRenderer
+import top.rootu.dddplayer.player.DownloadRequest
 import top.rootu.dddplayer.player.PlayerManager
 import top.rootu.dddplayer.player.TorBoxClient
 import top.rootu.dddplayer.player.TorrentEngine
@@ -530,8 +532,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         set(value) {
             val old = field
             field = value
-            if (old != null && old != value) thread(name = "TorrentClose") { TorrentEngine.close(old) }
+            if (value != null) torrentOwners[value] = this
+            if (old != null && old != value) closeTorrent(old)
         }
+
+    // A newer player may have opened the same torrent (sent from a phone again): it is not ours to delete any more
+    private fun closeTorrent(hash: String) {
+        if (torrentOwners.remove(hash, this)) thread(name = "TorrentClose") { TorrentEngine.close(hash) }
+    }
+
     // Сглаженная скорость для расчета старта: на разгоне она скачет в разы
     private var torrentSpeedUri: String? = null
     private var torrentSpeedAvg = 0.0
@@ -2068,7 +2077,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
     fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false, startUri: String? = null,
-        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false, forceTorBox: Boolean = false) {
+        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false, forceTorBox: Boolean = false, torrentPositionMs: Long = 0) {
         loadMediaJob?.cancel()
         lazyResolveJob?.cancel()
         forgetTorBoxWait()
@@ -2085,7 +2094,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (playerManager.isTorrentCandidate(items)) {
             val viaTorBox = (forceTorBox || repository.shouldUseTorBoxForTorrents()) && !skipTorBox
             reopenWithoutTorBox = if (viaTorBox) {
-                { loadMedia(items, startIndex, forceM3uProbe, startUri, startSeason, startEpisode, skipTorBox = true) }
+                { loadMedia(items, startIndex, forceM3uProbe, startUri, startSeason, startEpisode, skipTorBox = true, torrentPositionMs = torrentPositionMs) }
             } else null
             val openingName = items.single().title?.takeIf { skipTorBox && !TorrentLogic.isMagnet(it) }
             if (openingName != null) {
@@ -2116,7 +2125,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     is PlayerManager.TorrentExpansion.TorBox -> {
                         historySource = HistorySource(HistoryEntry.KIND_TORBOX, expansion.torrentId.toString(), expansion.name)
                         val start = resolveStartIndex(expansion.items, startUri, startSeason, startEpisode)
-                        loadPlaylist(expansion.items, start)
+                        loadPlaylist(startingAt(expansion.items, start, torrentPositionMs), start)
                     }
                     is PlayerManager.TorrentExpansion.Local -> {
                         torrentHash = expansion.hash
@@ -2125,7 +2134,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             historySource = HistorySource(HistoryEntry.KIND_TORRENT, it.uri, it.name)
                         }
                         val start = resolveStartIndex(expansion.items, startUri, startSeason, startEpisode)
-                        loadPlaylist(expansion.items, start)
+                        loadPlaylist(startingAt(expansion.items, start, torrentPositionMs), start)
                     }
                     is PlayerManager.TorrentExpansion.Error -> {
                         _isBuffering.value = false
@@ -2175,6 +2184,74 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 loadPlaylist(items, startIndex)
             }
         }
+    }
+
+    // ==================== DOWNLOAD AND ANOTHER DEVICE ====================
+
+    /** The playing video as it is now: this quality and this audio. Null - it is not loaded yet. */
+    fun downloadRequest(): DownloadRequest? {
+        val p = player ?: return null
+        val item = playingItem() ?: return null
+        if (p.playbackState != Player.STATE_READY && p.playbackState != Player.STATE_ENDED) return null
+        val isQualityPicked = p.trackSelectionParameters.overrides.values.any { it.type == C.TRACK_TYPE_VIDEO }
+        return DownloadRequest(
+            title = item.title ?: item.filename ?: item.uri.lastPathSegment.orEmpty(),
+            uri = item.uri,
+            filename = item.filename,
+            headers = item.headers,
+            subtitles = item.subtitles,
+            durationMs = p.duration.coerceAtLeast(0),
+            master = (p.currentManifest as? HlsManifest)?.multivariantPlaylist,
+            videoFormatId = if (isQualityPicked) (p as? ExoPlayer)?.videoFormat?.id else null,
+            audioFormatId = _currentAudioTrack.value?.format?.id
+        )
+    }
+
+    /** What cannot be saved as a file: a live stream, DASH and SmoothStreaming, a disc, a file that is on this device already. */
+    fun isDownloadable(): Boolean {
+        val p = player ?: return false
+        val item = playingItem() ?: return false
+        return !p.isCurrentMediaItemLive && item.uri.scheme !in setOf("file", "content", "rtsp") &&
+            (p.currentManifest == null || p.currentManifest is HlsManifest) &&
+            !DiscLogic.isDisc(item.uri.scheme, item.uri.lastPathSegment)
+    }
+
+    fun isCastable(): Boolean = playingItem()?.uri?.scheme?.let { !it.startsWith("rtsp") } == true
+
+    /** The playlist for another device, which goes on from the same moment with the same audio and 3D mode. */
+    fun castPlaylist(): CastPlaylist? {
+        val p = player ?: return null
+        val items = _currentPlaylist.value ?: return null
+        val index = items.indexOfFirst { it.uuid == p.currentMediaItem?.mediaId }
+        if (index < 0) return null
+        val position = if (p.isCurrentMediaItemLive) 0L else p.currentPosition.coerceAtLeast(0L)
+        val audio = audioOptions.filter { !it.isOff }.indexOfFirst { it === _currentAudioTrack.value }.takeIf { it >= 0 }
+        return CastPlaylist(
+            items.mapIndexed { i, item ->
+                if (i != index) item
+                else item.copy(
+                    startPositionMs = position, stereoType = _inputType.value ?: item.stereoType, audioPick = audio ?: item.audioPick
+                )
+            },
+            index
+        )
+    }
+
+    /** The video has gone to another device: free the stream (some services allow only one) and keep the place. */
+    fun stopForCast() {
+        val p = player ?: return
+        saveCurrentSettings()
+        p.pause()
+        p.stop()
+        resumePlayWhenReady = false
+        stoppedInBackground = true // onStart prepares it again
+    }
+
+    /** The other device has not taken it. */
+    fun resumeAfterCast() {
+        stoppedInBackground = false
+        player?.prepare()
+        player?.play()
     }
 
     private var lazyResolveJob: kotlinx.coroutines.Job? = null
@@ -2260,6 +2337,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    /** The position comes with the magnet link (from another device), and the file is known only now. */
+    private fun startingAt(items: List<MediaItem>, index: Int, positionMs: Long): List<MediaItem> =
+        if (positionMs <= 0) items else items.mapIndexed { i, item -> if (i == index) item.copy(startPositionMs = positionMs) else item }
 
     private fun resolveStartIndex(items: List<MediaItem>, startUri: String?, season: Int?, episode: Int?): Int =
         StartFileMatcher.resolve(items.map { it.uri.toString() }, items.map { it.filename }, startUri, season, episode)
@@ -3810,6 +3891,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.releasePlayer(isFinalRelease = true, saveState = false)
         // Скачанные куски раздачи не храним: закрыли плеер - удаляем
         // viewModelScope здесь уже отменен, поэтому отдельный поток
-        torrentHash?.let { hash -> thread(name = "TorrentClose") { TorrentEngine.close(hash) } }
+        torrentHash?.let(::closeTorrent)
+    }
+
+    private companion object {
+        val torrentOwners = java.util.concurrent.ConcurrentHashMap<String, PlayerViewModel>()
     }
 }

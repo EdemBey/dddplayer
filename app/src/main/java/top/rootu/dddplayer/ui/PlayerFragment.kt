@@ -1,5 +1,20 @@
 package top.rootu.dddplayer.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import top.rootu.dddplayer.logic.CastPlaylist
+import top.rootu.dddplayer.player.CastClient
+import top.rootu.dddplayer.player.CastDevice
+import top.rootu.dddplayer.player.CastSender
+import top.rootu.dddplayer.player.CastService
+import top.rootu.dddplayer.player.Download
+import top.rootu.dddplayer.player.DownloadService
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ClipData
@@ -43,6 +58,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -987,6 +1003,13 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             menuItems.add(2, MenuItem("exit", getString(R.string.menu_exit_player), iconRes = R.drawable.ic_exit))
         }
 
+        val at = menuItems.indexOfFirst { it.id == "quick_settings" }.let { if (it < 0) menuItems.size else it }
+        if (viewModel.isCastable()) menuItems.add(at, MenuItem("cast", getString(R.string.cast_title), getString(R.string.cast_desc), R.drawable.ic_cast))
+        val downloads = DownloadService.downloads.value
+        if (viewModel.isDownloadable() || downloads.isNotEmpty()) {
+            menuItems.add(at, MenuItem("download", getString(R.string.downloads), currentDownload(downloads)?.let { DownloadService.statusText(requireContext(), it) }, R.drawable.ic_download))
+        }
+
         showSideMenu(getString(R.string.menu_main_title), menuItems, focusId) { selected ->
             if (selected == null) return@showSideMenu
 
@@ -1012,6 +1035,11 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
                 "exit" -> requireActivity().finish()
+                "download" -> showDownloadsMenu()
+                "cast" -> {
+                    sideMenuDialog?.dismiss()
+                    findCastDevices()
+                }
                 "rotate" -> {
                     sideMenuDialog?.dismiss()
                     ui.buttonRotate.performClick()
@@ -1031,6 +1059,122 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 }
             }
         }
+    }
+
+    // ==================== DOWNLOAD ====================
+
+    // The items of the downloads menu: while they are in the side menu, the progress is updated there
+    private var downloadMenuItems: List<MenuItem>? = null
+
+    private fun downloadMenuItems(downloads: List<Download>): List<MenuItem> {
+        val rows = downloads.asReversed().map { MenuItem("download:${it.id}", it.title, DownloadService.statusText(requireContext(), it), data = it) }
+        val start = MenuItem("start", getString(R.string.download_this), iconRes = R.drawable.ic_download)
+        return (if (viewModel.isDownloadable()) listOf(start) + rows else rows).also { downloadMenuItems = it }
+    }
+
+    private fun showDownloadsMenu() {
+        showSideMenu(getString(R.string.downloads), downloadMenuItems(DownloadService.downloads.value)) { selected ->
+            val download = selected?.data as? Download
+            when {
+                selected == null -> showMainMenu("download")
+                download == null -> askAndDownload()
+                else -> DownloadActions.click(requireActivity(), download) { sideMenuDialog?.dismiss() }
+            }
+        }
+    }
+
+    private fun currentDownload(downloads: List<Download>) =
+        downloads.firstOrNull { it.state == Download.State.RUNNING } ?: downloads.firstOrNull { it.state == Download.State.QUEUED }
+
+    // Android 6-10 do not write to the shared folder without it; on 13+ it is only the progress in the notifications
+    private val downloadPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) toast(R.string.files_permission_denied) else download()
+    }
+
+    private fun askAndDownload() {
+        val permission = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> Manifest.permission.POST_NOTIFICATIONS
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> Manifest.permission.WRITE_EXTERNAL_STORAGE
+            else -> null
+        }
+        if (permission == null || ContextCompat.checkSelfPermission(requireContext(), permission) == PackageManager.PERMISSION_GRANTED) download()
+        else downloadPermission.launch(permission)
+    }
+
+    private fun download() {
+        val request = viewModel.downloadRequest() ?: return toast(R.string.download_not_ready)
+        DownloadService.add(requireContext(), request)
+        toast(R.string.download_started)
+    }
+
+    /** TVs do not show notifications, so the result is a toast. @return the downloads that are not finished yet */
+    private fun showDownloads(downloads: List<Download>, active: Set<Int>): Set<Int> {
+        val (running, over) = downloads.partition { it.state == Download.State.RUNNING || it.state == Download.State.QUEUED }
+        ui.showDownload(currentDownload(running)?.let { DownloadService.statusText(requireContext(), it) })
+        if (sideMenuDialog?.isShowing == true && sideMenuItems === downloadMenuItems) updateSideMenuItems(downloadMenuItems(downloads))
+        over.filter { it.id in active }.forEach {
+            Toast.makeText(requireContext(), "${it.title}: ${DownloadService.statusText(requireContext(), it)}", Toast.LENGTH_LONG).show()
+        }
+        return running.map { it.id }.toSet()
+    }
+
+    // ==================== ANOTHER DEVICE ====================
+
+    private var castJob: Job? = null
+
+    private fun findCastDevices() {
+        if (castJob?.isActive == true) return
+        toast(R.string.cast_searching)
+        castJob = viewLifecycleOwner.lifecycleScope.launch {
+            val devices = CastClient.discover()
+            if (devices.isEmpty()) {
+                Toast.makeText(requireContext(), R.string.cast_not_found, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            ChoiceDialog.show(requireContext(), getString(R.string.cast_title), devices.map { it.name }, -1) { chooseCastMode(devices[it]) }
+        }
+    }
+
+    private fun chooseCastMode(device: CastDevice) {
+        val playlist = viewModel.castPlaylist() ?: return toast(R.string.download_not_ready)
+        val context = requireContext().applicationContext
+        castJob = viewLifecycleOwner.lifecycleScope.launch {
+            val whole = withContext(Dispatchers.IO) { runCatching { CastSender.wholeMessage(context, playlist) }.getOrNull() }
+            if (whole == null) {
+                // A file or a server of this phone: there is nothing to choose from
+                Toast.makeText(context, R.string.cast_only_via_phone, Toast.LENGTH_LONG).show()
+                sendTo(device, playlist, null)
+                return@launch
+            }
+            val modes = listOf(getString(R.string.cast_mode_whole), getString(R.string.cast_mode_via_phone))
+            ChoiceDialog.show(requireContext(), device.name, modes, -1) { mode ->
+                castJob = viewLifecycleOwner.lifecycleScope.launch { sendTo(device, playlist, whole.takeIf { mode == 0 }) }
+            }
+        }
+    }
+
+    /** @param whole the message for a device that goes on without us, null - everything goes through this phone */
+    private suspend fun sendTo(device: CastDevice, playlist: CastPlaylist, whole: JSONObject?) {
+        val context = requireContext().applicationContext
+        // First let go of the stream here: some services give it to one viewer only
+        viewModel.stopForCast()
+        try {
+            withContext(Dispatchers.IO) {
+                if (whole != null) {
+                    CastService.stopProxy(context)
+                    CastClient.play(device, whole)
+                } else CastSender.sendViaPhone(context, device, playlist)
+            }
+        } catch (e: IOException) {
+            viewModel.resumeAfterCast()
+            val message = if (e is CastClient.CannotOpenException) R.string.cast_cannot_open else R.string.cast_failed
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(
+            CastControlActivity.intent(requireContext(), device, playlist.items[playlist.index].title.orEmpty(), viaPhone = whole == null)
+                .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        )
     }
 
     /**
@@ -1801,6 +1945,10 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     private fun observeViewModel() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            var active = emptySet<Int>()
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { DownloadService.downloads.collect { downloads -> active = showDownloads(downloads, active) } }
+        }
         viewModel.isPlaying.observe(viewLifecycleOwner) { isPlaying ->
             if (isPlaying) {
                 // Если мы играем, значит фатальной ошибки нет.

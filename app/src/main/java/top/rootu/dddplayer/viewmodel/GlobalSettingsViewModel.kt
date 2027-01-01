@@ -230,6 +230,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     val hiddenControlButtons: LiveData<Set<String>> = _hiddenControlButtons
 
     // --- Playlist Settings ---
+    private val _isCastReceiverEnabled = MutableLiveData(repository.isCastReceiverEnabled())
+    val isCastReceiverEnabled: LiveData<Boolean> = _isCastReceiverEnabled
+
     private val _isLiveModeEnabled = MutableLiveData(repository.isLiveModeEnabled())
     val isLiveModeEnabled: LiveData<Boolean> = _isLiveModeEnabled
 
@@ -703,6 +706,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun toggleSwipeEdgeExclusion(enabled: Boolean) {
         repository.setSwipeEdgeExclusionEnabled(enabled)
         _isSwipeEdgeExclusionEnabled.value = enabled
+    }
+
+    fun toggleCastReceiver(enabled: Boolean) {
+        repository.setCastReceiverEnabled(enabled)
+        _isCastReceiverEnabled.value = enabled
     }
 
     fun toggleBackButton(enabled: Boolean) {

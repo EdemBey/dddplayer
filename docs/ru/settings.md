@@ -34,6 +34,7 @@
 | `auto_pip` | false | Авто-PiP при уходе с экрана |
 | `background_play` | false | Телефон: звук продолжается после сворачивания приложения и выключения экрана (см. `PlaybackService` в [architecture.md](architecture.md)) |
 | `live_mode_control` | false | Эфирный режим (см. [playlists.md](playlists.md)) |
+| `cast_receiver` | false | «Принимать видео»: другое устройство домашней сети может открыть здесь видео (`CastService`, см. [architecture.md](architecture.md)) |
 | `show_info_on_change` | false | Инфопанель при смене элемента плейлиста |
 | `show_playlist_index` | true | Номера в плейлисте |
 | `saved_playlists` | — | Плейлисты по ссылке на стартовом экране (JSON: id, name, url). Прежний `startup_playlist_uri` переносится сюда один раз и удаляется |

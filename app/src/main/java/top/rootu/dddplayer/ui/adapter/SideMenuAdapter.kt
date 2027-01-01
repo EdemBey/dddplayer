@@ -80,5 +80,8 @@ class SideMenuAdapter(
         override fun areContentsTheSame(oldItem: MenuItem, newItem: MenuItem): Boolean {
             return oldItem == newItem
         }
+
+        // Any payload keeps the same view: a changed line must not blink or lose the focus of the remote
+        override fun getChangePayload(oldItem: MenuItem, newItem: MenuItem): Any = Unit
     }
 }

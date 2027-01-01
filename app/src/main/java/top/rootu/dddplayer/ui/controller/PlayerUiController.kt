@@ -77,6 +77,7 @@ class PlayerUiController(private val rootView: View) {
     val subtitleViewLeft: SubtitleView = rootView.findViewById(R.id.subtitle_view_left)
     val subtitleViewRight: SubtitleView = rootView.findViewById(R.id.subtitle_view_right)
     val standaloneClock: OutlineTextView = rootView.findViewById(R.id.standalone_clock)
+    private val downloadIndicator: TextView = rootView.findViewById(R.id.download_indicator)
 
     // Buffering
     val bufferingSplitContainer: View = rootView.findViewById(R.id.buffering_split_container)
@@ -247,6 +248,15 @@ class PlayerUiController(private val rootView: View) {
     private fun updateClockVisibility() {
         standaloneClock.isVisible = !inPictureInPicture &&
             clockTransparency != SettingsRepository.CLOCK_OFF && !topInfoPanel.isVisible
+        downloadIndicator.isVisible = !inPictureInPicture && downloadIndicator.text.isNotEmpty()
+        // Below the top panel while it is shown
+        downloadIndicator.translationY = if (topInfoPanel.isVisible) 44 * rootView.resources.displayMetrics.density else 0f
+    }
+
+    /** Null: nothing is being downloaded. */
+    fun showDownload(progress: String?) {
+        downloadIndicator.text = progress?.let { "↓ $it" }.orEmpty()
+        updateClockVisibility()
     }
 
     /** Карточка соседнего видео вместо иконки; без [target] (выход) - иконка. */
