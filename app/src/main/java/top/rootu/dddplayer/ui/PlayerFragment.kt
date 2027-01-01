@@ -2632,7 +2632,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
     }
 
     private fun shouldPlayInBackground(player: Player): Boolean =
-        !isTv() && player.playWhenReady && (activity as? PlayerActivity)?.isLeavingApp == true &&
+        // An empty player also has playWhenReady: a torrent that is still opening must not start behind another app
+        !isTv() && player.playWhenReady && player.mediaItemCount > 0 && (activity as? PlayerActivity)?.isLeavingApp == true &&
             SettingsRepository.getInstance(requireContext().applicationContext).isBackgroundPlayEnabled()
 
     override fun onStop() {
@@ -2643,6 +2644,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         val pausedByAfr = afrPausedPlayback
         afrPausedPlayback = false
         afrResumeHandler.removeCallbacks(afrResumeRunnable)
+        val preloading = viewModel.cancelTorrentPreload()
         val player = viewModel.player
         val playInBackground = player != null && shouldPlayInBackground(player)
         // The next torrent of a playlist may start in the background only if playback goes on there
@@ -2653,7 +2655,7 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
             // Paused from the notification stays paused on return
             viewModel.resumePlayWhenReady = false
         } else if (player != null) {
-            viewModel.resumePlayWhenReady = player.playWhenReady || pausedByAfr
+            viewModel.resumePlayWhenReady = player.playWhenReady || pausedByAfr || preloading
             player.pause()
             // Release the exclusive HDMI bitstream output while in background so another player
             // (e.g. launched from Lampa) does not hit an AudioTrack init error. Also stop if
