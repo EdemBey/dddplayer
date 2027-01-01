@@ -221,14 +221,17 @@ class MusicCoverView @JvmOverloads constructor(context: Context, attrs: Attribut
         super.onSizeChanged(w, h, oldw, oldh)
         // The free space at the right of the cover is for the record
         // A phone in landscape: smaller and higher, or the controls cover the text
-        val compact = !context.isTv() && h < 480 * resources.displayMetrics.density
-        val maxHeight = if (compact) h * 42 / 100 else h / 2
+        val tv = context.isTv()
+        val compact = !tv && h < 480 * resources.displayMetrics.density
+        // On TV the info panel stays above the cover: lower and smaller, to fit between it and the controls
+        val maxHeight = if (compact || tv) h * 42 / 100 else h / 2
         coverSize = min(maxHeight, (w * 0.85f / (1 + VINYL_SHIFT)).roundToInt())
         val vinylSize = coverSize * 94 / 100
         // In landscape a little above the middle, as the controls are at the bottom
         val top = when {
             coverSize < maxHeight -> (h - coverSize * 14 / 10) / 2
             compact -> (16 * resources.displayMetrics.density).roundToInt()
+            tv -> h * 18 / 100
             else -> h * 13 / 100
         }
 
