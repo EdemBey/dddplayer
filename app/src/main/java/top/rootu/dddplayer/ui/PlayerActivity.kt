@@ -447,7 +447,7 @@ class PlayerActivity : AppCompatActivity() {
             activePipPlayer()?.takeIf { it !== this }?.closeFromPictureInPicture(taskId)
             viewModel.loadMedia(playlist, startIndex, forceM3uProbe = IntentUtils.isForceM3u(intent), startUri = IntentUtils.startUri(intent),
                 startSeason = IntentUtils.startSeason(intent), startEpisode = IntentUtils.startEpisode(intent),
-                skipTorBox = IntentUtils.skipTorBox(intent))
+                forceTorBox = IntentUtils.viaTorBox(intent))
         }
     }
 

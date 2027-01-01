@@ -2003,7 +2003,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * (без повторного запроса для HLS), остальное загружается как раньше, сразу.
      */
     fun loadMedia(items: List<MediaItem>, startIndex: Int, forceM3uProbe: Boolean = false, startUri: String? = null,
-        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false) {
+        startSeason: Int? = null, startEpisode: Int? = null, skipTorBox: Boolean = false, forceTorBox: Boolean = false) {
         loadMediaJob?.cancel()
         lazyResolveJob?.cancel()
         forgetTorBoxWait()
@@ -2017,7 +2017,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (playerManager.isTorrentCandidate(items)) {
-            val viaTorBox = repository.shouldUseTorBoxForTorrents() && !skipTorBox
+            val viaTorBox = (forceTorBox || repository.shouldUseTorBoxForTorrents()) && !skipTorBox
             reopenWithoutTorBox = if (viaTorBox) {
                 { loadMedia(items, startIndex, forceM3uProbe, startUri, startSeason, startEpisode, skipTorBox = true) }
             } else null
