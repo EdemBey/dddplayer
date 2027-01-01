@@ -61,4 +61,11 @@ class HomeLogicTest {
         assertEquals("BigBuckBunny.mp4", HomeLogic.defaultStreamTitle("https://example.com/videos/BigBuckBunny.mp4"))
         assertEquals("live.example.com", HomeLogic.defaultStreamTitle("https://live.example.com/"))
     }
+
+    @Test
+    fun `music and a film of one folder are two entries`() {
+        fun entry(uri: String) = HistoryEntry(HistoryEntry.KIND_FOLDER, "/f", "f", uri, uri, 1, 2, 0)
+        assertEquals("folder:/f", entry("file:///f/film.mkv").key)
+        assertEquals("folder:audio:/f", entry("file:///f/song.mp3").key)
+    }
 }

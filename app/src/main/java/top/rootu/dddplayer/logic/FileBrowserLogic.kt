@@ -13,6 +13,7 @@ data class FileEntry(
     val isDisc: Boolean = false
 ) {
     val isVideo: Boolean get() = if (isDirectory) isDisc else FileBrowserLogic.isVideo(name)
+    val isAudio: Boolean get() = !isDirectory && FileBrowserLogic.isAudio(name)
     val isPlaylist: Boolean get() = !isDirectory && FileBrowserLogic.isPlaylist(name)
 }
 
@@ -39,16 +40,28 @@ object FileBrowserLogic {
     fun <T> playable(files: List<T>, name: (T) -> String): List<T> =
         files.filter { isVideo(name(it)) }.ifEmpty { files.filter { isAudio(name(it)) } }
 
+    private const val MUSIC_QUEUE = 300
+
+    /**
+     * The part of a folder that goes to the player. Folders with thousands of songs are usual and do not fit in an Intent
+     * (about 500 KB): only the songs around the opened one are taken. Videos always go as a whole folder.
+     */
+    fun queueRange(size: Int, index: Int, audio: Boolean): IntRange {
+        if (!audio || size <= MUSIC_QUEUE) return 0 until size
+        val from = (index - MUSIC_QUEUE / 2).coerceIn(0, size - MUSIC_QUEUE)
+        return from until from + MUSIC_QUEUE
+    }
+
     fun isPlaylist(name: String): Boolean = extension(name) in PLAYLIST_EXTENSIONS
 
     /**
-     * Что показываем: папки (кроме скрытых), видео и плейлисты. Папки сверху, дальше по имени
+     * Что показываем: папки (кроме скрытых), видео, музыка и плейлисты. Папки сверху, дальше по имени
      * с учетом чисел ("Серия 2" раньше "Серия 10").
      */
     fun visibleEntries(entries: List<FileEntry>): List<FileEntry> {
         val collator = newCollator()
         return entries
-            .filter { !it.name.startsWith(".") && (it.isDirectory || it.isVideo || it.isPlaylist) }
+            .filter { !it.name.startsWith(".") && (it.isDirectory || it.isVideo || it.isAudio || it.isPlaylist) }
             // Ключ сравнения считаем один раз на файл, а не в каждом сравнении
             .map { it to collator.getCollationKey(sortKey(it.name)) }
             .sortedWith(compareBy<Pair<FileEntry, java.text.CollationKey>> { !it.first.isDirectory }.thenBy { it.second })

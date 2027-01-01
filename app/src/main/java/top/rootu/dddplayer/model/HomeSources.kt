@@ -1,5 +1,7 @@
 package top.rootu.dddplayer.model
 
+import top.rootu.dddplayer.logic.FileBrowserLogic
+
 /** Откуда запущено видео со стартового экрана: по этому источнику ведется история просмотра. */
 data class HistorySource(val kind: String, val source: String, val name: String)
 
@@ -45,7 +47,9 @@ data class HistoryEntry(
     val updatedAt: Long,
     val poster: String = ""
 ) {
-    val key: String get() = "$kind:$source"
+    // The music of a folder does not replace the film from the same folder
+    val key: String get() =
+        if ((kind == KIND_FOLDER || kind == KIND_SMB) && FileBrowserLogic.isAudio(uri)) "$kind:audio:$source" else "$kind:$source"
 
     companion object {
         const val KIND_FOLDER = "folder"

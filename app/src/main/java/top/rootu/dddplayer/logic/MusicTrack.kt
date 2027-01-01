@@ -23,6 +23,13 @@ data class MusicTrack(
     override fun hashCode(): Int = id.hashCode()
 
     companion object {
+        /** ExoPlayer puts the title of the playlist (a file name) over the tag. For music the tag is better. */
+        @UnstableApi
+        fun withTagTitle(metadata: MediaMetadata, tracks: Tracks): MediaMetadata {
+            val title = from("", tracks, metadata, null)?.title
+            return if (title == null || title == metadata.title?.toString()) metadata else metadata.buildUpon().setTitle(title).build()
+        }
+
         /**
          * Null if there is video or no sound. Tags of the file (ID3, FLAC, MP4) win over the playlist's title, which is
          * usually the file name.

@@ -53,4 +53,12 @@ class MusicTrackTest {
     fun `without tags the playlist's title and poster are used`() {
         assertEquals(MusicTrack("1", "01 - file.mp3", null, null, cover), track(group("audio/mpeg")))
     }
+
+    @Test
+    fun `session gets the title tag only for music`() {
+        val tag = Metadata(TextInformationFrame("TIT2", null, listOf("Time")))
+        assertEquals("Time", MusicTrack.withTagTitle(item, Tracks(listOf(group("audio/mpeg", tag)))).title)
+        assertEquals(item, MusicTrack.withTagTitle(item, Tracks(listOf(group("audio/mpeg")))))
+        assertEquals(item, MusicTrack.withTagTitle(item, Tracks(listOf(group("video/avc"), group("audio/mpeg", tag)))))
+    }
 }
