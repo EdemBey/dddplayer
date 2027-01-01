@@ -74,23 +74,25 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   `TorrentDataSource`. Streaming works like TorrServer: only a window ahead of the read position
   (the network buffer size from the settings, 64 MB in "Auto") plus the first and last 8 MB of the opened file
   (container header and index) are downloaded, all other pieces have priority 0. Inside the window the piece being read is top priority,
-  then the nearest 1/16 of the window, 1/8 and so on, the edges of the file in between; no deadlines, they would make these pieces equal. A read waits for its data without
+  then the nearest 1/16 of the window, 1/8 and so on, the edges of the file in between; no deadlines, they would make these pieces equal. While a seek waits for a piece in the middle of the file, the edges are not wanted: they would take a part of the speed. A read waits for its data without
   a timeout, but not for the whole piece: 16 KB blocks already written to disk (`BlockFinishedAlert`) are served before
-  the piece is complete and hash-checked, like TorrServer's responsive reader. Until the piece under the reader is complete, the window is
-  smaller: 16 MB or 6 s of the current speed. A seek cancels the requests for the old place (`dropRequests`): the peers would send them first. A block that is late by 0.5 s while others arrive is stuck at a slow peer:
+  the piece is complete and hash-checked, like TorrServer's responsive reader. The piece being read is loaded from the block being read, not from its beginning
+  (the "start block" of our libtorrent build, set with `setPieceDeadline` and all its flags). The blocks before it come after the whole window, or never if the reader moves on to the next piece: a piece without its first blocks
+  stays unfinished, so what matters is `hasRest` (everything from the start block on is here), not `havePiece`. `havePiece` waits for the network thread of libtorrent (up to 0.1 s on a TV box), so it is asked only in case an alert was lost, never under the lock of the alerts. Until then the window is
+  smaller: 16 MB or 6 s of the current speed. A seek also cancels the requests for the pieces that are not wanted any more: the peers would send them first. While the player waits, every 0.1 s it asks libtorrent to hurry (`HURRY`): a late block is asked from one more peer if that one would have sent it by now, nothing is cancelled. If the block is late by 0.5 s while others arrive, it is stuck at slow peers:
   `retryPiece` cancels the requests of its piece and the next ones, and the peers that answer take it. A closed stream keeps its window for 3 s or until
   the next one sets its own: otherwise every seek tells the peers that nothing is needed, and the speed grows from zero again. Reads go through a 256 KB chunk (the MKV extractor reads the index
   a few bytes at a time). Session settings follow Stremio's libtorrent server: `whole_pieces_threshold = 1` (a piece is split among peers),
   `initial_picker_threshold = 0` (otherwise the first 4 pieces are random, whatever the priorities),
   60 connections per torrent by default (`torrent_max_peers`; with hundreds slow peers hold the blocks the player waits for, and libtorrent itself chokes),
   all trackers are asked at once (the torrent's own and the public ones; a private torrent keeps only its own), TCP first, uTP (slow to gain speed) only after 3 s without the data or the metadata,
-  fast connects (`connection_speed`, `torrent_connect_boost`, short timeouts). The ngosang tracker list arrives asynchronously and is
+  fast connects (`connection_speed`, `torrent_connect_boost`, short timeouts). Each peer keeps 1 s of requests (`request_queue_time`; more would slow seeks down); when the torrent is slower than the film and does not speed up, `TorrentQueueTuner` tries 3 s for up to 16 s and keeps it if the speed grows by half: peers that answer later than 1 s otherwise get stuck near zero. The ngosang tracker list arrives asynchronously and is
   added to the torrent that is already open. A torrent is added paused and resumed by us once its pieces are chosen: libtorrent's queue does it up to
   a second later, and before that the trackers would get `paused` instead of `started`.
   Start: `PlayerViewModel.applyTorrentPreload` holds the pause until `TorrentLogic.preloadBytes` is downloaded ahead of the playhead:
   with bitrate B = size / duration and speed S (smoothed, 80 %), it is R × (1 − S/B) for the remaining R bytes plus 10 s of video
   (at 2x playback B doubles). A connection faster than the video does not wait at all: the player's own buffer is enough.
-  Ready bytes count whole pieces and the downloaded 16 KB blocks of an unfinished piece. The spinner shows the percent of that target. Extra trackers (TorrServer's list plus ngosang/trackerslist) are added to every torrent, the client presents itself as qBittorrent
+  Ready bytes count whole pieces and the downloaded 16 KB blocks of an unfinished piece, from the playhead (estimated by the time) but not before the place where the stream was opened: what is before it may never be loaded. The spinner shows the percent of that target. Extra trackers (TorrServer's list plus ngosang/trackerslist) are added to every torrent, the client presents itself as qBittorrent
   and keeps connections to seeds while nothing is wanted (`close_redundant_connections = false`). Each player has its own torrent, players do not evict each other. The pieces are kept in the cache
   (`cacheDir/torrents`, a separate folder per torrent instance) and deleted when the player that opened them closes or opens another torrent, when playback moves to another file of the torrent
   (libtorrent cannot delete one file, so the torrent is re-added from the known metadata into a new empty folder, without rechecking, and the peers are reconnected) and on the next app start.
