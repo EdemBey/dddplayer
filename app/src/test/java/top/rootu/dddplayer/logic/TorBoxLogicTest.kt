@@ -64,6 +64,9 @@ class TorBoxLogicTest {
                   "download_finished": false,
                   "download_present": false,
                   "active": true,
+                  "seeds": 5,
+                  "peers": 12,
+                  "download_speed": 2048,
                   "cached": false,
                   "updated_at": "2025-01-02T10:00:00Z",
                   "files": null
@@ -78,12 +81,25 @@ class TorBoxLogicTest {
         assertFalse(list[0].isReady)
         assertEquals(45, list[0].progressPercent)
         assertTrue(list[0].files.isEmpty())
+        assertEquals("45% 2.0 KB 5 12", list[0].downloadStats("%1\$d%% %2\$s %3\$d %4\$d", listOf("B", "KB", "MB", "GB")))
 
         assertEquals(10, list[1].id)
         assertEquals("aabbcc", list[1].hash)
         assertTrue(list[1].isReady)
         assertEquals(100, list[1].progressPercent)
-        assertEquals(listOf("Ep2.mkv", "Ep10.mkv"), list[1].videoFiles().map { it.displayName })
+        assertEquals(listOf("Ep2.mkv", "Ep10.mkv"), list[1].playableFiles().map { it.displayName })
+    }
+
+    @Test
+    fun `playableFiles takes audio only when there is no video`() {
+        val album = listOf(
+            TorBoxFile(1, "Album/10. B.flac", "10. B.flac", 1),
+            TorBoxFile(2, "Album/02. A.FLAC", "02. A.FLAC", 1),
+            TorBoxFile(3, "Album/cover.jpg", "cover.jpg", 1)
+        )
+        assertEquals(listOf(2, 1), TorBoxLogic.playableFiles(album).map { it.id })
+        assertEquals(listOf(4), TorBoxLogic.playableFiles(album + TorBoxFile(4, "Film.mkv", "Film.mkv", 1)).map { it.id })
+        assertTrue(TorBoxLogic.playableFiles(album.takeLast(1)).isEmpty())
     }
 
     @Test

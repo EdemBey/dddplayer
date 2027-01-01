@@ -730,6 +730,7 @@
     <string name="torbox_refresh">Обновить список</string>
     <string name="torbox_empty">В аккаунте TorBox пока нет торрентов</string>
     <string name="torbox_video_count">Видео: %1$d</string>
+    <string name="torbox_audio_count">Аудио: %1$d</string>
     <string name="torbox_no_videos">В этой раздаче нет видеофайлов</string>
     <string name="torbox_not_ready_toast">Раздача ещё загружается на TorBox (%1$d%%)</string>
     <string name="torbox_state_on">Вкл</string>
@@ -747,8 +748,9 @@
     <string name="torbox_status_connecting">TorBox: подключение…</string>
     <string name="torbox_status_adding">TorBox: добавление раздачи…</string>
     <string name="torbox_status_preparing">TorBox: подготовка файлов…</string>
-    <string name="torbox_status_downloading">TorBox: загрузка %1$d%%…</string>
-    <string name="torbox_status_added_downloading">Раздача добавлена в TorBox и ещё загружается (%1$d%%). Откройте её в разделе TorBox на главном экране, когда будет готова.</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/с · сиды: %3$d · пиры: %4$d</string>
+    <string name="torbox_skip_tv">OK — запустить без TorBox</string>
+    <string name="torbox_skip_touch">Нажмите, чтобы запустить без TorBox</string>
     <string name="quality_auto">Авто</string>
     <string name="video_number">Видео %1$d</string>
     <string name="video_default_title">Видео</string>

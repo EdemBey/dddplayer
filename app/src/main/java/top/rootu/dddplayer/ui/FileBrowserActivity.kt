@@ -1081,22 +1081,25 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun torBoxTorrentDetails(torrent: TorBoxTorrent): String {
         val parts = mutableListOf<String>()
         if (!torrent.isReady) {
-            parts.add("${torrent.progressPercent}%")
+            parts.add(torrent.downloadStats(getString(R.string.torbox_download_stats), sizeUnits))
             if (torrent.downloadState.isNotBlank()) parts.add(torrent.downloadState)
         }
         if (torrent.size > 0) {
             parts.add(FileBrowserLogic.formatSize(torrent.size, sizeUnits))
         }
-        val videoCount = torrent.videoFiles().size
-        if (videoCount > 1) {
-            parts.add(getString(R.string.torbox_video_count, videoCount))
+        val files = torrent.playableFiles()
+        if (files.size > 1) {
+            val label = if (isAudio(files.first())) R.string.torbox_audio_count else R.string.torbox_video_count
+            parts.add(getString(label, files.size))
         }
         return parts.joinToString(" · ")
     }
 
+    private fun isAudio(file: TorBoxFile) = FileBrowserLogic.isAudio(file.displayName)
+
     private fun torBoxFileRows(torrent: TorBoxTorrent): List<Row> {
         val result = mutableListOf(Row(RowType.PARENT, "..", getString(R.string.torbox_title), ""))
-        torrent.videoFiles().forEach { file ->
+        torrent.playableFiles().forEach { file ->
             val size = if (file.size > 0) FileBrowserLogic.formatSize(file.size, sizeUnits) else ""
             result.add(Row(RowType.TORBOX_FILE, file.displayName, size, "torbox:${torrent.id}:${file.id}", file))
         }
@@ -1113,7 +1116,7 @@ class FileBrowserActivity : AppCompatActivity() {
             open(Location.TorBox, focusPath = "torbox:${torrent.id}")
             return
         }
-        val videos = torrent.videoFiles()
+        val videos = torrent.playableFiles()
         if (videos.isEmpty()) {
             Toast.makeText(this, R.string.torbox_no_videos, Toast.LENGTH_SHORT).show()
             return
@@ -1162,7 +1165,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 runCatching { TorBoxClient.getTorrent(apiKey, torrentId, bypassCache = true) }.getOrNull()
             }
             progress.isVisible = false
-            val videos = torrent?.takeIf { it.isReady }?.videoFiles().orEmpty()
+            val videos = torrent?.takeIf { it.isReady }?.playableFiles().orEmpty()
             val targetRef = TorBoxLogic.parseUri(Uri.parse(entry.uri))
             val index = videos.indexOfFirst { TorBoxLogic.buildUri(torrentId, it.id, it.displayName).toString() == entry.uri }
                 .takeIf { it >= 0 }
@@ -1306,11 +1309,12 @@ class FileBrowserActivity : AppCompatActivity() {
                         val torrent = row.data as? TorBoxTorrent
                         when {
                             torrent == null || !torrent.isReady -> R.drawable.ic_cloud
-                            torrent.videoFiles().size > 1 -> R.drawable.ic_folder
+                            torrent.playableFiles().size > 1 -> R.drawable.ic_folder
+                            torrent.playableFiles().any(::isAudio) -> R.drawable.ic_audio_track
                             else -> R.drawable.ic_video_file
                         }
                     }
-                    RowType.TORBOX_FILE -> R.drawable.ic_video_file
+                    RowType.TORBOX_FILE -> if (isAudio(row.data as TorBoxFile)) R.drawable.ic_audio_track else R.drawable.ic_video_file
                     RowType.TORBOX_REFRESH -> R.drawable.ic_update
                     RowType.TORBOX_TOGGLE_OPEN -> R.drawable.ic_playlist_play
                     RowType.TORBOX_SETTINGS -> R.drawable.ic_settings

@@ -713,6 +713,7 @@
     <string name="torbox_refresh">刷新列表</string>
     <string name="torbox_empty">您的 TorBox 账户中暂无种子</string>
     <string name="torbox_video_count">%1$d 个视频</string>
+    <string name="torbox_audio_count">%1$d 个音频</string>
     <string name="torbox_no_videos">此种子中未找到视频文件</string>
     <string name="torbox_not_ready_toast">种子仍在 TorBox 下载中（%1$d%%）</string>
     <string name="torbox_state_on">开</string>
@@ -730,8 +731,9 @@
     <string name="torbox_status_connecting">TorBox：正在连接…</string>
     <string name="torbox_status_adding">TorBox：正在添加种子…</string>
     <string name="torbox_status_preparing">TorBox：正在准备文件…</string>
-    <string name="torbox_status_downloading">TorBox：正在下载 %1$d%%…</string>
-    <string name="torbox_status_added_downloading">种子已添加到 TorBox，仍在下载中（%1$d%%）。完成后可在主屏幕的 TorBox 中打开。</string>
+    <string name="torbox_download_stats">%1$d%% · ↓ %2$s/秒 · 做种: %3$d · 节点: %4$d</string>
+    <string name="torbox_skip_tv">OK：不使用 TorBox 直接播放</string>
+    <string name="torbox_skip_touch">点按此处，不使用 TorBox 直接播放</string>
     <string name="quality_auto">自动</string>
     <string name="video_number">视频 %1$d</string>
     <string name="video_default_title">视频</string>

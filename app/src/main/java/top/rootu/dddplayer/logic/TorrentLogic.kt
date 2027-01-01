@@ -2,6 +2,7 @@ package top.rootu.dddplayer.logic
 
 import android.net.Uri
 import top.rootu.dddplayer.utils.StartFileMatcher
+import java.util.BitSet
 import java.util.Locale
 
 /**
@@ -173,9 +174,9 @@ object TorrentLogic {
         return title
     }
 
-    /** Индексы видеофайлов раздачи по путям, в естественном порядке (серия 2 раньше серии 10). */
-    fun videoFileIndices(paths: List<String>): List<Int> =
-        paths.indices.filter { FileBrowserLogic.isVideo(paths[it]) }
+    /** Indices of the files to play (see [FileBrowserLogic.playable]) in natural order (episode 2 before episode 10). */
+    fun playableFileIndices(paths: List<String>): List<Int> =
+        FileBrowserLogic.playable(paths.indices.toList()) { paths[it] }
             .sortedWith { a, b -> FileBrowserLogic.naturalCompare(paths[a], paths[b]) }
 
     const val MAX_POSTER_BYTES = 5L * 1024 * 1024
@@ -219,6 +220,10 @@ object TorrentLogic {
     fun bytesLeftInPiece(fileOffset: Long, position: Long, pieceLength: Int): Long =
         pieceLength - (fileOffset + position) % pieceLength
 
+    /** The last block of [piece] with data of the file. After it there may be padding, which is never downloaded. */
+    fun lastBlock(fileOffset: Long, size: Long, piece: Int, pieceLength: Int, blockSize: Int): Int =
+        ((minOf((piece + 1L) * pieceLength, fileOffset + size) - 1) % pieceLength / blockSize).toInt()
+
     /** Сколько кусков качать наперед. */
     fun readaheadPieces(pieceLength: Int): Int =
         (READAHEAD_BYTES / pieceLength).toInt().coerceIn(MIN_READAHEAD_PIECES, MAX_READAHEAD_PIECES)
@@ -246,6 +251,16 @@ object TorrentLogic {
     fun lastFittingPiece(from: Int, end: Int, room: Long, hasPiece: (Int) -> Boolean): Int {
         var left = room
         return ((from..end).firstOrNull { !hasPiece(it) && --left < 0 }?.minus(1) ?: end).coerceAtLeast(from)
+    }
+
+    /**
+     * How many [blocks] of a piece are here if [block] just waits for its turn: [many] of the blocks before it are missing, and
+     * fewer after it are here. Otherwise null.
+     */
+    fun blocksInLine(blocks: BitSet, block: Int, many: Int): Int? {
+        val before = blocks.get(0, block).cardinality()
+        val all = blocks.cardinality()
+        return all.takeIf { block - before >= many && all - before < many }
     }
 
     /** Куски начала и конца файла (не меньше куска и [EDGE_BYTES]). */

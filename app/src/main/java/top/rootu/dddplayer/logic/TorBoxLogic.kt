@@ -48,7 +48,11 @@ data class TorBoxTorrent(
     val active: Boolean,
     val cached: Boolean,
     val updatedAt: String,
-    val files: List<TorBoxFile>
+    val files: List<TorBoxFile>,
+    val seeds: Int = 0,
+    val peers: Int = 0,
+    /** Bytes per second. */
+    val downloadSpeed: Long = 0
 ) {
     /** True when TorBox has the files ready to stream/download. */
     val isReady: Boolean
@@ -58,7 +62,11 @@ data class TorBoxTorrent(
     val progressPercent: Int
         get() = (if (progress > 1.0) progress else progress * 100.0).toInt().coerceIn(0, 100)
 
-    fun videoFiles(): List<TorBoxFile> = TorBoxLogic.videoFiles(files)
+    fun playableFiles(): List<TorBoxFile> = TorBoxLogic.playableFiles(files)
+
+    /** Percent, speed, seeds and peers: [template] and size [units] come from the resources. */
+    fun downloadStats(template: String, units: List<String>): String =
+        String.format(template, progressPercent, FileBrowserLogic.formatSize(downloadSpeed, units), seeds, peers)
 }
 
 /** Parsed reference from a `torbox://<torrentId>/<fileId>/<name>` URI. */
@@ -133,9 +141,9 @@ object TorBoxLogic {
 
     fun isTorBoxUri(uri: Uri): Boolean = uri.scheme.equals(SCHEME, ignoreCase = true)
 
-    /** Video files from a torrent sorted naturally by path (Episode 2 before Episode 10). */
-    fun videoFiles(files: List<TorBoxFile>): List<TorBoxFile> =
-        files.filter { FileBrowserLogic.isVideo(it.displayName) }
+    /** Files to play (see [FileBrowserLogic.playable]) sorted naturally by path (Episode 2 before Episode 10). */
+    fun playableFiles(files: List<TorBoxFile>): List<TorBoxFile> =
+        FileBrowserLogic.playable(files) { it.displayName }
             .sortedWith { a, b -> FileBrowserLogic.naturalCompare(a.sortPath, b.sortPath) }
 
     /** Sidecar subtitle files in the same folder of the torrent as [video]. */
@@ -184,7 +192,10 @@ object TorBoxLogic {
             active = obj.optBoolean("active", false),
             cached = obj.optBoolean("cached", false),
             updatedAt = obj.optString("updated_at", ""),
-            files = files
+            files = files,
+            seeds = obj.optInt("seeds", 0).coerceAtLeast(0),
+            peers = obj.optInt("peers", 0).coerceAtLeast(0),
+            downloadSpeed = obj.optLong("download_speed", 0L).coerceAtLeast(0L)
         )
     }
 
