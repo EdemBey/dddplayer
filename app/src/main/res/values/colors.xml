@@ -17,6 +17,7 @@
     <!-- === ФОНЫ === -->
     <color name="bg_scrim_overlay">#CC000000</color>
     <color name="bg_panel_glass">#CC222222</color>
+    <color name="bg_menu_phone">#F20E0E0E</color>
     <color name="bg_inner_detail">#40000000</color>
     <color name="bg_badge_dark">#B3000000</color>
     <color name="bg_placeholder_card">#333333</color>

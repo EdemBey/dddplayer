@@ -499,10 +499,10 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `control bar defaults keep all buttons and no back arrow`() {
+    fun `control bar defaults keep all buttons and the back arrow on phones`() {
         val repo = repo()
         assertTrue(repo.getHiddenControlButtons().isEmpty())
-        assertFalse(repo.isBackButtonEnabled())
+        assertTrue(repo.isBackButtonEnabled())
         assertEquals(SettingsRepository.SWIPE_PLAYLIST, repo.getHorizontalSwipeAction())
 
         repo.setHiddenControlButtons(setOf(SettingsRepository.BUTTON_SPEED, SettingsRepository.BUTTON_RESIZE))
@@ -629,5 +629,15 @@ class SettingsRepositoryTest {
         repo.resetAllSettings()
         assertFalse(repo.tellUpdateOnce("v1.17.0"))
         assertTrue(repo.tellUpdateOnce("v1.18.0"))
+    }
+
+    @Test
+    fun `the background button comes first in an order saved before it, and stays where the user puts it`() {
+        val repo = repo()
+        val old = listOf("audio", "speed", "resize", "pip", "quality", "playlist", "subtitles", "rotate")
+        repo.setControlButtonsOrder(old)
+        assertEquals(listOf("background") + old, repo.getControlButtonsOrder())
+        repo.setControlButtonsOrder(old + "background")
+        assertEquals(old + "background", repo.getControlButtonsOrder())
     }
 }

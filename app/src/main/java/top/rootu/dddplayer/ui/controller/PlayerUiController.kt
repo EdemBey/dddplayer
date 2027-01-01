@@ -18,6 +18,9 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.isVisible
 import androidx.media3.common.PlaybackException
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -39,6 +42,7 @@ import top.rootu.dddplayer.ui.SubtitleStyleOptions
 import top.rootu.dddplayer.ui.adapter.OptionsAdapter
 import top.rootu.dddplayer.ui.adapter.PlaylistAdapter
 import top.rootu.dddplayer.ui.view.ChapterSeekBar
+import top.rootu.dddplayer.ui.view.MusicCoverView
 import top.rootu.dddplayer.ui.view.SeekPreviewStrip
 import top.rootu.dddplayer.player.SeekPreview
 import top.rootu.dddplayer.ui.view.ChapterProgressBar
@@ -59,6 +63,7 @@ class PlayerUiController(private val rootView: View) {
     val glSurfaceView: StereoGLSurfaceView = rootView.findViewById(R.id.gl_surface_view)
 
     // Views
+    val musicCover: MusicCoverView = rootView.findViewById(R.id.music_cover)
     val dimOverlay: View = rootView.findViewById(R.id.dim_overlay)
     val touchZoneTop: View = rootView.findViewById(R.id.touch_zone_top)
     val subtitleView: SubtitleView = rootView.findViewById(R.id.subtitle_view)
@@ -113,6 +118,7 @@ class PlayerUiController(private val rootView: View) {
     val buttonAudio: ImageButton = controlsView.findViewById(R.id.button_audio)
     val buttonSubs: ImageButton = controlsView.findViewById(R.id.button_subs)
     val buttonSettings: ImageButton = controlsView.findViewById(R.id.button_settings)
+    val buttonBackground: ImageButton = controlsView.findViewById(R.id.button_background)
     val buttonRotate: ImageButton = controlsView.findViewById(R.id.button_rotate)
 
     // Settings Panel
@@ -745,6 +751,7 @@ class PlayerUiController(private val rootView: View) {
 
     /** The panel is over the picture now: what must not pop up over the video can be said. */
     var onControlsShown: (() -> Unit)? = null
+    var onControlsVisibilityChanged: ((Boolean) -> Unit)? = null
 
     fun showControls() {
         if (inPictureInPicture) return
@@ -755,6 +762,7 @@ class PlayerUiController(private val rootView: View) {
 
         playPauseButton.requestFocus()
         onControlsShown?.invoke()
+        onControlsVisibilityChanged?.invoke(true)
     }
 
     fun hideControls() {
@@ -764,6 +772,45 @@ class PlayerUiController(private val rootView: View) {
         updateClockVisibility() // Показываем одиночные часы, если они разрешены
 
         rootView.findViewById<View>(R.id.root_container).requestFocus()
+        onControlsVisibilityChanged?.invoke(false)
+    }
+
+    /** Keeps the panels out of the navigation bar, which is shown together with them on phones. */
+    fun avoidNavigationBar() {
+        listOf(controlsView, topInfoPanel).forEach { panel ->
+            val base = ViewGroup.MarginLayoutParams(panel.layoutParams as ViewGroup.MarginLayoutParams)
+            ViewCompat.setOnApplyWindowInsetsListener(panel) { v, insets ->
+                val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+                v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    leftMargin = maxOf(base.leftMargin, bars.left)
+                    rightMargin = maxOf(base.rightMargin, bars.right)
+                    bottomMargin = maxOf(base.bottomMargin, bars.bottom)
+                }
+                insets
+            }
+        }
+        // The skip button stands right above the controls and moves with them
+        val skip = ViewGroup.MarginLayoutParams(skipSegmentButton.layoutParams as ViewGroup.MarginLayoutParams)
+        val controlsMargin = (controlsView.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+        val gap = (8 * rootView.resources.displayMetrics.density).toInt() // the buttons are higher in portrait
+        ViewCompat.setOnApplyWindowInsetsListener(skipSegmentButton) { v, insets ->
+            val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+            v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                rightMargin = maxOf(skip.rightMargin, bars.right + gap)
+                bottomMargin = skip.bottomMargin + maxOf(0, bars.bottom - controlsMargin) + gap
+            }
+            insets
+        }
+    }
+
+    /**
+     * The cover screen already has the title and the picture: only the back arrow and the clock stay in the info panel.
+     * Alpha, because the visibility of these views belongs to [PortraitLayout].
+     */
+    fun setMusicInfoPanel(music: Boolean) {
+        val alpha = if (music) 0f else 1f
+        listOf(R.id.poster_card, R.id.video_title, R.id.info_badges_container).forEach { topInfoPanel.findViewById<View>(it).alpha = alpha }
+        topInfoPanel.background?.mutate()?.alpha = if (music) 0 else 255
     }
 
     fun loadPoster(uri: android.net.Uri?, playlistIndex: Int, playlistSize: Int, showIndex: Boolean) {

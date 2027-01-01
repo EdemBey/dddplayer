@@ -1,13 +1,17 @@
 package top.rootu.dddplayer.ui.view
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.util.Log
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.widget.SeekBar
 import top.rootu.dddplayer.model.SkipSegment
+import kotlin.math.abs
 
 // Жёлтый, как у опенинга по умолчанию
 internal val DEFAULT_SKIP_COLOR = Color.argb(150, 255, 196, 0)
@@ -61,6 +65,66 @@ class ChapterSeekBar @JvmOverloads constructor(
         skipSegments = segments
         skipDurationMs = durationMs
         invalidate()
+    }
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private var ignored = false
+
+    /** True in onStopTrackingTouch if the system took the gesture: there is nothing to seek to. */
+    var isCancelled = false
+        private set
+
+    /** A finger is on the bar but it does not seek yet (true), or it is gone without seeking (false). */
+    var onIdleTouch: ((Boolean) -> Unit)? = null
+
+    // A plain SeekBar jumps as soon as it is touched, also by a swipe to Home that starts on it.
+    // Here only a tap or a horizontal move seeks.
+    @SuppressLint("ClickableViewAccessibility") // super does the click
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                dragging = false
+                ignored = false
+                isCancelled = false
+                onIdleTouch?.invoke(true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> if (!dragging) {
+                val dx = abs(event.x - downX)
+                val dy = abs(event.y - downY)
+                if (dy > touchSlop && dy > dx) ignored = true
+                if (ignored || dx <= touchSlop) return true
+                startDragging(event)
+            }
+            MotionEvent.ACTION_UP -> {
+                if (ignored) {
+                    onIdleTouch?.invoke(false)
+                    return true
+                }
+                if (!dragging) startDragging(event)
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                isCancelled = true
+                if (!dragging) {
+                    onIdleTouch?.invoke(false)
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    private fun startDragging(event: MotionEvent) {
+        dragging = true
+        val down = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_DOWN }
+        super.onTouchEvent(down)
+        down.recycle()
     }
 
     override fun onDraw(canvas: Canvas) {

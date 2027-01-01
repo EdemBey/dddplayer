@@ -89,6 +89,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.libtorrent4j.TorrentInfo
+import top.rootu.dddplayer.logic.MusicTrack
 import top.rootu.dddplayer.App.Companion.USER_AGENT
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
@@ -1070,6 +1071,14 @@ class PlayerManager(
                         requestedSpeed = playbackParameters.speed
                         super.setPlaybackParameters(playbackParameters)
                     }
+
+                    // The notification shows the name of the song, not of the file
+                    override fun getMediaMetadata(): MediaMetadata = MusicTrack.withTagTitle(super.getMediaMetadata(), currentTracks)
+
+                    private val titled = HashMap<Player.Listener, Player.Listener>()
+                    override fun addListener(listener: Player.Listener) =
+                        super.addListener(titled.getOrPut(listener) { MusicTrack.titledListener(listener) { mediaMetadata } })
+                    override fun removeListener(listener: Player.Listener) = super.removeListener(titled.remove(listener) ?: listener)
 
                     override fun stop() {
                         // The screen closes the player only when it is visible, the sound must stop at once

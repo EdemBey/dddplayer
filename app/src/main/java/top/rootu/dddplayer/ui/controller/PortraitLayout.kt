@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.util.TypedValue
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.TextViewCompat
@@ -26,6 +27,8 @@ class PortraitLayout(private val ui: PlayerUiController, private val chosenButto
     /** Текстовые кнопки (скорость): размер и отступы до подгонки под узкую ячейку. */
     private val texts = ArrayList<Triple<TextView, Float, Pair<Int, Int>>>()
 
+    private val paddings = ArrayList<Pair<View, Int>>()
+
     fun apply(portrait: Boolean) {
         if (portrait == this.portrait) return
         this.portrait = portrait
@@ -44,8 +47,11 @@ class PortraitLayout(private val ui: PlayerUiController, private val chosenButto
                 t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
                 t.setPadding(pad.first, t.paddingTop, pad.second, t.paddingBottom)
                 t.maxLines = Int.MAX_VALUE
+                t.gravity = Gravity.TOP or Gravity.START
             }
             texts.clear()
+            paddings.forEach { (v, padding) -> v.setPadding(padding, padding, padding, padding) }
+            paddings.clear()
             hidden.forEach { (v, vis) -> v.visibility = vis }
             hidden.clear()
             ui.controlsView.findViewById<View>(R.id.right_controls).visibility = View.VISIBLE
@@ -114,7 +120,8 @@ class PortraitLayout(private val ui: PlayerUiController, private val chosenButto
             SettingsRepository.BUTTON_SPEED to ui.buttonSpeed, SettingsRepository.BUTTON_RESIZE to ui.buttonResize,
             SettingsRepository.BUTTON_PIP to ui.buttonPip, SettingsRepository.BUTTON_QUALITY to ui.buttonQuality,
             SettingsRepository.BUTTON_AUDIO to ui.buttonAudio, SettingsRepository.BUTTON_SUBTITLES to ui.buttonSubs,
-            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate, SettingsRepository.BUTTON_PLAYLIST to ui.buttonPlaylist
+            SettingsRepository.BUTTON_ROTATE to ui.buttonRotate, SettingsRepository.BUTTON_PLAYLIST to ui.buttonPlaylist,
+            SettingsRepository.BUTTON_BACKGROUND to ui.buttonBackground
         )
         val picked = SettingsRepository.PORTRAIT_BUTTONS.filter { it in chosen }.mapNotNull { views[it] }
         val before = (picked.size + 1) / 2
@@ -127,6 +134,19 @@ class PortraitLayout(private val ui: PlayerUiController, private val chosenButto
         }
         picked.forEachIndexed { i, v -> moveInto(center, v, if (i < before) i else center.childCount) }
         moveInto(center, ui.buttonSettings, center.childCount)
+        for (i in 0 until center.childCount) enlarge(center.getChildAt(i))
+    }
+
+    /** The cells are narrow: the finger needs the height, and all the icons are of one size. */
+    private fun enlarge(v: View) {
+        if (v === ui.playPauseButton) return
+        val density = v.resources.displayMetrics.density
+        v.layoutParams = v.layoutParams.apply { height = (48 * density).toInt() }
+        if (v is TextView) v.gravity = Gravity.CENTER
+        if (v !is ImageButton) return
+        paddings.add(v to v.paddingTop)
+        val padding = (10 * density).toInt()
+        v.setPadding(padding, padding, padding, padding)
     }
 
     private fun moveInto(center: LinearLayout, v: View, index: Int) {
