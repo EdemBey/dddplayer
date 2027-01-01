@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
 import androidx.core.view.ViewCompat
@@ -760,21 +761,19 @@ class PlayerUiController(private val rootView: View) {
 
     // Height the gradients take beyond the panels, so that they fade out softly above the seek bar and below the title
     private var panelFadePx = 0
+    private var hasPanels = true
+    private var isMusicInfo = false
+    private var navigationBars = Insets.NONE
 
-    // Without the panels the gradients reach the screen edges: the margins turn into padding, the content stays where it was
     fun setPanelsBackground(panels: Boolean) {
+        hasPanels = panels
         fun dp(value: Int) = (value * rootView.resources.displayMetrics.density).roundToInt()
-        val margin = if (panels) dp(16) else 0
-        val edge = dp(16) - margin
         panelFadePx = if (panels) 0 else dp(40)
 
         topInfoPanel.background = panelBackground(panels, GradientDrawable.Orientation.BOTTOM_TOP)
-        topInfoPanel.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(margin, margin, margin, 0) }
-        topInfoPanel.setPadding(dp(12) + edge, dp(12) + edge, dp(12) + edge, dp(12) + panelFadePx)
-
+        applyMusicInfoBackground()
         controlsView.background = panelBackground(panels, GradientDrawable.Orientation.TOP_BOTTOM)
-        controlsView.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(margin, 0, margin, margin) }
-        controlsView.setPadding(dp(16) + edge, dp(12) + panelFadePx, dp(16) + edge, dp(12) + edge)
+        layoutPanels()
 
         // Over a bright video the track and the thin text need more contrast
         seekBar.progressBackgroundTintList = ColorStateList.valueOf(
@@ -782,6 +781,22 @@ class PlayerUiController(private val rootView: View) {
         )
         listOf(videoTitleTextView, textClock, textEndsAt, timeCurrentTextView, timeDurationTextView, bufferingValueTextView, panelBufferTextView)
             .forEach { it.setShadowLayer(if (panels) 0f else dp(2).toFloat(), 0f, 0f, Color.argb(0x99, 0, 0, 0)) }
+    }
+
+    // Without the panels the gradients reach the screen edges: the margins turn into padding, the content stays where it was
+    private fun layoutPanels() {
+        fun dp(value: Int) = (value * rootView.resources.displayMetrics.density).roundToInt()
+        val left = maxOf(dp(16), navigationBars.left)
+        val right = maxOf(dp(16), navigationBars.right)
+        val bottom = maxOf(dp(16), navigationBars.bottom)
+        val top = dp(16)
+        // One of the two is zero
+        val margin = if (hasPanels) 1 else 0
+        val edge = 1 - margin
+        topInfoPanel.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(left * margin, top * margin, right * margin, 0) }
+        topInfoPanel.setPadding(dp(12) + left * edge, dp(12) + top * edge, dp(12) + right * edge, dp(12) + panelFadePx)
+        controlsView.updateLayoutParams<ViewGroup.MarginLayoutParams> { setMargins(left * margin, 0, right * margin, bottom * margin) }
+        controlsView.setPadding(dp(16) + left * edge, dp(12) + panelFadePx, dp(16) + right * edge, dp(12) + bottom * edge)
     }
 
     private fun panelBackground(panel: Boolean, towardsEdge: GradientDrawable.Orientation): Drawable? =
@@ -813,17 +828,10 @@ class PlayerUiController(private val rootView: View) {
 
     /** Keeps the panels out of the navigation bar, which is shown together with them on phones. */
     fun avoidNavigationBar() {
-        listOf(controlsView, topInfoPanel).forEach { panel ->
-            val base = ViewGroup.MarginLayoutParams(panel.layoutParams as ViewGroup.MarginLayoutParams)
-            ViewCompat.setOnApplyWindowInsetsListener(panel) { v, insets ->
-                val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
-                v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    leftMargin = maxOf(base.leftMargin, bars.left)
-                    rightMargin = maxOf(base.rightMargin, bars.right)
-                    bottomMargin = maxOf(base.bottomMargin, bars.bottom)
-                }
-                insets
-            }
+        ViewCompat.setOnApplyWindowInsetsListener(controlsView) { _, insets ->
+            navigationBars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+            layoutPanels()
+            insets
         }
         // The skip button stands right above the controls and moves with them
         val skip = ViewGroup.MarginLayoutParams(skipSegmentButton.layoutParams as ViewGroup.MarginLayoutParams)
@@ -846,7 +854,12 @@ class PlayerUiController(private val rootView: View) {
     fun setMusicInfoPanel(music: Boolean) {
         val alpha = if (music) 0f else 1f
         listOf(R.id.poster_card, R.id.video_title, R.id.info_badges_container).forEach { topInfoPanel.findViewById<View>(it).alpha = alpha }
-        topInfoPanel.background?.mutate()?.alpha = if (music) 0 else 255
+        isMusicInfo = music
+        applyMusicInfoBackground()
+    }
+
+    private fun applyMusicInfoBackground() {
+        topInfoPanel.background?.mutate()?.alpha = if (isMusicInfo) 0 else 255
     }
 
     fun loadPoster(uri: android.net.Uri?, playlistIndex: Int, playlistSize: Int, showIndex: Boolean) {
