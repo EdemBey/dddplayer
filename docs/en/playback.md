@@ -274,6 +274,7 @@ only if the server has announced ranges. Live streams and the rest cannot be see
   are scattered, so `DataSourceBytes` keeps blocks and reads through short gaps instead of opening a connection for each.
 - External subtitles work only with a film in one piece (`MergingMediaSource` needs the same periods), otherwise a message is shown.
 - The file browser plays a disc folder only if it has its tables (`PLAYLIST`, `VIDEO_TS.IFO`), without them it is a usual folder.
+  A folder around a disc (`Film/BDMV`) is shown as the film itself, unless it has other folders, videos or music (`DiscLogic.discInside`).
 
 Limits: no menus and no choice of another title, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
 (IN/OUT cuts of a playlist are not applied), a DVD with several camera angles may break up where the angles are, no seek previews.
