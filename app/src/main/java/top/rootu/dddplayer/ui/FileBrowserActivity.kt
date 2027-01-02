@@ -1172,7 +1172,7 @@ class FileBrowserActivity : AppCompatActivity() {
         val result = mutableListOf(Row(RowType.PARENT, "..", getString(R.string.torbox_title), ""))
         torrent.playableFiles().forEach { file ->
             val size = if (file.size > 0) FileBrowserLogic.formatSize(file.size, sizeUnits) else ""
-            result.add(Row(RowType.TORBOX_FILE, file.displayName, size, "torbox:${torrent.id}:${file.id}", file))
+            result.add(Row(RowType.TORBOX_FILE, file.displayName, size, "torbox:${torrent.id}:${file.id}:${file.sortPath}", file))
         }
         return result
     }
@@ -1216,9 +1216,9 @@ class FileBrowserActivity : AppCompatActivity() {
         playTorBox(current.torrent, videos, index)
     }
 
-    private fun playTorBox(torrent: TorBoxTorrent, videos: List<TorBoxFile>, startIndex: Int) {
+    private fun playTorBox(torrent: TorBoxTorrent, videos: List<TorBoxFile>, startIndex: Int, chosen: Uri? = null) {
         val source = HistorySource(HistoryEntry.KIND_TORBOX, torrent.id.toString(), torrent.name)
-        val uris = videos.map { TorBoxLogic.buildUri(torrent.id, it.id, it.displayName) }
+        val uris = videos.mapIndexed { i, video -> chosen?.takeIf { i == startIndex } ?: TorBoxLogic.buildUri(torrent.id, video) }
         val names = videos.map { it.displayName }
         val intent = playerIntent(uris, names, startIndex, source)
         val subtitles = videos.map { TorBoxLogic.subtitlesFor(it, torrent.files) }
@@ -1230,7 +1230,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 }
             }))
         }
-        startActivity(intent)
+        if (chosen == null) startWithMenu(uris[startIndex], intent) else startActivity(intent)
     }
 
     private fun resumeTorBox(entry: HistoryEntry) {
@@ -1248,14 +1248,14 @@ class FileBrowserActivity : AppCompatActivity() {
             progress.isVisible = false
             val videos = torrent?.takeIf { it.isReady }?.playableFiles().orEmpty()
             val targetRef = TorBoxLogic.parseUri(Uri.parse(entry.uri))
-            val index = videos.indexOfFirst { TorBoxLogic.buildUri(torrentId, it.id, it.displayName).toString() == entry.uri }
+            val index = videos.indexOfFirst { TorBoxLogic.buildUri(torrentId, it).toString() == entry.uri.substringBefore('#') }
                 .takeIf { it >= 0 }
                 ?: targetRef?.let { ref -> videos.indexOfFirst { it.id == ref.fileId }.takeIf { it >= 0 } }
             if (torrent == null || videos.isEmpty() || index == null) {
                 Toast.makeText(this@FileBrowserActivity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
                 return@launch
             }
-            playTorBox(torrent, videos, index)
+            playTorBox(torrent, videos, index, chosen = if (videos[index].id == TorBoxLogic.DISC_ID) Uri.parse(entry.uri) else TorBoxLogic.buildUri(torrentId, videos[index]))
         }
     }
 

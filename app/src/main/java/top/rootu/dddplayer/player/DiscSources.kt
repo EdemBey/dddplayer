@@ -9,10 +9,12 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msfscc.fileinformation.FileStandardInformation
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.smbj.share.File as SmbFile
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.disc.DiscBytes
 import top.rootu.dddplayer.disc.DiscEntry
 import top.rootu.dddplayer.disc.DiscFiles
@@ -22,6 +24,7 @@ import top.rootu.dddplayer.disc.LocalFiles
 import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.SmbAddress
 import top.rootu.dddplayer.logic.SmbLogic
+import top.rootu.dddplayer.logic.TorBoxLogic
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -29,9 +32,29 @@ import kotlin.math.min
 
 /** Opens the disc at [uri]: an image through [dataSourceFactory], or a folder. */
 @UnstableApi
-internal fun openDisc(context: Context, uri: Uri, dataSourceFactory: DataSource.Factory, noRangesMessage: String): DiscFiles {
+internal fun openDisc(context: Context, uri: Uri, upstream: DataSource.Factory, noRangesMessage: String): DiscFiles {
+    val torBoxKey = { SettingsRepository.getInstance(context).getTorBoxApiKey() }
+    val dataSourceFactory = ResolvingDataSource.Factory(upstream) { spec ->
+        val ref = TorBoxLogic.parseUri(spec.uri) ?: return@Factory spec
+        spec.withUri(Uri.parse(TorBoxClient.requestDownloadUrl(torBoxKey(), ref.torrentId, ref.fileId)))
+    }
+    TorBoxLogic.parseDiscUri(uri)?.let { (torrentId, folder) ->
+        val key = torBoxKey()
+        val torrent = TorBoxClient.getTorrent(key, torrentId) ?: throw IOException("No such torrent")
+        val files = TorBoxFiles(torrent.files, folder) { file ->
+            DataSourceBytes(TorBoxLogic.buildUri(torrentId, file), dataSourceFactory, noRangesMessage, file.size) { e ->
+                TorBoxClient.linkFailed(torrentId, file.id, e)
+            }
+        }
+        return SavedTables(files, cacheOf(context, uri)) { path, target ->
+            TorBoxClient.download(key, torrentId, (files.file(path) ?: throw IOException("No $path")).id, target)
+        }
+    }
     if (DiscLogic.isImage(uri.lastPathSegment.orEmpty())) {
-        val image = DataSourceBytes(uri, dataSourceFactory, noRangesMessage)
+        val ref = TorBoxLogic.parseUri(uri)
+        val image = DataSourceBytes(uri, dataSourceFactory, noRangesMessage) { e ->
+            if (ref != null) TorBoxClient.linkFailed(ref.torrentId, ref.fileId, e)
+        }
         try {
             return IsoFiles(image)
         } catch (e: Throwable) {
@@ -66,7 +89,10 @@ private fun cacheOf(context: Context, disc: Uri): File {
 internal class DataSourceBytes(
     private val uri: Uri,
     private val factory: DataSource.Factory,
-    private val noRangesMessage: String
+    private val noRangesMessage: String,
+    /** If it is known, the server is not asked about it. */
+    knownSize: Long? = null,
+    private val onFailed: (IOException) -> Unit = {}
 ) : DiscBytes {
 
     private var source: DataSource? = null
@@ -77,7 +103,7 @@ internal class DataSourceBytes(
         override fun removeEldestEntry(eldest: Map.Entry<Long, ByteArray>) = size > MAX_BLOCKS
     }
 
-    override val size: Long = synchronized(this) {
+    override val size: Long = knownSize ?: synchronized(this) {
         // Not from the beginning: only then a server shows whether it can send a part
         val rest = reopen(1L)
         val opened = source!!
@@ -121,6 +147,7 @@ internal class DataSourceBytes(
         } catch (e: IOException) {
             // The next read, a retry of the player, begins with a new connection
             drop()
+            onFailed(e)
             throw e
         }
     }

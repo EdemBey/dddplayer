@@ -1,6 +1,7 @@
 package top.rootu.dddplayer.player
 
 import android.os.SystemClock
+import androidx.media3.datasource.HttpDataSource
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,7 +15,10 @@ import top.rootu.dddplayer.logic.TorBoxCreateResult
 import top.rootu.dddplayer.logic.TorBoxLogic
 import top.rootu.dddplayer.logic.TorBoxTorrent
 import top.rootu.dddplayer.logic.TorBoxUserInfo
+import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -151,6 +155,28 @@ object TorBoxClient {
         return directUrl
     }
 
+    /** Saves a small file to [target]. Hundreds of them may be asked for at once, TorBox allows 300 requests a minute. */
+    @Throws(IOException::class)
+    fun download(apiKey: String, torrentId: Int, fileId: Int, target: File) {
+        for (pause in longArrayOf(2_000, 10_000, 30_000, 0)) {
+            try {
+                client.newCall(Request.Builder().url(requestDownloadUrl(apiKey, torrentId, fileId)).build()).execute().use { response ->
+                    if (!response.isSuccessful) throw TorBoxApiException("HTTP ${response.code}")
+                    target.outputStream().use { response.body.byteStream().copyTo(it) }
+                }
+                return
+            } catch (e: IOException) {
+                linkFailed(torrentId, fileId, e)
+                if (pause == 0L || Thread.currentThread().isInterrupted) throw e
+                try {
+                    Thread.sleep(pause)
+                } catch (_: InterruptedException) {
+                    throw InterruptedIOException()
+                }
+            }
+        }
+    }
+
     /** Returns a non-expired cached CDN URL without making a network call (used by ChapterLoader). */
     fun getCachedDownloadUrl(torrentId: Int, fileId: Int): String? {
         val entry = downloadUrlCache[torrentId to fileId] ?: return null
@@ -162,6 +188,18 @@ object TorBoxClient {
         val parsed = url.toHttpUrlOrNull() ?: return url
         val host = TorBoxLogic.replacementCdnHost(parsed.host, failedCdnHosts) ?: return url
         return parsed.newBuilder().host(host).build().toString()
+    }
+
+    /** The next request gets a new link, and from another node if this one did not answer. */
+    fun linkFailed(torrentId: Int, fileId: Int, error: IOException) {
+        val causes = generateSequence<Throwable>(error) { it.cause }.take(10).toList()
+        // Stopped by the player itself
+        if (causes.any { it is InterruptedIOException && it !is SocketTimeoutException }) return
+        if (causes.none { it is TorBoxApiException || it is HttpDataSource.InvalidResponseCodeException }) {
+            val host = getCachedDownloadUrl(torrentId, fileId)?.toHttpUrlOrNull()?.host
+            if (host != null && TorBoxLogic.isCdnHost(host)) failedCdnHosts.add(host)
+        }
+        invalidateDownloadUrl(torrentId, fileId)
     }
 
     fun invalidateDownloadUrl(torrentId: Int, fileId: Int) {

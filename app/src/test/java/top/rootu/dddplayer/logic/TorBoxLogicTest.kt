@@ -239,4 +239,27 @@ class TorBoxLogicTest {
         assertNull(TorBoxLogic.replacementCdnHost("example.com", setOf("example.com")))
         assertNull(TorBoxLogic.replacementCdnHost("nexus-319.ceur.tb-cdn.st", TorBoxLogic.CDN_HOSTS.toSet()))
     }
+
+    @Test
+    fun `a disc folder of a torrent is one video`() {
+        val files = listOf(
+            TorBoxFile(1, "Film 1/BDMV/PLAYLIST/00800.mpls", "00800.mpls", 1),
+            TorBoxFile(2, "Film 1/BDMV/STREAM/00800.m2ts", "00800.m2ts", 9),
+            TorBoxFile(3, "Film 1/BDMV/BACKUP/PLAYLIST/00800.mpls", "00800.mpls", 1),
+            TorBoxFile(4, "Film 1/Extras/bonus.mkv", "bonus.mkv", 5)
+        )
+        val playable = TorBoxLogic.playableFiles(files)
+        assertEquals(listOf("Film 1.BDMV", "bonus.mkv"), playable.map { it.displayName })
+        assertEquals(11L, playable.first().size)
+
+        val uri = TorBoxLogic.buildUri(7, playable.first())
+        assertEquals("torbox://7/disc/Film%201/BDMV", uri.toString())
+        assertEquals(7 to "Film 1/BDMV", TorBoxLogic.parseDiscUri(uri))
+        assertNull(TorBoxLogic.parseUri(uri))
+        assertTrue(DiscLogic.isDisc(uri.scheme, uri.lastPathSegment))
+        assertNull(TorBoxLogic.parseDiscUri(TorBoxLogic.buildUri(7, playable.last())))
+
+        // Without its tables the folder cannot be played as a disc
+        assertEquals(listOf("00800.m2ts"), TorBoxLogic.playableFiles(files.filter { it.id == 2 }).map { it.displayName })
+    }
 }

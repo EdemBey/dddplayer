@@ -95,6 +95,8 @@ data class TorBoxUserInfo(
 object TorBoxLogic {
 
     const val SCHEME = "torbox"
+    const val DISC_ID = -1
+    private const val DISC_PATH = "disc"
     const val API_BASE = "https://api.torbox.app/v1/api"
 
     // TorBox CDN nodes are interchangeable for the same /dld/<id>?token=... path.
@@ -135,6 +137,21 @@ object TorBoxLogic {
             .appendPath(fileName.ifBlank { "video" })
             .build()
 
+    /** Of a disc it is `torbox://<torrentId>/disc/<path of the disc folder>`. */
+    fun buildUri(torrentId: Int, file: TorBoxFile): Uri {
+        if (file.id != DISC_ID) return buildUri(torrentId, file.id, file.displayName)
+        val builder = Uri.Builder().scheme(SCHEME).authority(torrentId.toString()).appendPath(DISC_PATH)
+        file.sortPath.split('/').forEach { builder.appendPath(it) }
+        return builder.build()
+    }
+
+    /** The torrent and the path of the disc folder, null for other addresses. */
+    fun parseDiscUri(uri: Uri): Pair<Int, String>? {
+        if (!isTorBoxUri(uri) || uri.pathSegments.firstOrNull() != DISC_PATH) return null
+        val torrentId = uri.authority?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        return torrentId to uri.pathSegments.drop(1).joinToString("/").ifEmpty { return null }
+    }
+
     fun parseUri(uri: Uri): TorBoxFileRef? {
         if (!isTorBoxUri(uri)) return null
         val torrentId = uri.authority?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
@@ -145,9 +162,25 @@ object TorBoxLogic {
     fun isTorBoxUri(uri: Uri): Boolean = uri.scheme.equals(SCHEME, ignoreCase = true)
 
     /** Files to play (see [FileBrowserLogic.playable]) sorted naturally by path (Episode 2 before Episode 10). */
-    fun playableFiles(files: List<TorBoxFile>): List<TorBoxFile> =
-        FileBrowserLogic.playable(files) { it.displayName }
-            .sortedWith { a, b -> FileBrowserLogic.naturalCompare(a.sortPath, b.sortPath) }
+    fun playableFiles(files: List<TorBoxFile>): List<TorBoxFile> {
+        val discs = discs(files)
+        val others = files.filter { file -> discs.none { file.sortPath.startsWith(it.sortPath + "/") } }
+        val videos = if (discs.isEmpty()) FileBrowserLogic.playable(others) { it.displayName }
+        else others.filter { FileBrowserLogic.isVideo(it.displayName) }
+        return (discs + videos).sortedWith { a, b -> FileBrowserLogic.naturalCompare(a.sortPath, b.sortPath) }
+    }
+
+    /** Discs saved as folders: each is shown as one file with [DISC_ID] and the path of its folder as the name. */
+    private fun discs(files: List<TorBoxFile>): List<TorBoxFile> =
+        files.mapNotNull { file ->
+            val folders = file.directoryPath.split('/')
+            val disc = folders.indexOfFirst(DiscLogic::isDiscFolder)
+            if (disc < 0) null else folders.take(disc + 1).joinToString("/") to file
+        }.groupBy({ it.first }, { it.second }).mapNotNull { (folder, inside) ->
+            if (!DiscLogic.hasIndex(inside.map { it.sortPath.drop(folder.length + 1).substringBefore('/') })) return@mapNotNull null
+            val parent = folder.substringBeforeLast('/', "").substringAfterLast('/')
+            TorBoxFile(DISC_ID, folder, DiscLogic.fileName(folder.substringAfterLast('/'), parent), inside.sumOf { it.size })
+        }
 
     /** Sidecar subtitle files in the same folder of the torrent as [video]. */
     fun subtitlesFor(video: TorBoxFile, allFiles: List<TorBoxFile>): List<TorBoxFile> {

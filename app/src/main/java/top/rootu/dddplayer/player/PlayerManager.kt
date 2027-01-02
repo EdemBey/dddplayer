@@ -1669,7 +1669,7 @@ class PlayerManager(
                     )
                 }
                 MediaItem(
-                    uri = TorBoxLogic.buildUri(resolved.id, file.id, file.displayName),
+                    uri = TorBoxLogic.buildUri(resolved.id, file),
                     title = titles[i],
                     filename = file.displayName,
                     posterUri = item.posterUri,

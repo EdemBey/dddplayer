@@ -35,7 +35,7 @@ object DiscLogic {
         if (name == null) return false
         if (isImage(name)) return true
         // Folders can be listed only here
-        val hasFolders = scheme.equals("file", ignoreCase = true) || scheme.equals("smb", ignoreCase = true)
+        val hasFolders = listOf("file", "smb", TorBoxLogic.SCHEME).any { it.equals(scheme, ignoreCase = true) }
         return hasFolders && isDiscFolder(name)
     }
 

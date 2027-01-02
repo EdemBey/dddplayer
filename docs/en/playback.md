@@ -259,6 +259,7 @@ only if the server has announced ranges. Live streams and the rest cannot be see
 ## Discs: Blu-ray and DVD
 
 `DiscLogic.isDisc` recognizes a disc by its name: an `.iso` from any address, a `BDMV` or `VIDEO_TS` folder on the device or SMB.
+A disc folder in TorBox is one row of the list, `torbox://<torrent>/disc/<folder>/BDMV` (`TorBoxLogic`, `TorBoxFiles`), with its menu too.
 `DiscMediaSource` opens it in the background (`openDisc`), finds the film (`DiscReader`) and plays its pieces as one video.
 
 - `IsoFiles` reads UDF 1.02–2.60 and ISO 9660, `LocalFiles` and `SmbFiles` read folders. An image over HTTP needs a server with ranges.
@@ -290,6 +291,7 @@ With `disc_menu` on, the file browser opens a Blu-ray in `DiscMenuActivity`: the
   chosen in the menu (`EXTRA_DISC_CHOICE`, by PID). A film that is not the main one has its playlist number after `#` in the address.
   After the film the disc goes on from its last second and shows its menu again.
 - `SavedTables` keeps the small files of a disc on a server in `cacheDir/disc-tables` (the last three discs). On SMB a menu fetches them all ahead, six at once.
+  TorBox allows 300 requests a minute, so there only the folders that the menu reads are fetched: 215 files of 790 on the disc it was measured on.
 - libbluray is patched (`discmenu/libbluray.patch`): a file of the menu is copied when the menu opens it, not with its whole folder; big PNG pictures are copied
   by lines; the program of the disc is restricted on Java 18+ too.
 - Java starts from a snapshot of its classes, `classes.jsa`. `DiscJava.prepare` makes it once on the device, in about 5 s on a TV box. Without it the menu works, only starts later.
