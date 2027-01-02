@@ -46,6 +46,8 @@ object IntentUtils {
     // Сезон и серия, если файл по uri/имени не найден (int)
     const val EXTRA_START_SEASON = "top.rootu.dddplayer.start_season"
     const val EXTRA_START_EPISODE = "top.rootu.dddplayer.start_episode"
+    /** What was chosen in the menu of a disc for the only video: start in ms, PID of the sound, PID of the subtitles; 0 is no choice, -1 is no subtitles. */
+    const val EXTRA_DISC_CHOICE = "top.rootu.dddplayer.disc_choice"
 
     /** Источник для истории "Продолжить просмотр" или null, если видео открыто не со стартового экрана. */
     fun parseHistorySource(intent: Intent): HistorySource? {
@@ -215,6 +217,16 @@ object IntentUtils {
             )
         }
         startIndex = startIndex.coerceIn(0, (playlist.size - 1).coerceAtLeast(0))
+
+        val discChoice = extras.getLongArray(EXTRA_DISC_CHOICE)
+        if (discChoice?.size == 3 && playlist.size == 1) {
+            val (start, audio, subtitle) = discChoice.toList()
+            playlist[0] = playlist[0].copy(
+                startPositionMs = start,
+                discAudioPid = audio.toInt().takeIf { it > 0 },
+                discSubtitlePid = subtitle.toInt().takeIf { it != 0 }
+            )
+        }
 
         // Качества относятся к текущей серии, а не ко всему плейлисту.
         if (urlQualities.isNotEmpty() && playlist.isNotEmpty()) {

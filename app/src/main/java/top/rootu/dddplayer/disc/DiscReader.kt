@@ -48,10 +48,10 @@ object DiscReader {
         return a.name < b.name
     }
 
-    private fun readBd(files: DiscFiles, playlistDir: String, streamPrefix: String): DiscTitle? {
+    private fun readBd(files: DiscFiles, playlistDir: String, streamPrefix: String, wanted: Int?): DiscTitle? {
         val entries = files.list(playlistDir) ?: return null
         val mpls = entries.filter {
-            !it.isDirectory && it.name.lowercase().endsWith(".mpls")
+            !it.isDirectory && it.name.lowercase().endsWith(".mpls") && (wanted == null || it.name.substringBefore('.').toIntOrNull() == wanted)
         }
         if (mpls.isEmpty()) return null
         var best: BdCandidate? = null
@@ -82,7 +82,7 @@ object DiscReader {
         val audio = chosen.playlist.audio.map { DiscTrack(it.pid, it.language) }
         val subtitles = chosen.playlist.subtitles.map { DiscTrack(it.pid, it.language) }
         val chapters = chosen.playlist.chaptersUs.filter { it >= 0 }
-        return DiscTitle(DiscKind.BLURAY, segments, audio, subtitles, chapters, null)
+        return DiscTitle(DiscKind.BLURAY, segments, audio, subtitles, chapters, null, chosen.number.takeIf { it <= Int.MAX_VALUE }?.toInt())
     }
 
     private fun readDvd(files: DiscFiles): DiscTitle? {
@@ -142,11 +142,14 @@ object DiscReader {
         return bestTitle
     }
 
-    /** The film of the disc, null if there is none. A failed read is thrown: the disc itself may be fine. */
+    /**
+     * The film of the disc, null if there is none. A failed read is thrown: the disc itself may be fine.
+     * @param playlist the Blu-ray playlist to take instead of the main film
+     */
     @Throws(IOException::class)
-    fun readMainTitle(files: DiscFiles): DiscTitle? = try {
+    fun readMainTitle(files: DiscFiles, playlist: Int? = null): DiscTitle? = try {
         listOf("BDMV/PLAYLIST" to "BDMV/STREAM", "PLAYLIST" to "STREAM")
-            .firstNotNullOfOrNull { (playlists, streams) -> readBd(files, playlists, streams) }
+            .firstNotNullOfOrNull { (playlists, streams) -> readBd(files, playlists, streams, playlist) }
             ?: readDvd(files)
     } catch (e: RuntimeException) {
         // Tables that make no sense

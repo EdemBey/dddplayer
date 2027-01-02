@@ -15,6 +15,12 @@ import top.rootu.dddplayer.viewmodel.VideoQualityOption
 
 object TrackLogic {
 
+    /** An id to look for the track of a transport stream by its PID with [isTrack]. */
+    fun pidId(pid: Int): String = "/$pid"
+
+    /** Whether [id] of a track is the [wanted] one. In a transport stream it is "program/PID", sometimes with a prefix. */
+    fun isTrack(id: String?, wanted: String): Boolean = id == wanted || wanted.startsWith("/") && id?.endsWith(wanted) == true
+
     fun extractVideoTracks(tracks: Tracks): List<VideoQualityOption> {
         val options = mutableListOf<VideoQualityOption>()
         for (group in tracks.groups) {

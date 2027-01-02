@@ -7,6 +7,7 @@
 | `lib-decoder-ffmpeg-release.aar` | `androidx.media3:lib-decoder-ffmpeg` | Программные аудиодекодеры (AC3/E-AC3/DTS/TrueHD и другие) и видео MPEG-4 Part 2 (XviD/DivX), MPEG-2 и VC-1, сборка `ffmpeg/build_ffmpeg.sh` |
 | `lib-decoder-av1-release.aar` | `androidx.media3:lib-decoder-av1` | Программный видеодекодер AV1 (dav1d) |
 | `lib-dovi-release.aar` | `:dovi` (этот репозиторий) | Конвертация Dolby Vision Profile 7 → 8.1 (`libdovi_bridge.so`: JNI-мост + libdovi) |
+| `lib-discmenu-release.aar` | `discmenu/` (этот репозиторий) | Меню Blu-ray (`libdiscmenu.so`: JNI-мост + libbluray + FreeType) |
 
 **AAR нужно собирать из той же версии Media3, что и `media3` в `gradle/libs.versions.toml` (сейчас `1.9.0`).**
 Пересобирайте их при обновлении Media3. Для Media3 1.9.0 нужен NDK `27.0.12077973`, ветка FFmpeg `release/6.0`.
@@ -251,6 +252,19 @@ meson --version
 2.  В `build.gradle.kts` убедитесь, что подключены AAR и исключены конфликтующие модули (если они есть).
 
 Помните что версия из которой сделали AAR и модулей `media3` должны совпадать!
+
+## Меню Blu-ray (`lib-discmenu-release.aar`)
+
+`discmenu/disc_menu.c` со статическими libbluray 1.5.2 и FreeType 2.13.3, для `armeabi-v7a`, `arm64-v8a` и `x86_64`. В Linux:
+
+```bash
+NDK=<android-ndk-r28c> JDK=<JDK 17, ant в PATH> discmenu/build.sh <рабочая папка> [<abi>=<папка с jre> ...]
+```
+
+С `<abi>=<папка>` скрипт собирает и `disc-java-<abi>.zip`: OpenJDK для Android без частей, не нужных меню, и jar-файлы libbluray.
+Сборки Java взяты из [djnice/bdj-runtime-android](https://github.com/djnice/bdj-runtime-android) (`armeabi-v7a`) и AngelAuraMC (`arm64-v8a`, `x86_64`).
+В APK архивов нет: приложение скачивает их из релиза `disc-java-<VERSION>`. Его нужно пометить как pre-release, иначе обновление примет его
+за новую версию плеера. Тег ставьте на коммит вне истории `main`: версия приложения берется из `git describe --tags`. У каждой сборки архива своя SHA-256: меняйте `VERSION` и суммы в `DiscJava.kt` вместе с релизом.
 
 ## Кадры HEVC для превью (`libdddpreviewdec.so`)
 

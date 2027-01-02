@@ -1351,6 +1351,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     } else {
                         loadGlobalDefaults()
                     }
+                    // The choice in the menu of the disc is newer than the saved one
+                    currentItem?.discAudioPid?.let { pendingAudioId = TrackLogic.pidId(it) }
+                    currentItem?.discSubtitlePid?.let { pendingSubtitleId = if (it < 0) "disabled" else TrackLogic.pidId(it) }
                     videoSettingsChecked = true
                     // Дорожки могли прийти раньше настроек: применяем сохраненные дорожки
                     // и автовключение субтитров сейчас
@@ -1647,7 +1650,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Пытаемся применить отложенную аудиодорожку
         var finalAudioIdx = audioIdx
         pendingAudioId?.let { id ->
-            val foundIdx = audioOptions.indexOfFirst { it.format?.id == id }
+            val foundIdx = audioOptions.indexOfFirst { TrackLogic.isTrack(it.format?.id, id) }
             if (foundIdx != -1) {
                 finalAudioIdx = foundIdx
                 selectTrackByIndex(C.TRACK_TYPE_AUDIO, foundIdx)
@@ -1716,7 +1719,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 subtitleResolved = true
                 selectTrackByIndex(C.TRACK_TYPE_TEXT, 0)
             } else {
-                val foundIdx = subtitleOptions.indexOfFirst { it.format?.id == id }
+                val foundIdx = subtitleOptions.indexOfFirst { TrackLogic.isTrack(it.format?.id, id) }
                 if (foundIdx != -1) {
                     finalSubIdx = foundIdx
                     subtitleResolved = true

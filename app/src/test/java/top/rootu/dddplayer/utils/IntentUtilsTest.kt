@@ -501,4 +501,19 @@ class IntentUtilsTest {
         assertEquals(null, source("http://example.com/video.mp4", "X-DDD-Voiceover-Path", ""))
         assertEquals(null, source("file:///sdcard/video.mp4", "X-DDD-Voiceover-Path", "/voiceovers"))
     }
+
+    @Test
+    fun `the choice made in a disc menu goes to the video`() {
+        fun parse(vararg choice: Long) = IntentUtils.parseIntent(
+            context,
+            Intent().putExtra("video_list", arrayOf(Uri.parse("file:///a/BDMV"))).putExtra(IntentUtils.EXTRA_DISC_CHOICE, choice)
+        ).first.single()
+
+        val item = parse(298_000, 4352, 0)
+        assertEquals(298_000L, item.startPositionMs)
+        assertEquals(4352, item.discAudioPid)
+        assertEquals(null, item.discSubtitlePid)
+        assertEquals(-1, parse(0, 0, -1).discSubtitlePid)
+        assertEquals(null, parse(1, 2).discAudioPid)
+    }
 }

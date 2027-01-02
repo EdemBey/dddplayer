@@ -38,6 +38,9 @@ data class MediaItem(
     // Названия звуковых дорожек в порядке потока и номер дорожки для старта (X-DDD-Audio)
     val audioNames: List<String> = emptyList(),
     val audioPick: Int? = null,
+    // Tracks chosen in the menu of a Blu-ray, by PID. Subtitles -1: turned off
+    val discAudioPid: Int? = null,
+    val discSubtitlePid: Int? = null,
     // TMDB number for "Find subtitles" (X-DDD-Ids)
     val tmdb: TmdbRef? = null,
     // Уникальный ID для DiffUtil, генерируется автоматически при создании объекта

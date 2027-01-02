@@ -54,7 +54,7 @@ app/src/main/java/top/rootu/dddplayer/
 ├── data/                       SettingsRepository (SharedPreferences + Room), VideoSettings, AppDatabase
 ├── model/                      MediaItem, SubtitleItem, StereoInputType/OutputMode, ResizeMode,
 │                               AspectRatioMode, PlaybackSpeed, MenuItem
-├── disc/                       Blu-ray and DVD: images (UDF, ISO 9660), folders, the main title (MPLS, IFO)
+├── disc/                       Blu-ray and DVD: images (UDF, ISO 9660), folders, the main title (MPLS, IFO), Blu-ray menus (DiscMenuEngine, DiscJava)
 ├── player/                     PlayerManager (ExoPlayer, OkHttp, sources, M3U probe),
 │                               NetworkBufferLoadControl, PrefetchingDataSource, ParsingDataSource
 ├── logic/                      Pure logic: M3uParser, TrackLogic, AnaglyphLogic, AudioMixerLogic,
@@ -63,7 +63,7 @@ app/src/main/java/top/rootu/dddplayer/
 ├── renderer/                   StereoGLSurfaceView, StereoRenderer, ShaderSource (GLSL ES 2.0/3.0)
 ├── viewmodel/                  PlayerViewModel (the center of everything), AnaglyphDelegate, SettingsViewModel,
 │                               GlobalSettingsViewModel, UpdateViewModel
-├── ui/                         PlayerActivity (Intent, PiP, result), PlayerFragment (player screen),
+├── ui/                         PlayerActivity (Intent, PiP, result), PlayerFragment (player screen), DiscMenuActivity,
 │                               GlobalSettingsActivity, FileBrowserActivity (files), DeviceInfoActivity (diagnostics),
 │                               VrConfigActivity, CrashActivity
 │   ├── controller/             PlayerUiController (views), PlayerInputHandler (remote),

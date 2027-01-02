@@ -90,7 +90,7 @@ class DiscMediaSource(
             session.files = files
             if (session.released) files.close()
         }
-        val title = DiscReader.readMainTitle(files) ?: throw refusal(messages.noFilm)
+        val title = DiscReader.readMainTitle(files, uri.fragment?.toIntOrNull()) ?: throw refusal(messages.noFilm)
         if (DiscReader.isEncrypted(files, title)) throw refusal(messages.encrypted)
         Log.i("DiscMediaSource", "${title.kind}: ${title.segments.size} pieces, ${title.durationUs / 1_000_000} s")
         return files to title

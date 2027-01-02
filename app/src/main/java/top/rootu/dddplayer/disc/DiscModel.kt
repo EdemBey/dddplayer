@@ -54,7 +54,9 @@ data class DiscTitle(
     /** Chapter starts from the beginning of the title. */
     val chaptersUs: List<Long>,
     /** DVD subpicture palette: 16 colors 0xRRGGBB. */
-    val palette: List<Int>? = null
+    val palette: List<Int>? = null,
+    /** The number of the Blu-ray playlist. */
+    val playlist: Int? = null
 ) {
     val durationUs: Long get() = segments.sumOf { it.durationUs }
 }

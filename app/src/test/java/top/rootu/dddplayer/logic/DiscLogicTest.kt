@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.logic
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,5 +46,19 @@ class DiscLogicTest {
         assertFalse(DiscLogic.hasIndex(listOf("VTS_01_1.VOB", "STREAM")))
         assertFalse(FileEntry("Films", "/a/Films", true).isVideo)
         assertTrue(FileEntry("film.iso", "/a/film.iso", false).isVideo)
+    }
+
+    @Test
+    fun `keys of the remote are the keys of the disc menu`() {
+        assertEquals(5, DiscLogic.menuKey(KeyEvent.KEYCODE_5))
+        assertEquals(12, DiscLogic.menuKey(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(16, DiscLogic.menuKey(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(null, DiscLogic.menuKey(KeyEvent.KEYCODE_BACK))
+    }
+
+    @Test
+    fun `a playlist in the address is read back as its number`() {
+        assertEquals("00007", DiscLogic.playlistFragment(7))
+        assertEquals(800, DiscLogic.playlistFragment(800).toIntOrNull())
     }
 }

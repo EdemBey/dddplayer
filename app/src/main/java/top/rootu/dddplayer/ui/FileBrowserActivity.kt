@@ -750,8 +750,14 @@ class FileBrowserActivity : AppCompatActivity() {
         val uris = videos.map { Uri.fromFile(File(it.path)) }
         val index = videos.indexOf(selected).coerceAtLeast(0)
         val source = HistorySource(HistoryEntry.KIND_FOLDER, dir, File(dir).name)
-        play(uris, videos.map { it.title }, index, source)
+        startWithMenu(uris[index], playerIntent(uris, videos.map { it.title }, index, source))
     }
+
+    /** A Blu-ray may begin with its own menu, everything else goes to the player at once. */
+    private fun startWithMenu(video: Uri, player: Intent) = startActivity(
+        if (repository.isDiscMenuEnabled() && DiscLogic.isDisc(video.scheme, video.lastPathSegment)) DiscMenuActivity.intent(this, video, player)
+        else player
+    )
 
     private fun playDlnaFolder(selected: Row) {
         val current = location as? Location.Dlna ?: return
@@ -780,17 +786,17 @@ class FileBrowserActivity : AppCompatActivity() {
         val current = location as? Location.Smb ?: return
         val files = rows.filter { it.type == selected.type }
         val videos = files.slice(FileBrowserLogic.queueRange(files.size, files.indexOf(selected), selected.type == RowType.SMB_AUDIO))
-        playSmb(videos.map { it.data as SmbAddress }, videos.indexOf(selected).coerceAtLeast(0), current.address, smbFileNames)
+        playSmb(videos.map { it.data as SmbAddress }, videos.indexOf(selected).coerceAtLeast(0), current.address, smbFileNames, withMenu = true)
     }
 
-    private fun playSmb(videos: List<SmbAddress>, startIndex: Int, folder: SmbAddress, fileNames: List<String>) {
+    private fun playSmb(videos: List<SmbAddress>, startIndex: Int, folder: SmbAddress, fileNames: List<String>, withMenu: Boolean = false, chosen: Uri? = null) {
         val folderName = smbFolderName(folder)
         val source = HistorySource(HistoryEntry.KIND_SMB, SmbConnections.uriOf(folder).toString(), folderName)
         val names = videos.map {
             val parent = SmbLogic.parentPath(it.path).substringAfterLast('/')
             DiscLogic.fileName(it.path.substringAfterLast('/'), parent.ifEmpty { folderName })
         }
-        val intent = playerIntent(videos.map { SmbConnections.uriOf(it) }, names, startIndex, source)
+        val intent = playerIntent(videos.mapIndexed { i, video -> chosen?.takeIf { i == startIndex } ?: SmbConnections.uriOf(video) }, names, startIndex, source)
         // Субтитры рядом с видео в той же сетевой папке
         val subtitles = names.map { SmbLogic.subtitlesFor(it, fileNames) }
         if (subtitles.any { it.isNotEmpty() }) {
@@ -801,7 +807,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 }
             }))
         }
-        startActivity(intent)
+        if (withMenu) startWithMenu(SmbConnections.uriOf(videos[startIndex]), intent) else startActivity(intent)
     }
 
     /** The files of the folder that go to the player together with the last opened one. */
@@ -826,12 +832,12 @@ class FileBrowserActivity : AppCompatActivity() {
             }
             progress.isVisible = false
             val videos = queueOf(FileBrowserLogic.visibleEntries(found), entry) { SmbConnections.uriOf(folder.copy(path = SmbLogic.childPath(folder.path, it.path))) }.map { folder.copy(path = SmbLogic.childPath(folder.path, it.path)) }
-            val index = videos.indexOfFirst { SmbConnections.uriOf(it).toString() == entry.uri }
+            val index = videos.indexOfFirst { SmbConnections.uriOf(it).toString() == entry.uri.substringBefore('#') }
             if (entries == null || index < 0) {
                 Toast.makeText(this@FileBrowserActivity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
                 return@launch
             }
-            playSmb(videos, index, folder, entries.filter { !it.isDirectory }.map { it.name })
+            playSmb(videos, index, folder, entries.filter { !it.isDirectory }.map { it.name }, chosen = Uri.parse(entry.uri))
         }
     }
 
@@ -844,12 +850,14 @@ class FileBrowserActivity : AppCompatActivity() {
                 }.orEmpty()
             }
             progress.isVisible = false
-            val uris = videos.map { Uri.fromFile(File(it.path)) }
-            val index = uris.indexOfFirst { it.toString() == entry.uri }
+            val uris = videos.map { Uri.fromFile(File(it.path)) }.toMutableList()
+            // After "#" is the film chosen in the menu of a disc
+            val index = uris.indexOfFirst { it.toString() == entry.uri.substringBefore('#') }
             if (index < 0) {
                 Toast.makeText(this@FileBrowserActivity, R.string.home_unavailable, Toast.LENGTH_LONG).show()
                 return@launch
             }
+            uris[index] = Uri.parse(entry.uri)
             play(uris, videos.map { DiscLogic.fileName(it.name, File(entry.source).name) }, index, source)
         }
     }

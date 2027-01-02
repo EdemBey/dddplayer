@@ -114,6 +114,8 @@ class PlayerActivity : AppCompatActivity() {
     private var playerFragment: PlayerFragment? = null
     private val viewModel: PlayerViewModel by viewModels()
     private var shouldReturnResult = false
+    // The film was opened from the menu of a disc, which is waiting behind
+    private var isFromDiscMenu = false
     // Служебный запуск (иконка лаунчера, разворачивание PiP): сразу закрывается, плеер не создается
     private var isTrampoline = false
     private var isCompleted = false
@@ -340,7 +342,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         viewModel.playbackEnded.observe(this) { ended ->
-            if (ended && shouldReturnResult) {
+            if (ended && (shouldReturnResult || isFromDiscMenu)) {
                 isCompleted = true
                 finish() // Закрываем активити
             }
@@ -463,6 +465,7 @@ class PlayerActivity : AppCompatActivity() {
         if (intent == null) return
 
         shouldReturnResult = intent.getBooleanExtra("return_result", false)
+        isFromDiscMenu = intent.hasExtra(IntentUtils.EXTRA_DISC_CHOICE)
 
         val (playlist, startIndex) = IntentUtils.parseIntent(this, intent)
 

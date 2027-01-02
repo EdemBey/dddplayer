@@ -276,5 +276,22 @@ only if the server has announced ranges. Live streams and the rest cannot be see
 - The file browser plays a disc folder only if it has its tables (`PLAYLIST`, `VIDEO_TS.IFO`), without them it is a usual folder.
   A folder around a disc (`Film/BDMV`) is shown as the film itself, unless it has other folders, videos or music (`DiscLogic.discInside`).
 
-Limits: no menus and no choice of another title, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
+### Blu-ray menus
+
+With `disc_menu` on, the file browser opens a Blu-ray in `DiscMenuActivity`: the disc runs its own menu, the film plays in the usual player.
+
+- `DiscMenuEngine` drives libbluray (`discmenu/disc_menu.c`, see [native-libs.md](native-libs.md)). One native thread makes all the `bd_*` calls
+  and reads the disc through the same `DiscFiles`, so folders, images and SMB work alike.
+- Most menus are written in Java (BD-J). `DiscJava` downloads the Java machine once (20–50 MB, the SHA-256 is pinned); without it the film starts at once.
+  Java cannot be started twice in a process, so the menu lives in its own one (`:disc`), which is ended with the screen.
+- The stream is cut into parts, one for each clip and each jump of the disc. Every part is an item of an ExoPlayer playlist (`DiscMenuDataSource`),
+  the picture of the menu is a bitmap above the video.
+- A playlist with at least 20 minutes of different clips is the film. It opens in `PlayerActivity` at the chosen scene, with the sound and the subtitles
+  chosen in the menu (`EXTRA_DISC_CHOICE`, by PID). A film that is not the main one has its playlist number after `#` in the address.
+  After the film the disc goes on from its last second and shows its menu again.
+- Touch: a swipe is an arrow key, a tap is OK.
+
+Menu limits: no button sounds, no choice of the sound track of the menu itself, the menu video is always shown in full size, DVD menus are not supported.
+
+Limits: no choice of another title without the menu, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
 (IN/OUT cuts of a playlist are not applied), a DVD with several camera angles may break up where the angles are, no seek previews.
