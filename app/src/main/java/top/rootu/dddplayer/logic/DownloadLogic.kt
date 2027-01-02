@@ -33,7 +33,7 @@ object DownloadLogic {
         String(head, 4, 4, Charsets.ISO_8859_1) in setOf("ftyp", "moov", "moof", "styp") -> "mp4"
         head[0] == 0x47.toByte() -> "ts"
         head[4] == 0x47.toByte() -> "m2ts"
-        String(head, 0, 4, Charsets.ISO_8859_1) == "RIFF" -> "avi"
+        String(head, 0, 4, Charsets.ISO_8859_1) == "RIFF" -> if (String(head, 8, 4, Charsets.ISO_8859_1) == "WAVE") "wav" else "avi"
         String(head, 0, 3, Charsets.ISO_8859_1) == "FLV" -> "flv"
         else -> null
     }

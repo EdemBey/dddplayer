@@ -89,6 +89,25 @@ class VideoDownloaderTest {
     }
 
     @Test
+    fun `another file by the same link is not joined to the old one`() {
+        handler = { if (requests.size == 1) brokenOff(movie, 100_000) else HttpReply(403) }
+        val downloader = downloader("$base/film")
+        assertThrows(java.io.IOException::class.java) { downloader.run() }
+        val longer = movie + movie
+        handler = { ranged(longer, it) }
+        assertArrayEquals(longer, downloader.run().readBytes())
+    }
+
+    @Test
+    fun `subtitles that broke off are not left next to the video`() {
+        handler = { if (it.target == "/ru.srt") brokenOff(movie, 1000) else ranged(movie, it) }
+        val downloader = downloader("$base/film", subtitles = listOf(SubtitleItem(Uri.parse("$base/ru.srt"), "ru")))
+        downloader.run()
+        assertEquals(listOf("Film.mkv"), folder.root.list()!!.toList())
+        assertEquals(onDisk(), downloader.files.toSet())
+    }
+
+    @Test
     fun `a page about a block is not a video`() {
         handler = { HttpReply(200, emptyMap(), "<html>blocked</html>".toByteArray()) }
         val downloader = downloader("$base/film")

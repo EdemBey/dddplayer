@@ -40,6 +40,7 @@ import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.CastLogic
 import top.rootu.dddplayer.logic.CastPlaylist
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.StreamTypeLogic
 import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.model.MediaItem
@@ -177,6 +178,10 @@ class CastService : Service() {
                 val current = proxy ?: break
                 val state = withContext(Dispatchers.IO) { runCatching { CastClient.state(current.device, current.token) }.getOrNull() }
                 misses = if (state?.isOurs == true) 0 else misses + 1
+                if (state?.isOurs == true && state.title != null && state.title != current.title) {
+                    current.title = state.title // the next episode
+                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification())
+                }
             }
             start(this@CastService, ACTION_STOP_PROXY)
         }
@@ -225,7 +230,7 @@ class CastService : Service() {
     }.build()
 
     /** The links given to the TV. They are secret: whoever knows [token] reads the files of the playlist. */
-    class Proxy(val device: CastDevice, val title: String, private val address: String) {
+    class Proxy(val device: CastDevice, @Volatile var title: String, private val address: String) {
         val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         private val headers = CopyOnWriteArrayList<Map<String, String>>()
         private val indexes = HashMap<String, Int>()
@@ -234,6 +239,7 @@ class CastService : Service() {
 
         fun link(item: MediaItem, url: String): String? {
             if (TorrentLogic.isMagnet(url)) return url
+            if (DiscLogic.isDiscFolder(url.toUri().lastPathSegment.orEmpty())) return null // many files, not one
             val index = indexes.getOrPut(item.uuid) { headers.add(item.headers); headers.lastIndex }
             val base = "$address/$token/$index"
             if (CastLogic.isHttp(url)) return CastLogic.proxied(base, url)
@@ -243,7 +249,7 @@ class CastService : Service() {
 
         fun file(index: Int, url: String, name: String): String {
             val id = synchronized(fileIds) { fileIds.getOrPut(url) { files.size.toString().also { files[it] = url } } }
-            return "${base(index)}/f/$id/${Uri.encode(name)}"
+            return "${base(index)}/f/$id/${Uri.encode(name)}${CastLogic.fragment(url.toUri())}"
         }
 
         fun base(index: Int) = "$address/$token/$index"

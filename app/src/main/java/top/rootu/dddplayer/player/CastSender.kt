@@ -7,6 +7,7 @@ import org.json.JSONObject
 import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.logic.CastLogic
 import top.rootu.dddplayer.logic.CastPlaylist
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.TorBoxLogic
 import top.rootu.dddplayer.logic.TorrentLogic
 import top.rootu.dddplayer.model.MediaItem
@@ -21,6 +22,9 @@ object CastSender {
      * Null: its link works only on this device.
      */
     fun wholeMessage(context: Context, playlist: CastPlaylist): JSONObject? {
+        val uri = playlist.items[playlist.index].uri
+        // The direct link has no file name, and a disc image is known only by it
+        if (TorBoxLogic.parseUri(uri) != null && DiscLogic.isImage(uri.lastPathSegment.orEmpty())) return null
         val own = CastClient.ownAddresses()
         return CastLogic.encode(forOtherDevice(context, playlist)) { _, url -> url.takeIf { !CastLogic.isLocalOnly(it, own) } }
     }

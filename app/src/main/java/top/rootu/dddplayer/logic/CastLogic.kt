@@ -46,8 +46,11 @@ object CastLogic {
         val uri = url.toUri()
         val authority = Uri.encode(uri.encodedAuthority ?: return url)
         val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
-        return "$base/${uri.scheme!!.lowercase()}/$authority${uri.encodedPath.orEmpty().ifEmpty { "/" }}$query"
+        return "$base/${uri.scheme!!.lowercase()}/$authority${uri.encodedPath.orEmpty().ifEmpty { "/" }}$query${fragment(uri)}"
     }
+
+    /** With "#": the film of a disc image that was chosen in its menu. */
+    fun fragment(uri: Uri): String = uri.encodedFragment?.let { "#$it" }.orEmpty()
 
     /** The other way: [path] is what follows the base, with the query. */
     fun target(path: String): String? {

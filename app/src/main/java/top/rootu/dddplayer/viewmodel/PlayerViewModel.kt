@@ -2240,7 +2240,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             !DiscLogic.isDisc(item.uri.scheme, item.uri.lastPathSegment)
     }
 
-    fun isCastable(): Boolean = playingItem()?.uri?.scheme?.let { !it.startsWith("rtsp") } == true
+    /** A folder of a disc is many files, and the proxy serves them one by one. */
+    fun isCastable(): Boolean = playingItem()?.uri?.let {
+        it.scheme?.startsWith("rtsp") == false && !DiscLogic.isDiscFolder(it.lastPathSegment.orEmpty())
+    } == true
 
     /** The playlist for another device, which goes on from the same moment with the same audio and 3D mode. */
     fun castPlaylist(): CastPlaylist? {
@@ -2267,6 +2270,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         saveCurrentSettings()
         p.pause()
         p.stop()
+        playerManager.detachNotification()
         resumePlayWhenReady = false
         stoppedInBackground = true // onStart prepares it again
     }
@@ -2274,6 +2278,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** The other device has not taken it. */
     fun resumeAfterCast() {
         stoppedInBackground = false
+        attachNotification()
         player?.prepare()
         player?.play()
     }

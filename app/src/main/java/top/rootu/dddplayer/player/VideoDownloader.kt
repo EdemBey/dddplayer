@@ -69,6 +69,8 @@ class VideoDownloader(
     private val token = UUID.randomUUID().toString()
     @Volatile private var cancelled = false
     private var bytes = 0L
+    // Kept between runs: "continue" must notice that the link gives another file now
+    private var total = C.LENGTH_UNSET.toLong()
     private val saved = linkedSetOf<File>()
     private var hlsFolder: File? = null
 
@@ -124,7 +126,6 @@ class VideoDownloader(
 
     private fun downloadFile(): File {
         val part = part("video")
-        var total = C.LENGTH_UNSET.toLong()
         retrying {
             val source = sources.createDataSource()
             try {
@@ -379,8 +380,13 @@ class VideoDownloader(
                 val tag = DownloadLogic.fileName(sub.name ?: "${i + 1}").take(40)
                 val file = File(video.parentFile, "$base.$tag.$extension").takeIf { !it.exists() }
                     ?: File(video.parentFile, "$base.$tag ${i + 1}.$extension")
+                try {
+                    open(sub.uri).use { input -> file.outputStream().use { input.copyTo(it) } }
+                } catch (e: IOException) {
+                    file.delete()
+                    throw e
+                }
                 saved += file
-                open(sub.uri).use { input -> file.outputStream().use { input.copyTo(it) } }
             } catch (e: IOException) {
                 // The video is worth more than its subtitles
                 android.util.Log.w("VideoDownloader", "Subtitles not saved: ${e.message}")

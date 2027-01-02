@@ -26,6 +26,8 @@ class DownloadLogicTest {
         assertEquals("mkv", DownloadLogic.extensionOf(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)))
         assertEquals("mp4", DownloadLogic.extensionOf("\u0000\u0000\u0000 ftypisom".toByteArray()))
         assertEquals("ts", DownloadLogic.extensionOf(ByteArray(12).also { it[0] = 0x47 }))
+        assertEquals("avi", DownloadLogic.extensionOf("RIFF0000AVI ".toByteArray()))
+        assertEquals("wav", DownloadLogic.extensionOf("RIFF0000WAVE".toByteArray()))
         assertEquals(null, DownloadLogic.extensionOf(ByteArray(12)))
     }
 

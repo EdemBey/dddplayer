@@ -1920,6 +1920,11 @@ class PlayerManager(
         if (!appContext.isTv()) mediaSession?.let { PlaybackService.attach(appContext, it) }
     }
 
+    /** The video goes on elsewhere: "play" in a card that stays would start it here again. */
+    fun detachNotification() {
+        mediaSession?.let { PlaybackService.detach(appContext, it, stop = true) }
+    }
+
     fun releasePlayer(isFinalRelease: Boolean = false, saveState: Boolean = true) {
         mediaSession?.let { PlaybackService.detach(appContext, it, stop = isFinalRelease) }
         activeAudioTrackCount = 0

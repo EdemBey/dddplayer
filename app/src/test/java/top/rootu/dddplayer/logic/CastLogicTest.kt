@@ -77,6 +77,8 @@ class CastLogicTest {
             "https://cdn.site:8443/a/b%20c/d.m3u8?sig=a%2Fb+c&e=1", "http://host/", "http://[::1]:90/x?u=https://other/y", "https://cdn/seg-\$Number\$.m4s"
         )) assertEquals(url, CastLogic.target(CastLogic.proxied(base, url).removePrefix(base)))
         assertNull(CastLogic.target("/file/x/etc"))
+        // The film chosen in the menu of a disc
+        assertEquals("$base/http/host/disc.iso?a=1#00012", CastLogic.proxied(base, "http://host/disc.iso?a=1#00012"))
     }
 
     @Test
