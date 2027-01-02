@@ -1,0 +1,1 @@
+Java for Blu-ray menus of DDD Player Plus, see the release disc-java-1. Not a part of the history of the player: git describe must not find this tag.
