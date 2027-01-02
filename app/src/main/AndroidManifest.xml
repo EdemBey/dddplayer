@@ -445,6 +445,11 @@
             android:exported="false"
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
+        <!-- A process of its own: the Java machine of a disc menu can be started only once in a process -->
+        <service
+            android:name=".player.DiscMenuService"
+            android:exported="false"
+            android:process=":disc" />
         <activity
             android:name=".ui.CrashActivity"
             android:theme="@style/Theme.AppCompat.NoActionBar"

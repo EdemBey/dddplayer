@@ -770,4 +770,13 @@
     <string name="disc_no_film">光盘上未找到影片</string>
     <string name="disc_no_ranges">服务器不支持从中间读取镜像，无法播放该光盘</string>
     <string name="disc_no_external_subtitles">此光盘不支持外部字幕</string>
+    <string name="disc_menu_loading">正在加载光盘菜单…</string>
+    <string name="pref_disc_menu">蓝光菜单</string>
+    <string name="pref_disc_menu_desc">先打开光盘自带的菜单。没有菜单的光盘直接播放影片</string>
+    <string name="disc_java_title">此菜单需要 Java</string>
+    <string name="disc_java_message">此光盘的菜单是 Java 程序。是否下载 Java 运行环境（约 20–50 MB）？只需下载一次</string>
+    <string name="disc_java_download">下载</string>
+    <string name="disc_java_skip">不使用菜单播放</string>
+    <string name="disc_java_progress">正在下载 Java：%1$d%%</string>
+    <string name="disc_java_failed">无法下载 Java，将不使用菜单播放</string>
 </resources>

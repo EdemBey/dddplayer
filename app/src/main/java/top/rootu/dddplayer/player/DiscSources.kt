@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.player
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -8,10 +9,12 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msfscc.fileinformation.FileStandardInformation
 import com.hierynomus.mssmb2.SMBApiException
-import com.hierynomus.smbj.share.File
+import com.hierynomus.smbj.share.File as SmbFile
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.disc.DiscBytes
 import top.rootu.dddplayer.disc.DiscEntry
 import top.rootu.dddplayer.disc.DiscFiles
@@ -21,14 +24,37 @@ import top.rootu.dddplayer.disc.LocalFiles
 import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.SmbAddress
 import top.rootu.dddplayer.logic.SmbLogic
+import top.rootu.dddplayer.logic.TorBoxLogic
+import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlin.math.min
 
 /** Opens the disc at [uri]: an image through [dataSourceFactory], or a folder. */
 @UnstableApi
-internal fun openDisc(uri: Uri, dataSourceFactory: DataSource.Factory, noRangesMessage: String): DiscFiles {
+internal fun openDisc(context: Context, uri: Uri, upstream: DataSource.Factory, noRangesMessage: String): DiscFiles {
+    val torBoxKey = { SettingsRepository.getInstance(context).getTorBoxApiKey() }
+    val dataSourceFactory = ResolvingDataSource.Factory(upstream) { spec ->
+        val ref = TorBoxLogic.parseUri(spec.uri) ?: return@Factory spec
+        spec.withUri(Uri.parse(TorBoxClient.requestDownloadUrl(torBoxKey(), ref.torrentId, ref.fileId)))
+    }
+    TorBoxLogic.parseDiscUri(uri)?.let { (torrentId, folder) ->
+        val key = torBoxKey()
+        val torrent = TorBoxClient.getTorrent(key, torrentId) ?: throw IOException("No such torrent")
+        val files = TorBoxFiles(torrent.files, folder) { file ->
+            DataSourceBytes(TorBoxLogic.buildUri(torrentId, file), dataSourceFactory, noRangesMessage, file.size) { e ->
+                TorBoxClient.linkFailed(torrentId, file.id, e)
+            }
+        }
+        return SavedTables(files, cacheOf(context, uri)) { path, target ->
+            TorBoxClient.download(key, torrentId, (files.file(path) ?: throw IOException("No $path")).id, target)
+        }
+    }
     if (DiscLogic.isImage(uri.lastPathSegment.orEmpty())) {
-        val image = DataSourceBytes(uri, dataSourceFactory, noRangesMessage)
+        val ref = TorBoxLogic.parseUri(uri)
+        val image = DataSourceBytes(uri, dataSourceFactory, noRangesMessage) { e ->
+            if (ref != null) TorBoxClient.linkFailed(ref.torrentId, ref.fileId, e)
+        }
         try {
             return IsoFiles(image)
         } catch (e: Throwable) {
@@ -37,9 +63,22 @@ internal fun openDisc(uri: Uri, dataSourceFactory: DataSource.Factory, noRangesM
         }
     }
     if (uri.scheme.equals("smb", ignoreCase = true)) {
-        return SmbFiles(SmbConnections.addressOf(uri) ?: throw IOException("Bad address"))
+        return SavedTables(SmbFiles(SmbConnections.addressOf(uri) ?: throw IOException("Bad address")), cacheOf(context, uri))
     }
-    return LocalFiles(java.io.File(uri.path ?: throw IOException("Bad address")))
+    return LocalFiles(File(uri.path ?: throw IOException("Bad address")))
+}
+
+/** Tens of MB for a disc with a rich menu, so only the last few discs are kept. */
+private fun cacheOf(context: Context, disc: Uri): File {
+    val all = File(context.cacheDir, "disc-tables")
+    val own = File(all, UUID.nameUUIDFromBytes(disc.buildUpon().fragment(null).build().toString().toByteArray()).toString())
+    own.mkdirs()
+    val now = System.currentTimeMillis()
+    own.setLastModified(now)
+    // The process of a menu ends at once, whatever it was saving. The other process may be saving right now
+    own.listFiles().orEmpty().forEach { if (it.name.startsWith("part") && now - it.lastModified() > 3_600_000) it.delete() }
+    all.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(3).forEach { it.deleteRecursively() }
+    return own
 }
 
 /**
@@ -50,7 +89,10 @@ internal fun openDisc(uri: Uri, dataSourceFactory: DataSource.Factory, noRangesM
 internal class DataSourceBytes(
     private val uri: Uri,
     private val factory: DataSource.Factory,
-    private val noRangesMessage: String
+    private val noRangesMessage: String,
+    /** If it is known, the server is not asked about it. */
+    knownSize: Long? = null,
+    private val onFailed: (IOException) -> Unit = {}
 ) : DiscBytes {
 
     private var source: DataSource? = null
@@ -61,7 +103,7 @@ internal class DataSourceBytes(
         override fun removeEldestEntry(eldest: Map.Entry<Long, ByteArray>) = size > MAX_BLOCKS
     }
 
-    override val size: Long = synchronized(this) {
+    override val size: Long = knownSize ?: synchronized(this) {
         // Not from the beginning: only then a server shows whether it can send a part
         val rest = reopen(1L)
         val opened = source!!
@@ -105,6 +147,7 @@ internal class DataSourceBytes(
         } catch (e: IOException) {
             // The next read, a retry of the player, begins with a new connection
             drop()
+            onFailed(e)
             throw e
         }
     }
@@ -167,13 +210,13 @@ internal class SmbFiles(private val root: SmbAddress) : DiscFiles {
         root.copy(path = path.split('/').filter { it.isNotEmpty() }.fold(root.path, SmbLogic::childPath))
 
     override fun list(path: String): List<DiscEntry>? = orNull {
-        SmbConnections.list(address(path)).map { DiscEntry(it.name, it.isDirectory, it.size) }
+        SmbConnections.list(address(path)).map { DiscEntry(it.name, it.isDirectory, it.size, it.modified) }
     }
 
     override fun open(path: String): DiscBytes? = orNull {
         val file = SmbConnections.openFile(address(path))
         try {
-            SmbBytes(file)
+            SmbBytes(file, address(path))
         } catch (e: Throwable) {
             file.close()
             throw e
@@ -196,17 +239,36 @@ internal class SmbFiles(private val root: SmbAddress) : DiscFiles {
 
     override fun close() = Unit
 
-    private class SmbBytes(private val file: File) : DiscBytes {
+    private class SmbBytes(private var file: SmbFile, private val address: SmbAddress) : DiscBytes {
         override val size: Long = file.getFileInformation(FileStandardInformation::class.java).endOfFile
 
-        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = try {
-            if (position >= size) -1 else file.read(buffer, position, offset, length)
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException(e)
+        private val ahead = ReadAhead(fetch = ::fetch)
+
+        @Synchronized
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+            if (position >= size) -1 else ahead.read(position, buffer, offset, length, size - position)
+
+        private fun fetch(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            return try {
+                file.read(buffer, position, offset, length)
+            } catch (e: SMBApiException) {
+                throw IOException(e)
+            } catch (_: Exception) {
+                // The connection is lost, also after a menu waited for a while: the file is opened again, once
+                try {
+                    val again = SmbConnections.openFile(address)
+                    close()
+                    file = again
+                    again.read(buffer, position, offset, length)
+                } catch (e: IOException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IOException(e)
+                }
+            }
         }
 
+        @Synchronized
         override fun close() {
             try {
                 file.close()

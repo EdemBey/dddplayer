@@ -7,6 +7,7 @@ This folder (`app/libs`) contains prebuilt AARs that `app/build.gradle.kts` pick
 | `lib-decoder-ffmpeg-release.aar` | `androidx.media3:lib-decoder-ffmpeg` | Software audio decoders (AC3/E-AC3/DTS/TrueHD and more) and MPEG-4 Part 2 (XviD/DivX), MPEG-2 and VC-1 video, built by `ffmpeg/build_ffmpeg.sh` |
 | `lib-decoder-av1-release.aar` | `androidx.media3:lib-decoder-av1` | Software AV1 video decoder (dav1d) |
 | `lib-dovi-release.aar` | `:dovi` (this repository) | Dolby Vision Profile 7 → 8.1 conversion (`libdovi_bridge.so`: JNI bridge + libdovi) |
+| `lib-discmenu-release.aar` | `discmenu/` (this repository) | Blu-ray menus (`libdiscmenu.so`: JNI bridge + libbluray + FreeType) |
 
 **The AARs must be built from the same Media3 version as `media3` in `gradle/libs.versions.toml` (currently `1.9.0`).**
 Rebuild them when Media3 is updated. Media3 1.9.0 requires NDK `27.0.12077973`, FFmpeg branch `release/6.0`.
@@ -251,6 +252,21 @@ After a successful build the `.aar` files will be in:
 2.  In `build.gradle.kts` make sure the AARs are included and conflicting modules are excluded (if there are any).
 
 Remember that the version the AARs were built from and the `media3` modules must match!
+
+## Blu-ray menus (`lib-discmenu-release.aar`)
+
+`discmenu/disc_menu.c` with static libbluray 1.5.2 and FreeType 2.13.3, for `armeabi-v7a`, `arm64-v8a` and `x86_64`. On Linux:
+
+```bash
+NDK=<android-ndk-r28c> JDK=<JDK 17, with ant in PATH> discmenu/build.sh <work dir> [<abi>=<folder with jre>,<JDK of the same version> ...]
+```
+
+With `<abi>=...` the script also packs `disc-java-<abi>.zip`: an OpenJDK for Android without the parts a menu does not need. The classes of libbluray are put into its image (`lib/modules`),
+otherwise Java refuses a snapshot of its classes; `jlink` of the JDK must have the same version as the runtime (17 for `armeabi-v7a`, 21 for the others). `discmenu/classlist` is what goes into the snapshot,
+`libdiscjava.so` (`java_snapshot.c`) is the program that makes it.
+The runtimes are from [djnice/bdj-runtime-android](https://github.com/djnice/bdj-runtime-android) (`armeabi-v7a`) and AngelAuraMC (`arm64-v8a`, `x86_64`).
+The archives are not in the APK: the app downloads them from the release `disc-java-<VERSION>`. Mark it as a pre-release, otherwise the updater takes it
+for a new version of the player. Put its tag on a commit outside the history of `main`: the version of the app comes from `git describe --tags`. Every build of an archive has another SHA-256: change `VERSION` and the sums in `DiscJava.kt` together with the release.
 
 ## HEVC frames of seek previews (`libdddpreviewdec.so`)
 

@@ -1351,6 +1351,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     } else {
                         loadGlobalDefaults()
                     }
+                    // The choice in the menu of the disc is newer than the saved one
+                    currentItem?.discAudioPid?.let { pendingAudioId = TrackLogic.pidId(it) }
+                    currentItem?.discSubtitlePid?.let { pendingSubtitleId = if (it < 0) "disabled" else TrackLogic.pidId(it) }
                     videoSettingsChecked = true
                     // Дорожки могли прийти раньше настроек: применяем сохраненные дорожки
                     // и автовключение субтитров сейчас
@@ -1647,7 +1650,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         // Пытаемся применить отложенную аудиодорожку
         var finalAudioIdx = audioIdx
         pendingAudioId?.let { id ->
-            val foundIdx = audioOptions.indexOfFirst { it.format?.id == id }
+            val foundIdx = audioOptions.indexOfFirst { TrackLogic.isTrack(it.format?.id, id) }
             if (foundIdx != -1) {
                 finalAudioIdx = foundIdx
                 selectTrackByIndex(C.TRACK_TYPE_AUDIO, foundIdx)
@@ -1716,7 +1719,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 subtitleResolved = true
                 selectTrackByIndex(C.TRACK_TYPE_TEXT, 0)
             } else {
-                val foundIdx = subtitleOptions.indexOfFirst { it.format?.id == id }
+                val foundIdx = subtitleOptions.indexOfFirst { TrackLogic.isTrack(it.format?.id, id) }
                 if (foundIdx != -1) {
                     finalSubIdx = foundIdx
                     subtitleResolved = true
@@ -2175,6 +2178,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 loadPlaylist(items, startIndex)
             }
         }
+    }
+
+    /** The film of a disc is closed, and the screen stays for the menu of the disc. */
+    fun closeMedia() {
+        saveCurrentSettings()
+        loadMediaJob?.cancel()
+        lazyResolveJob?.cancel()
+        _sessionPrompt.value = null
+        _showResumeDialogEvent.value = null
+        _currentPlaylist.value = emptyList()
+        historySource = null
+        resumePlayWhenReady = false
+        playerManager.closeMedia()
+        _playbackEnded.value = false
+        _fatalError.value = null
+        // Not applyPlaybackSpeed: it may ask about the sound of the film that is gone
+        val speed = repository.getDefaultPlaybackSpeed()
+        speedFromDefault = true
+        _playbackSpeed.value = speed
+        playerManager.requestedSpeed = speed
+        player?.setPlaybackSpeed(speed)
     }
 
     private var lazyResolveJob: kotlinx.coroutines.Job? = null

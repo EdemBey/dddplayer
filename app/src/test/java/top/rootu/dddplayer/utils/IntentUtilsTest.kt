@@ -3,11 +3,13 @@ package top.rootu.dddplayer.utils
 import android.content.Intent
 import android.net.Uri
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.model.SkipSegment
 
 @RunWith(RobolectricTestRunner::class)
@@ -20,6 +22,22 @@ class IntentUtilsTest {
         Uri.parse("http://example.com/e2.mp4"),
         Uri.parse("http://example.com/e3.mp4")
     )
+
+    @Test
+    fun `another app gets the menu of a disc only if the menus are on`() {
+        val disc = Uri.parse("smb://host/share/Film.iso")
+        val intent = Intent().putExtra(IntentUtils.EXTRA_DISC_MENU, disc)
+        val repository = SettingsRepository.getInstance(context)
+        assertNull(IntentUtils.discMenu(context, intent))
+        repository.setDiscMenuEnabled(true)
+        try {
+            assertEquals(disc, IntentUtils.discMenu(context, intent))
+            assertNull(IntentUtils.discMenu(context, Intent().putExtra(IntentUtils.EXTRA_DISC_MENU, videos[0])))
+            assertNull(IntentUtils.discMenu(context, Intent()))
+        } finally {
+            repository.setDiscMenuEnabled(false)
+        }
+    }
 
     @Test
     fun `TMDB ids are read per item and not sent to the video server`() {
@@ -500,5 +518,20 @@ class IntentUtilsTest {
         assertEquals(null, source("http://example.com/video.mp4", "X-DDD-Voiceover-Path", "voiceovers"))
         assertEquals(null, source("http://example.com/video.mp4", "X-DDD-Voiceover-Path", ""))
         assertEquals(null, source("file:///sdcard/video.mp4", "X-DDD-Voiceover-Path", "/voiceovers"))
+    }
+
+    @Test
+    fun `the choice made in a disc menu goes to the video`() {
+        fun parse(vararg choice: Long) = IntentUtils.parseIntent(
+            context,
+            Intent().putExtra("video_list", arrayOf(Uri.parse("file:///a/BDMV"))).putExtra(IntentUtils.EXTRA_DISC_CHOICE, choice)
+        ).first.single()
+
+        val item = parse(298_000, 4352, 0)
+        assertEquals(298_000L, item.startPositionMs)
+        assertEquals(4352, item.discAudioPid)
+        assertEquals(null, item.discSubtitlePid)
+        assertEquals(-1, parse(0, 0, -1).discSubtitlePid)
+        assertEquals(null, parse(1, 2).discAudioPid)
     }
 }

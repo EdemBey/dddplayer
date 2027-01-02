@@ -291,4 +291,26 @@ class DiscReaderTest {
             dvdDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun aPlaylistChosenInTheMenuIsReadInsteadOfTheMainFilm() {
+        val dir = Files.createTempDirectory("ddd-bd-wanted").toFile()
+        try {
+            val playlistDir = File(dir, "BDMV/PLAYLIST").apply { mkdirs() }
+            val streamDir = File(dir, "BDMV/STREAM").apply { mkdirs() }
+            File(streamDir, "00000.m2ts").writeBytes(ByteArray(1024))
+            File(streamDir, "00001.m2ts").writeBytes(ByteArray(1024))
+            File(playlistDir, "00800.mpls").writeBytes(TestDiscs.buildMpls(listOf(Triple("00000", 0L, 2_700_000L))))
+            File(playlistDir, "00007.mpls").writeBytes(TestDiscs.buildMpls(listOf(Triple("00001", 0L, 450_000L))))
+            LocalFiles(dir).use { files ->
+                assertEquals(800, DiscReader.readMainTitle(files)!!.playlist)
+                val chosen = DiscReader.readMainTitle(files, 7)!!
+                assertEquals(7, chosen.playlist)
+                assertEquals(10_000_000L, chosen.durationUs)
+                assertEquals(null, DiscReader.readMainTitle(files, 8))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

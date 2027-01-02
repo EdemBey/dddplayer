@@ -6,6 +6,10 @@ import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.security.Mac
+import com.hierynomus.security.SecurityException
+import com.hierynomus.security.bc.BCSecurityProvider
+import com.hierynomus.security.jce.JceMac
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
@@ -21,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Элемент сетевой папки SMB. */
-data class SmbEntry(val name: String, val isDirectory: Boolean, val size: Long)
+data class SmbEntry(val name: String, val isDirectory: Boolean, val size: Long, val modified: Long)
 
 /**
  * Подключения к SMB-серверам (smbj). Сессии и общие ресурсы переиспользуются: перемотка видео открывает
@@ -30,13 +34,31 @@ data class SmbEntry(val name: String, val isDirectory: Boolean, val size: Long)
  */
 object SmbConnections {
 
-    private val client by lazy {
-        SMBClient(
-            SmbConfig.builder()
-                .withTimeout(30, TimeUnit.SECONDS)
-                .withSoTimeout(30, TimeUnit.SECONDS)
-                .build()
-        )
+    private val config by lazy {
+        SmbConfig.builder()
+            .withTimeout(30, TimeUnit.SECONDS)
+            .withSoTimeout(30, TimeUnit.SECONDS)
+            .withSecurityProvider(FastSigning)
+            .build()
+    }
+
+    // By the session key. Logins of one client share a connection, and then smbj does not close an idle one to the end
+    private val clients = ConcurrentHashMap<String, SMBClient>()
+
+    /**
+     * Every packet of SMB 2 and 3 is signed. In BouncyCastle that is plain Java: a weak TV box spends a whole core on
+     * 2-3 MB/s. The system has the same in native code.
+     * shortcut: AES-CMAC (SMB 3) is in the system since Android 12, older ones stay slow. Build it on "AES/CBC" if it matters
+     */
+    private object FastSigning : BCSecurityProvider() {
+        override fun getMac(name: String): Mac =
+            if (name.equals("AesCmac", ignoreCase = true) || name.equals("HmacSHA256", ignoreCase = true)) {
+                try {
+                    JceMac(name, null, null)
+                } catch (_: SecurityException) {
+                    super.getMac(name)
+                }
+            } else super.getMac(name)
     }
 
     private val sessions = ConcurrentHashMap<String, Session>()
@@ -64,20 +86,35 @@ object SmbConnections {
         val shareKey = "${address.host}:${address.port}|$user|${address.share}".lowercase()
         val sessionKey = "${address.host}:${address.port}|$user".lowercase()
         return synchronized(locks.getOrPut(sessionKey) { Any() }) {
-            shares[shareKey]?.takeIf { it.isConnected }?.let { return@synchronized it }
+            shares[shareKey]?.takeIf {
+                // A share does not always know that its connection is closed
+                it.isConnected && sessions[sessionKey]?.connection?.isConnected == true
+            }?.let { return@synchronized it }
 
-            val session = sessions[sessionKey]?.takeIf { it.connection.isConnected } ?: run {
+            // smbj drops a connection that is idle for the timeout: it closes the shares first and waits up to the
+            // timeout for the server, and all that time the connection still says that it is connected
+            val opened = shares.filterKeys { it.startsWith("$sessionKey|") }
+            val closing = opened.values.any { !it.isConnected }
+            if (closing) shares.keys.removeAll(opened.keys)
+            val session = sessions[sessionKey]?.takeIf { !closing && it.connection.isConnected } ?: run {
                 // Оборванное подключение закрываем, иначе оно остается висеть до выхода из приложения
                 sessions.remove(sessionKey)?.let { stale ->
                     try { stale.connection.close(true) } catch (_: Exception) {}
                 }
+                val client = clients.getOrPut(sessionKey) { SMBClient(config) }
                 val connection = if (address.port != null) client.connect(address.host, address.port) else client.connect(address.host)
                 val auth = if (server == null || server.user.isEmpty()) {
                     AuthenticationContext.guest()
                 } else {
                     AuthenticationContext(server.user, server.password.toCharArray(), server.domain.ifEmpty { null })
                 }
-                connection.authenticate(auth).also { sessions[sessionKey] = it }
+                try {
+                    connection.authenticate(auth).also { sessions[sessionKey] = it }
+                } catch (e: Exception) {
+                    // Otherwise the next login leases it once more, and smbj does not close it to the end when it is idle
+                    try { connection.close(true) } catch (_: Exception) {}
+                    throw e
+                }
             }
             val share = session.connectShare(address.share) as DiskShare
             shares[shareKey] = share
@@ -89,7 +126,7 @@ object SmbConnections {
     fun list(address: SmbAddress, server: SmbServer? = serverFor(address)): List<SmbEntry> =
         share(address, server).list(address.path).filter { it.fileName != "." && it.fileName != ".." }.map {
             val isDirectory = it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
-            SmbEntry(it.fileName, isDirectory, it.endOfFile)
+            SmbEntry(it.fileName, isDirectory, it.endOfFile, it.lastWriteTime.toEpochMillis())
         }
 
     /** Файл только для чтения, другие программы могут читать и писать его одновременно. */

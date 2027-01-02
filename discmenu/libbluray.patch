@@ -1,0 +1,94 @@
+diff --git a/src/libbluray/bdj/bdj.c b/src/libbluray/bdj/bdj.c
+index 0db04f9..0e4d1f8 100644
+--- a/src/libbluray/bdj/bdj.c
++++ b/src/libbluray/bdj/bdj.c
+@@ -917,7 +917,7 @@ static int _create_jvm(void *jvm_lib, const char *java_home, BDJ_CONFIG *cfg,
+     option[n++].optionString = str_dup   ("-Dawt.toolkit=java.awt.BDToolkit");
+     option[n++].optionString = str_dup   ("-Djava.awt.graphicsenv=java.awt.BDGraphicsEnvironment");
+     option[n++].optionString = str_dup   ("-Djava.awt.headless=false");
+-    option[n++].optionString = str_dup   ("-Xms256M");
++    option[n++].optionString = str_dup   ("-Xms32M");
+     option[n++].optionString = str_dup   ("-Xmx256M");
+     option[n++].optionString = str_dup   ("-Xss2048k");
+ #ifndef HAVE_BDJ_J2ME
+@@ -941,8 +941,10 @@ static int _create_jvm(void *jvm_lib, const char *java_home, BDJ_CONFIG *cfg,
+       option[n++].optionString = str_dup   ("-Djavax.accessibility.assistive_technologies= ");
+       option[n++].optionString = str_printf("-Xbootclasspath/p:" CLASSPATH_FORMAT_P, cfg->classpath[0], cfg->classpath[1]);
+     } else {
+-      option[n++].optionString = str_printf("--patch-module=java.base=%s", cfg->classpath[0]);
+-      option[n++].optionString = str_printf("--patch-module=java.desktop=%s", cfg->classpath[1]);
++      /* No --patch-module: the JVM does not take its class archive with it. The classes are in the image, see build.sh */
++
++      /* Java 18+: without it nothing restricts the program of the disc, and its files are not cached when it opens them */
++      option[n++].optionString = str_dup("-Djava.security.manager=allow");
+ 
+       /* Fix module graph */
+ 
+diff --git a/src/libbluray/bdj/java/java/awt/BDImageConsumer.java b/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
+index 3f54a29..4fda869 100644
+--- a/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
++++ b/src/libbluray/bdj/java/java/awt/BDImageConsumer.java
+@@ -165,7 +165,12 @@ class BDImageConsumer extends BDImage implements ImageConsumer {
+ 
+     public void setPixels(int x, int y, int w, int h, ColorModel cm, int[] pixels, int offset, int scansize) {
+         int X, Y;
++        /* full screen PNG images come this way, pixels are already in the right format */
++        boolean plain = cm == ColorModel.getRGBdefault();
+         for (Y = y; Y < (y + h); Y++)
++            if (plain)
++                System.arraycopy(pixels, offset + (Y - y) * scansize, backBuffer, Y * width + x, w);
++            else
+             for (X = x; X < (x + w); X++)
+                 backBuffer[Y * width + X] = cm.getRGB(pixels[offset + (Y - y) * scansize + (X - x)]);
+         dirty.add(new Rectangle(x, y, w, h));
+diff --git a/src/libbluray/bdj/native/org_videolan_Libbluray.c b/src/libbluray/bdj/native/org_videolan_Libbluray.c
+index 56a063c..a69cb93 100644
+--- a/src/libbluray/bdj/native/org_videolan_Libbluray.c
++++ b/src/libbluray/bdj/native/org_videolan_Libbluray.c
+@@ -373,6 +373,37 @@ JNIEXPORT jint JNICALL Java_org_videolan_Libbluray_writeRegN(JNIEnv * env,
+     return bdpriv_reg_write(bd, is_psr, num, value, mask);
+ }
+ 
++/*
++ * At the start of a title VFSCache.add() copies whole folders of BDMV/JAR, hundreds of files, and a disc on a server
++ * needs a request for every one. A file that is really opened comes here again from VFSCache.accessFile().
++ */
++static int _is_ahead(JNIEnv *env, const char *path)
++{
++    const char *name;
++    jclass loader, type;
++    jfieldID field;
++    jobject cache;
++    int ahead;
++
++    if (strncmp(path, "BDMV/JAR/", 9) || !(name = strchr(path + 9, '/')) || !name[1]) {
++        return 0;
++    }
++    if (!(loader = (*env)->FindClass(env, "org/videolan/BDJLoader")) ||
++        !(field = (*env)->GetStaticFieldID(env, loader, "vfsCache", "Lorg/videolan/VFSCache;")) ||
++        !(cache = (*env)->GetStaticObjectField(env, loader, field)) ||
++        !(type = (*env)->GetObjectClass(env, cache)) ||
++        !(field = (*env)->GetFieldID(env, type, "inAccessFile", "Z"))) {
++        (*env)->ExceptionClear(env);
++        return 0;
++    }
++    /* both callers hold the lock of the cache */
++    ahead = !(*env)->GetBooleanField(env, cache, field);
++    (*env)->DeleteLocalRef(env, type);
++    (*env)->DeleteLocalRef(env, cache);
++    (*env)->DeleteLocalRef(env, loader);
++    return ahead;
++}
++
+ JNIEXPORT jint JNICALL Java_org_videolan_Libbluray_cacheBdRomFileN(JNIEnv * env,
+                                                                    jclass cls, jlong np,
+                                                                    jstring jrel_path, jstring jcache_path) {
+@@ -389,7 +420,7 @@ JNIEXPORT jint JNICALL Java_org_videolan_Libbluray_cacheBdRomFileN(JNIEnv * env,
+     }
+     BD_DEBUG(DBG_JNI, "cacheBdRomFile(%s => %s)\n", rel_path, cache_path);
+ 
+-    result = disc_cache_bdrom_file(disc, rel_path, cache_path);
++    result = _is_ahead(env, rel_path) ? 0 : disc_cache_bdrom_file(disc, rel_path, cache_path);
+ 
+  out:
+     if (rel_path) {

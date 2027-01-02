@@ -12,7 +12,8 @@ interface DiscBytes : Closeable {
     fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
 }
 
-data class DiscEntry(val name: String, val isDirectory: Boolean, val size: Long)
+/** @param modified when the file was changed, 0 if it is not known */
+data class DiscEntry(val name: String, val isDirectory: Boolean, val size: Long, val modified: Long = 0)
 
 /** Files of a disc: a folder or an image. Paths are relative to the disc root, "/"-separated, case-insensitive. */
 interface DiscFiles : Closeable {
@@ -54,7 +55,9 @@ data class DiscTitle(
     /** Chapter starts from the beginning of the title. */
     val chaptersUs: List<Long>,
     /** DVD subpicture palette: 16 colors 0xRRGGBB. */
-    val palette: List<Int>? = null
+    val palette: List<Int>? = null,
+    /** The number of the Blu-ray playlist. */
+    val playlist: Int? = null
 ) {
     val durationUs: Long get() = segments.sumOf { it.durationUs }
 }
