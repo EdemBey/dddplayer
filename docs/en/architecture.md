@@ -60,6 +60,18 @@ SurfaceView (2D/HDR)  or  StereoGLSurfaceView ─► StereoRenderer (GLSL)
   so that a second player is not opened. The `file://` path gives the player seeking (unlike the `content://` of
   some file managers) and subtitle search next to the video. On Android 11+ subtitles (not media files) are visible
   only with "all files access" (`MANAGE_EXTERNAL_STORAGE`); the browser offers it as a separate item.
+- **Downloads** (`logic/DownloadLogic`, `player/VideoDownloader`, `player/DownloadService`): "Downloads → Download this video" in the player menu saves the
+  playing video, quality and audio track to `Download/DDD Player`. The requests look like those of the player: the same client, headers and
+  User-Agent, one connection, pieces in order, not faster than 100x of the playback speed (`Pace`; each break slows it down to
+  30x, 10x, 4x and 2x). After a break it goes on from the same byte or segment. HLS with a separate audio track becomes a folder with a local playlist; one fMP4 track becomes a file with an index (`sidx`) for instant seeks.
+  Not offered for live streams, DASH, SmoothStreaming and discs. The queue lives in memory; the progress (`DownloadService.statusText`, once a second) is in the corner of the player, in "Downloads" of its menu and in the rows of the start screen (`ui/DownloadActions`).
+- **Playing on another device** (`logic/CastLogic`, `player/CastService`, `CastClient`, `CastSender`, `MiniHttpServer`,
+  `ui/CastControlActivity`). The receiver (`cast_receiver`) answers a UDP broadcast on port 38383 and the HTTP requests `/ddd/state`, `/ddd/play`,
+  `/ddd/control` (the header `X-DDD-Cast` and an IP address in `Host` are required, so a web page cannot send them). The playlist goes as JSON with headers, subtitles, qualities, the position, audio and 3D mode.
+  - Completely: the other device opens the links itself. Not possible for files, SMB and servers of the phone itself (`127.0.0.1`, its own address).
+  - Through the phone: the links lead to the proxy of the phone, `http://<phone>:<port>/<secret token>/<item>/https/<host>/<path>`. It adds the headers
+    itself and rewrites the links in HLS, DASH and JSON. It stops when the other device has not been playing it for 5 minutes.
+  - Android 10+ lets a closed player open only with "Display over other apps"; without it the receiver answers 409 and the phone shows a hint.
 - **DLNA** (`logic/DlnaLogic`, `player/DlnaClient`) uses no third-party libraries: SSDP media server discovery (M-SEARCH
   to 239.255.255.250:1900 with `MulticastLock`, through every IPv4 interface, for `MediaServer:1`, `ContentDirectory:1`
   and `upnp:rootdevice`; the device description is read with a 4 s timeout), the device description (ContentDirectory service), the `Browse` request

@@ -1,5 +1,7 @@
 package top.rootu.dddplayer.ui
 
+import android.net.Uri
+import android.provider.Settings
 import android.app.ActivityManager
 import android.app.Dialog
 import android.content.ActivityNotFoundException
@@ -44,6 +46,7 @@ import kotlinx.coroutines.withContext
 import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.player.CastService
 import top.rootu.dddplayer.logic.DecoderLogic
 import top.rootu.dddplayer.logic.AudioMixerLogic
 import top.rootu.dddplayer.logic.AudioPassthroughLogic
@@ -260,6 +263,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
     private lateinit var switchClockBattery: SwitchCompat
     private lateinit var itemPauseDim: LinearLayout
     private lateinit var textPauseDimValue: TextView
+    private lateinit var itemCastReceiver: LinearLayout
+    private lateinit var switchCastReceiver: SwitchCompat
     private lateinit var itemLiveMode: LinearLayout
     private lateinit var switchLiveMode: SwitchCompat
     private lateinit var itemRememberAudio: LinearLayout
@@ -709,6 +714,8 @@ class GlobalSettingsActivity : AppCompatActivity() {
         itemClockBattery.isVisible = !isTv()
         itemPauseDim = findViewById(R.id.item_pause_dim)
         textPauseDimValue = findViewById(R.id.text_pause_dim_value)
+        itemCastReceiver = findViewById(R.id.item_cast_receiver)
+        switchCastReceiver = findViewById(R.id.switch_cast_receiver)
         itemLiveMode = findViewById(R.id.item_live_mode)
         switchLiveMode = findViewById(R.id.switch_live_mode)
         itemRememberAudio = findViewById(R.id.item_remember_audio)
@@ -1096,6 +1103,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         // Перепроверка, даже если уже найдено обновление (оно могло устареть)
         itemUpdateCheck.setOnClickListener { updateViewModel.forceCheckUpdates() }
 
+        itemCastReceiver.setOnClickListener { toggleCastReceiver(!switchCastReceiver.isChecked) }
         itemLiveMode.setOnClickListener { settingsViewModel.toggleLiveMode(!switchLiveMode.isChecked) }
         itemTorBoxApiKey.setOnClickListener {
             TorBoxSettingsDialog.show(
@@ -1432,6 +1440,7 @@ class GlobalSettingsActivity : AppCompatActivity() {
         }
 
 
+        settingsViewModel.isCastReceiverEnabled.observe(this) { switchCastReceiver.isChecked = it }
         settingsViewModel.isLiveModeEnabled.observe(this) { switchLiveMode.isChecked = it }
         settingsViewModel.torBoxApiKey.observe(this) { key ->
             textTorBoxApiKeyValue.text = if (key.isNotBlank()) TorBoxLogic.maskApiKey(key) else getString(R.string.torbox_not_connected)
@@ -2095,5 +2104,18 @@ class GlobalSettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         updateDialog?.dismiss()
+    }
+
+    private fun toggleCastReceiver(enabled: Boolean) {
+        settingsViewModel.toggleCastReceiver(enabled)
+        CastService.applySetting(this)
+        if (!enabled || CastService.canOpenFromBackground(this)) return
+        // Without it a video opens only while the app is on the screen
+        Toast.makeText(this, R.string.cast_overlay_needed, Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+            // Some TVs have no such screen
+        }
     }
 }

@@ -39,6 +39,7 @@ import top.rootu.dddplayer.logic.FileBrowserLogic
 import top.rootu.dddplayer.BuildConfig
 import top.rootu.dddplayer.R
 import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.player.CastService
 import top.rootu.dddplayer.utils.IntentUtils
 import top.rootu.dddplayer.viewmodel.PlayerViewModel
 import java.lang.ref.WeakReference
@@ -74,6 +75,16 @@ class PlayerActivity : AppCompatActivity(), DiscMenuFragment.Host {
         private fun activePipPlayer(): PlayerActivity? = pipActivity?.get()?.takeIf {
             !it.isFinishing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && it.isInPictureInPictureMode
         }
+
+        // A playlist sent from another device waits in CastService
+        private const val EXTRA_CAST = "top.rootu.dddplayer.extra.CAST"
+
+        fun castIntent(context: Context): Intent = Intent(context, PlayerActivity::class.java)
+            // Without the clearing a player minimized with Home only comes back, with the old video
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .putExtra(EXTRA_CAST, true)
+
+        val isOnScreen: Boolean get() = playerStarted
 
         // Плеер с видео (не служебный запуск) и запущен ли он сейчас (виден на экране)
         private var playerActivity: WeakReference<PlayerActivity>? = null
@@ -477,6 +488,15 @@ class PlayerActivity : AppCompatActivity(), DiscMenuFragment.Host {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+
+        if (intent.getBooleanExtra(EXTRA_CAST, false)) {
+            val cast = CastService.takeInbox() ?: return finish() // the process was restarted
+            shouldReturnResult = false
+            viewModel.setHistorySource(null)
+            activePipPlayer()?.takeIf { it !== this }?.closeFromPictureInPicture(taskId)
+            viewModel.loadMedia(cast.items, cast.index, startUri = cast.startUri, torrentPositionMs = cast.startPositionMs)
+            return
+        }
 
         shouldReturnResult = intent.getBooleanExtra("return_result", false)
 

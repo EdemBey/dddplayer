@@ -1,6 +1,5 @@
 package top.rootu.dddplayer.player
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -86,7 +85,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.libtorrent4j.TorrentInfo
 import top.rootu.dddplayer.logic.MusicTrack
@@ -122,16 +120,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlin.concurrent.thread
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 import androidx.media3.common.MediaItem as Media3MediaItem
 
 private const val MAX_PROBE_BYTES = 32 * 1024 * 1024 // Ограничение размера проверяемого плейлиста
@@ -158,6 +150,12 @@ class PlayerManager(
     context: Context,
     listener: Player.Listener
 ) {
+
+    companion object {
+        /** The last opened player, for the remote control from a phone (CastService). Main thread. */
+        var activePlayer: Player? = null
+            private set
+    }
     private var playerListener: Player.Listener? = listener
     private val appContext = context.applicationContext
     private val settingsRepo = SettingsRepository.getInstance(appContext)
@@ -172,6 +170,7 @@ class PlayerManager(
         private set
 
     private var mediaSession: MediaSession? = null
+    private var sessionPlayer: Player? = null
 
     // Для расчета заполненности буфера, заданного в МБ
     private var bufferAllocator: DefaultAllocator? = null
@@ -303,33 +302,7 @@ class PlayerManager(
 
     private val resolvedMediaTypes = ConcurrentHashMap<String, String>()
 
-    private val trustAllCerts = arrayOf<TrustManager>(@SuppressLint("CustomX509TrustManager")
-    object : X509TrustManager {
-        @SuppressLint("TrustAllX509TrustManager")
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        @SuppressLint("TrustAllX509TrustManager")
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-    })
-
-    private val sslContext = SSLContext.getInstance("TLS")
-    private fun socketFactory(): SSLSocketFactory {
-        sslContext.init(null, trustAllCerts, SecureRandom())
-        return sslContext.socketFactory
-    }
-
-    private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .retryOnConnectionFailure(true)
-        // TCP keepalive: соединение на паузе не выкидывается роутером, мертвое замечается сразу
-        .socketFactory(KeepAliveSocketFactory())
-        // Разрешаем самоподписанные сертификаты (для пользовательских серверов с видео)
-        .sslSocketFactory(socketFactory(), trustAllCerts[0] as X509TrustManager)
-        .hostnameVerifier { _, _ -> true }
+    private val okHttpClient = PlaybackHttp.clientBuilder()
         // Запишим правильный MimeType от сервера, чтобы перезапустить видео при ошибке контейнера
         // Используем Application Interceptor, чтобы поймать оригинальный URL
         .addInterceptor { chain ->
@@ -396,20 +369,15 @@ class PlayerManager(
         return StreamRates.averageBitrate(sizeByUri.get(uri.toString()), player.duration)
     }
 
-    /** Заголовки запросов видео: свои заголовки источника и наш User-Agent, если источник его не задал. */
-    private fun requestHeaders(headers: Map<String, String>): Map<String, String> =
-        if (headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) headers
-        else headers + ("User-Agent" to USER_AGENT)
-
     /**
      * Фабрика источников одного видео. Заголовки добавляются в каждый запрос этого видео
      * (плейлист HLS, сегменты, субтитры, чтение метаданных), а не переключаются глобально
      * при смене элемента: следующий элемент плеер начинает грузить раньше, чем приходит onMediaItemTransition.
      */
     private fun createParsingDataSourceFactory(headers: Map<String, String> = emptyMap()): ParsingDataSourceFactory {
-        val itemHeaders = requestHeaders(headers)
+        val itemHeaders = PlaybackHttp.requestHeaders(headers)
         val resolvingFactory = ResolvingDataSource.Factory(prefetchingDataSourceFactory) { dataSpec ->
-            resolveTorBoxDataSpec(dataSpec).withAdditionalHeaders(itemHeaders)
+            PlaybackHttp.resolveTorBox(appContext, dataSpec).withAdditionalHeaders(itemHeaders)
         }
         return ParsingDataSourceFactory(
             upstreamFactory = { resolvingFactory.createDataSource().apply { addTransferListener(networkByteCounter) } },
@@ -427,9 +395,9 @@ class PlayerManager(
      * but without the one-time M3U probe response and without metadata parsing.
      */
     fun createPreviewDataSource(mediaId: String): DataSource {
-        val itemHeaders = requestHeaders(headersByMediaId[mediaId].orEmpty())
+        val itemHeaders = PlaybackHttp.requestHeaders(headersByMediaId[mediaId].orEmpty())
         return ResolvingDataSource.Factory(SmbRoutingDataSource.Factory(previewDataSourceFactory)) { dataSpec ->
-            resolveTorBoxDataSpec(dataSpec).withAdditionalHeaders(itemHeaders)
+            PlaybackHttp.resolveTorBox(appContext, dataSpec).withAdditionalHeaders(itemHeaders)
         }.createDataSource()
     }
 
@@ -1060,7 +1028,7 @@ class PlayerManager(
             try {
                 // ID уникален в процессе: при открытии файла из другого приложения новый экран плеера создает
                 // сессию раньше, чем старый освободит свою, и одинаковый ID ("") дал бы IllegalStateException
-                val sessionPlayer = object : ForwardingPlayer(player) {
+                val controlled = object : ForwardingPlayer(player) {
                     // Скорость от внешнего контроллера - тоже выбор пользователя, Sink'и должны о нем знать
                     override fun setPlaybackSpeed(speed: Float) {
                         requestedSpeed = speed
@@ -1085,10 +1053,12 @@ class PlayerManager(
                         onStopRequested?.let { super.pause(); it() } ?: super.stop()
                     }
                 }
-                val builder = MediaSession.Builder(appContext, sessionPlayer)
+                val builder = MediaSession.Builder(appContext, controlled)
                     .setId("dddplayer-${sessionCounter.incrementAndGet()}")
                 if (!appContext.isTv()) setupNotification(builder)
                 mediaSession = builder.build()
+                sessionPlayer = controlled
+                activePlayer = controlled
                 attachNotification()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -1445,19 +1415,6 @@ class PlayerManager(
         return TorrentLogic.isTorrentLink(item.uri, item.filename ?: item.title, mime)
     }
 
-    /**
-     * Resolves `torbox://<torrentId>/<fileId>/<name>` to a temporary TorBox CDN URL on demand.
-     */
-    private fun resolveTorBoxDataSpec(dataSpec: DataSpec): DataSpec {
-        val ref = TorBoxLogic.parseUri(dataSpec.uri) ?: return dataSpec
-        val apiKey = settingsRepo.getTorBoxApiKey()
-        if (apiKey.isBlank()) {
-            throw IOException(appContext.getString(R.string.torbox_error_no_api_key))
-        }
-        val directUrl = TorBoxClient.requestDownloadUrl(apiKey, ref.torrentId, ref.fileId)
-        return dataSpec.withUri(directUrl.toUri())
-    }
-
     /** Result of expanding a magnet link or `.torrent` file into playable video items. */
     sealed class TorrentExpansion {
         data class Local(val items: List<MediaItem>, val hash: String) : TorrentExpansion()
@@ -1744,7 +1701,7 @@ class PlayerManager(
         val scheme = item.uri.scheme?.lowercase()
         if (scheme == "http" || scheme == "https") {
             val builder = Request.Builder().url(item.uri.toString())
-            requestHeaders(item.headers).forEach { (k, v) -> builder.header(k, v) }
+            PlaybackHttp.requestHeaders(item.headers).forEach { (k, v) -> builder.header(k, v) }
             return okHttpClient.newCall(builder.build()).execute().use { response ->
                 if (response.isSuccessful) readLimited(response.body.byteStream()) else null
             }
@@ -1963,6 +1920,11 @@ class PlayerManager(
         if (!appContext.isTv()) mediaSession?.let { PlaybackService.attach(appContext, it) }
     }
 
+    /** The video goes on elsewhere: "play" in a card that stays would start it here again. */
+    fun detachNotification() {
+        mediaSession?.let { PlaybackService.detach(appContext, it, stop = true) }
+    }
+
     fun releasePlayer(isFinalRelease: Boolean = false, saveState: Boolean = true) {
         mediaSession?.let { PlaybackService.detach(appContext, it, stop = isFinalRelease) }
         activeAudioTrackCount = 0
@@ -1982,6 +1944,8 @@ class PlayerManager(
             debugLog = null
             player.release()
         }
+        if (activePlayer === sessionPlayer) activePlayer = null
+        sessionPlayer = null
         mediaSession?.release()
         mediaSession = null
         audioOverlay?.release()

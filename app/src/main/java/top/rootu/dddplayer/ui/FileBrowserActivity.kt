@@ -1,9 +1,12 @@
 package top.rootu.dddplayer.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import android.Manifest
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
@@ -60,7 +63,10 @@ import top.rootu.dddplayer.model.HistorySource
 import top.rootu.dddplayer.model.SavedPlaylist
 import top.rootu.dddplayer.model.SmbServer
 import top.rootu.dddplayer.model.TorrentHistoryEntry
+import top.rootu.dddplayer.player.CastService
 import top.rootu.dddplayer.player.DlnaClient
+import top.rootu.dddplayer.player.Download
+import top.rootu.dddplayer.player.DownloadService
 import top.rootu.dddplayer.player.SmbConnections
 import top.rootu.dddplayer.player.SmbEntry
 import top.rootu.dddplayer.player.TorBoxClient
@@ -83,7 +89,7 @@ class FileBrowserActivity : AppCompatActivity() {
         HEADER, HISTORY, HISTORY_TOGGLE, TORBOX, TORBOX_TORRENT, TORBOX_FILE, TORBOX_REFRESH, TORBOX_TOGGLE_OPEN,
         TORBOX_SETTINGS, TORRENT, TORRENTS_ALL, SAVED_PLAYLIST, ADD_PLAYLIST, ACCESS, STORAGE,
         OPEN_URL, DLNA_SERVER, DLNA_SEARCH, SMB_SERVER, ADD_SMB, PARENT, DIR, VIDEO, AUDIO, PLAYLIST, DLNA_FOLDER, DLNA_VIDEO,
-        SMB_DIR, SMB_VIDEO, SMB_AUDIO
+        SMB_DIR, SMB_VIDEO, SMB_AUDIO, DOWNLOAD
     }
 
     private data class Row(
@@ -195,6 +201,11 @@ class FileBrowserActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btn_files_close).setOnClickListener { finish() }
         appIcon = findViewById(R.id.files_app_icon)
         bindTorBoxSetupPanel()
+
+        CastService.applySetting(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { DownloadService.downloads.collect(::showDownloads) }
+        }
 
         // Назад - на уровень выше, с главного экрана - выход
         onBackPressedDispatcher.addCallback(this) {
@@ -422,6 +433,12 @@ class FileBrowserActivity : AppCompatActivity() {
             }
         }
 
+        val downloads = DownloadService.downloads.value
+        if (downloads.isNotEmpty()) {
+            result.add(Row(RowType.HEADER, getString(R.string.downloads), "", ""))
+            downloads.forEach { result.add(downloadRow(it)) }
+        }
+
         // Torrents section: TorBox cloud account + local torrent history (if any)
         result.add(Row(RowType.HEADER, getString(R.string.home_torrents), "", ""))
         result.add(Row(RowType.TORBOX, getString(R.string.torbox_title), torBoxHomeSubtitle(), TORBOX_KEY))
@@ -458,6 +475,24 @@ class FileBrowserActivity : AppCompatActivity() {
         }
         result.add(Row(RowType.DLNA_SEARCH, searchTitle, getString(R.string.home_dlna_search_desc), "dlna_search"))
         return result
+    }
+
+    private fun downloadRow(download: Download) =
+        Row(RowType.DOWNLOAD, download.title, DownloadService.statusText(this, download), "download:${download.id}", download)
+
+    private fun showDownloads(downloads: List<Download>) {
+        if (!started || location != Location.Home) return
+        fun key(download: Download) = download.id to download.state
+        val shown = rows.filter { it.type == RowType.DOWNLOAD }.map { key(it.data as Download) }
+        if (shown != downloads.map(::key)) return open(Location.Home, focusPath = focusedPath())
+        // Only the percent: rebuilding the list each time would take the focus of the remote away
+        val fresh = downloads.associateBy { it.id }
+        rows = rows.mapIndexed { i, row ->
+            if (row.type != RowType.DOWNLOAD) return@mapIndexed row
+            downloadRow(fresh.getValue((row.data as Download).id)).also {
+                (list.findViewHolderForAdapterPosition(i) as? FileAdapter.Holder)?.details?.text = it.details
+            }
+        }
     }
 
     private fun searchDlna() {
@@ -595,6 +630,7 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun onRowClick(row: Row) {
         when (row.type) {
             RowType.HEADER -> Unit
+            RowType.DOWNLOAD -> DownloadActions.click(this, row.data as Download)
             RowType.HISTORY -> resume(row.data as HistoryEntry)
             RowType.HISTORY_TOGGLE -> {
                 historyExpanded = !historyExpanded
@@ -672,6 +708,7 @@ class FileBrowserActivity : AppCompatActivity() {
                     open(location)
                 }
             }
+            RowType.DOWNLOAD -> DownloadActions.click(this, row.data as Download)
             RowType.VIDEO, RowType.AUDIO, RowType.PLAYLIST -> {
                 // A disc folder is a VIDEO row too: directories are never deleted
                 val file = File(row.path)
@@ -918,29 +955,6 @@ class FileBrowserActivity : AppCompatActivity() {
     private fun play(uris: List<Uri>, fileNames: List<String>, startIndex: Int, source: HistorySource) {
         startActivity(playerIntent(uris, fileNames, startIndex, source))
     }
-
-    /**
-     * @param titlesAreNames названия уже без расширения (DLNA, плейлист), иначе это имена файлов
-     */
-    private fun playerIntent(
-        uris: List<Uri>,
-        names: List<String>,
-        startIndex: Int,
-        source: HistorySource,
-        titlesAreNames: Boolean = false
-    ): Intent =
-        // Ссылки передаем в extras, а не в data: file:// в data система запрещает (FileUriExposedException)
-        Intent(this, PlayerActivity::class.java).apply {
-            putParcelableArrayListExtra("video_list", ArrayList(uris))
-            putExtra("video_list.name", names.map { if (titlesAreNames) it else it.substringBeforeLast('.') }.toTypedArray())
-            if (!titlesAreNames) putExtra("video_list.filename", names.toTypedArray())
-            putExtra("start_index", startIndex)
-            putExtra(IntentUtils.EXTRA_HISTORY_KIND, source.kind)
-            putExtra(IntentUtils.EXTRA_HISTORY_SOURCE, source.source)
-            putExtra(IntentUtils.EXTRA_HISTORY_NAME, source.name)
-            // Если плеер уже открыт под этим экраном, возвращаемся в него, а не открываем второй
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
 
     // ==================== ПЛЕЙЛИСТЫ ПО ССЫЛКЕ ====================
 
@@ -1401,6 +1415,7 @@ class FileBrowserActivity : AppCompatActivity() {
                     RowType.TORBOX_SETTINGS -> R.drawable.ic_settings
                     RowType.HISTORY_TOGGLE, RowType.TORRENT, RowType.TORRENTS_ALL, RowType.SAVED_PLAYLIST, RowType.PLAYLIST -> R.drawable.ic_playlist_play
                     RowType.ADD_PLAYLIST -> R.drawable.ic_add
+                    RowType.DOWNLOAD -> R.drawable.ic_download
                     RowType.OPEN_URL -> R.drawable.ic_link
                     RowType.ACCESS -> R.drawable.ic_lock_open
                     RowType.STORAGE -> R.drawable.ic_storage
@@ -1440,3 +1455,26 @@ class FileBrowserActivity : AppCompatActivity() {
         }
     }
 }
+
+/**
+ * @param titlesAreNames названия уже без расширения (DLNA, плейлист), иначе это имена файлов
+ */
+internal fun Context.playerIntent(
+    uris: List<Uri>,
+    names: List<String>,
+    startIndex: Int,
+    source: HistorySource,
+    titlesAreNames: Boolean = false
+): Intent =
+    // Ссылки передаем в extras, а не в data: file:// в data система запрещает (FileUriExposedException)
+    Intent(this, PlayerActivity::class.java).apply {
+        putParcelableArrayListExtra("video_list", ArrayList(uris))
+        putExtra("video_list.name", names.map { if (titlesAreNames) it else it.substringBeforeLast('.') }.toTypedArray())
+        if (!titlesAreNames) putExtra("video_list.filename", names.toTypedArray())
+        putExtra("start_index", startIndex)
+        putExtra(IntentUtils.EXTRA_HISTORY_KIND, source.kind)
+        putExtra(IntentUtils.EXTRA_HISTORY_SOURCE, source.source)
+        putExtra(IntentUtils.EXTRA_HISTORY_NAME, source.name)
+        // Если плеер уже открыт под этим экраном, возвращаемся в него, а не открываем второй
+        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }

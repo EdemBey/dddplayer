@@ -34,6 +34,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | `auto_pip` | false | Auto-PiP when leaving the screen |
 | `background_play` | false | Phones: the sound goes on after leaving the app or turning the screen off (see `PlaybackService` in [architecture.md](architecture.md)) |
 | `live_mode_control` | false | Live mode (see [playlists.md](playlists.md)) |
+| `cast_receiver` | false | "Receive video": another device of the home network can open a video here (`CastService`, see [architecture.md](architecture.md)) |
 | `show_info_on_change` | false | Info panel on playlist item change |
 | `show_playlist_index` | true | Numbers in the playlist |
 | `saved_playlists` | — | Playlists by link on the start screen (JSON: id, name, url). The former `startup_playlist_uri` is migrated here once and deleted |

@@ -1120,6 +1120,10 @@ class SettingsRepository private constructor(context: Context) {
     fun getHorizontalSwipeAction(): Int = prefs.getInt("horizontal_swipe_action", SWIPE_PLAYLIST)
     fun setHorizontalSwipeAction(action: Int) = prefs.edit { putInt("horizontal_swipe_action", action) }
 
+    // Videos from DDD Player on another device of the home network open here (CastService)
+    fun isCastReceiverEnabled(): Boolean = prefs.getBoolean("cast_receiver", false)
+    fun setCastReceiverEnabled(enabled: Boolean) = prefs.edit { putBoolean("cast_receiver", enabled) }
+
     // Кнопка выхода (стрелка) в инфопанели для сенсорных экранов
     fun isBackButtonEnabled(): Boolean = prefs.getBoolean("show_back_button", !isTv)
 
