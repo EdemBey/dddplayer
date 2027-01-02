@@ -258,10 +258,12 @@ Remember that the version the AARs were built from and the `media3` modules must
 `discmenu/disc_menu.c` with static libbluray 1.5.2 and FreeType 2.13.3, for `armeabi-v7a`, `arm64-v8a` and `x86_64`. On Linux:
 
 ```bash
-NDK=<android-ndk-r28c> JDK=<JDK 17, with ant in PATH> discmenu/build.sh <work dir> [<abi>=<folder with jre> ...]
+NDK=<android-ndk-r28c> JDK=<JDK 17, with ant in PATH> discmenu/build.sh <work dir> [<abi>=<folder with jre>,<JDK of the same version> ...]
 ```
 
-With `<abi>=<folder>` the script also packs `disc-java-<abi>.zip`: an OpenJDK for Android without the parts a menu does not need, plus the jars of libbluray.
+With `<abi>=...` the script also packs `disc-java-<abi>.zip`: an OpenJDK for Android without the parts a menu does not need. The classes of libbluray are put into its image (`lib/modules`),
+otherwise Java refuses a snapshot of its classes; `jlink` of the JDK must have the same version as the runtime (17 for `armeabi-v7a`, 21 for the others). `discmenu/classlist` is what goes into the snapshot,
+`libdiscjava.so` (`java_snapshot.c`) is the program that makes it.
 The runtimes are from [djnice/bdj-runtime-android](https://github.com/djnice/bdj-runtime-android) (`armeabi-v7a`) and AngelAuraMC (`arm64-v8a`, `x86_64`).
 The archives are not in the APK: the app downloads them from the release `disc-java-<VERSION>`. Mark it as a pre-release, otherwise the updater takes it
 for a new version of the player. Put its tag on a commit outside the history of `main`: the version of the app comes from `git describe --tags`. Every build of an archive has another SHA-256: change `VERSION` and the sums in `DiscJava.kt` together with the release.

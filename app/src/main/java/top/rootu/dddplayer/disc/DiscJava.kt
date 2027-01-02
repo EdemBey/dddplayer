@@ -2,6 +2,7 @@ package top.rootu.dddplayer.disc
 
 import android.os.Build
 import android.os.Process
+import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -15,14 +16,14 @@ import java.util.zip.ZipInputStream
  */
 object DiscJava {
 
-    private const val VERSION = "1"
+    private const val VERSION = "2"
     private const val URL = "https://github.com/EdemBey/dddplayer/releases/download/disc-java-$VERSION/disc-java-%s.zip"
 
     /** ABI to SHA-256 of its archive. */
     private val archives = mapOf(
-        "armeabi-v7a" to "6284b1dd7708565591e857591e5ffe0f563b6d88272da8f3f39a79b185d9ae92",
-        "arm64-v8a" to "c2955248705eda0c8c2e7606a2862ca18ac4b157127854943d9f2773e150f7b3",
-        "x86_64" to "00df99dfae4f501bb1796377fa7007ac83154945327fe11eaafc9387052d3612"
+        "armeabi-v7a" to "473e5625aebf342cee0e29d4c063fdb4071de137c266b2e6f3165d8935ab5d72",
+        "arm64-v8a" to "1c775f7c09f1ad98ec8175edd844e57c6042a7f1ad75c431f901ae4fadac863b",
+        "x86_64" to "9c6518909a07143984b25f9b78cdda10d355940251d2dab7267b2697e3413404"
     )
 
     private val abi: String
@@ -67,10 +68,34 @@ object DiscJava {
             unzip(archive, unpacked)
             target.deleteRecursively()
             if (!unpacked.renameTo(target)) throw IOException("Cannot move to $target")
+            // The previous versions, 60-100 MB each
+            target.parentFile?.listFiles().orEmpty().forEach { if (it.name.startsWith("disc-java-") && it != target) it.deleteRecursively() }
         } finally {
             archive.delete()
             unpacked.deleteRecursively()
         }
+    }
+
+    /**
+     * Java starts twice as fast from a snapshot of its classes. The snapshot fits only this very device, so it is made
+     * here, once, in a few seconds. Not for the main thread. [program] is discmenu/java_snapshot.c.
+     */
+    fun prepare(java: File, program: File) {
+        val server = File(java, "jre/lib/server")
+        val snapshot = File(server, "classes.jsa")
+        if (snapshot.exists()) return
+        val part = File(server, "classes.tmp")
+        part.delete()
+        val isMade = try {
+            ProcessBuilder(program.path, File(java, "jre").path, part.path).start().waitFor() == 0
+        } catch (_: IOException) {
+            false
+        }
+        if (isMade && part.renameTo(snapshot)) return
+        part.delete()
+        Log.w("DiscMenu", "No snapshot of Java, it will start slower")
+        // Java ignores an empty one, and the next time nobody waits for the same failure
+        runCatching { snapshot.createNewFile() }
     }
 
     private fun unzip(archive: File, target: File) {

@@ -1307,7 +1307,7 @@ class PlayerManager(
     }
 
     private fun discSource(item: Media3MediaItem, dataSourceFactory: DataSource.Factory, subtitles: List<MediaSource>) = DiscMediaSource(
-        item, dataSourceFactory,
+        appContext, item, dataSourceFactory,
         { title ->
             ExtractorsFactory {
                 val subtitles = DefaultSubtitleParserFactory()

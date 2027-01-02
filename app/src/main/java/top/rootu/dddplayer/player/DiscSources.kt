@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.player
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -11,7 +12,7 @@ import androidx.media3.datasource.DataSpec
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msfscc.fileinformation.FileStandardInformation
 import com.hierynomus.mssmb2.SMBApiException
-import com.hierynomus.smbj.share.File
+import com.hierynomus.smbj.share.File as SmbFile
 import top.rootu.dddplayer.disc.DiscBytes
 import top.rootu.dddplayer.disc.DiscEntry
 import top.rootu.dddplayer.disc.DiscFiles
@@ -21,12 +22,14 @@ import top.rootu.dddplayer.disc.LocalFiles
 import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.SmbAddress
 import top.rootu.dddplayer.logic.SmbLogic
+import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlin.math.min
 
 /** Opens the disc at [uri]: an image through [dataSourceFactory], or a folder. */
 @UnstableApi
-internal fun openDisc(uri: Uri, dataSourceFactory: DataSource.Factory, noRangesMessage: String): DiscFiles {
+internal fun openDisc(context: Context, uri: Uri, dataSourceFactory: DataSource.Factory, noRangesMessage: String): DiscFiles {
     if (DiscLogic.isImage(uri.lastPathSegment.orEmpty())) {
         val image = DataSourceBytes(uri, dataSourceFactory, noRangesMessage)
         try {
@@ -37,9 +40,22 @@ internal fun openDisc(uri: Uri, dataSourceFactory: DataSource.Factory, noRangesM
         }
     }
     if (uri.scheme.equals("smb", ignoreCase = true)) {
-        return SmbFiles(SmbConnections.addressOf(uri) ?: throw IOException("Bad address"))
+        return SavedTables(SmbFiles(SmbConnections.addressOf(uri) ?: throw IOException("Bad address")), cacheOf(context, uri))
     }
-    return LocalFiles(java.io.File(uri.path ?: throw IOException("Bad address")))
+    return LocalFiles(File(uri.path ?: throw IOException("Bad address")))
+}
+
+/** Tens of MB for a disc with a rich menu, so only the last few discs are kept. */
+private fun cacheOf(context: Context, disc: Uri): File {
+    val all = File(context.cacheDir, "disc-tables")
+    val own = File(all, UUID.nameUUIDFromBytes(disc.buildUpon().fragment(null).build().toString().toByteArray()).toString())
+    own.mkdirs()
+    val now = System.currentTimeMillis()
+    own.setLastModified(now)
+    // The process of a menu ends at once, whatever it was saving. The other process may be saving right now
+    own.listFiles().orEmpty().forEach { if (it.name.startsWith("part") && now - it.lastModified() > 3_600_000) it.delete() }
+    all.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(3).forEach { it.deleteRecursively() }
+    return own
 }
 
 /**
@@ -167,13 +183,13 @@ internal class SmbFiles(private val root: SmbAddress) : DiscFiles {
         root.copy(path = path.split('/').filter { it.isNotEmpty() }.fold(root.path, SmbLogic::childPath))
 
     override fun list(path: String): List<DiscEntry>? = orNull {
-        SmbConnections.list(address(path)).map { DiscEntry(it.name, it.isDirectory, it.size) }
+        SmbConnections.list(address(path)).map { DiscEntry(it.name, it.isDirectory, it.size, it.modified) }
     }
 
     override fun open(path: String): DiscBytes? = orNull {
         val file = SmbConnections.openFile(address(path))
         try {
-            SmbBytes(file)
+            SmbBytes(file, address(path))
         } catch (e: Throwable) {
             file.close()
             throw e
@@ -196,17 +212,36 @@ internal class SmbFiles(private val root: SmbAddress) : DiscFiles {
 
     override fun close() = Unit
 
-    private class SmbBytes(private val file: File) : DiscBytes {
+    private class SmbBytes(private var file: SmbFile, private val address: SmbAddress) : DiscBytes {
         override val size: Long = file.getFileInformation(FileStandardInformation::class.java).endOfFile
 
-        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = try {
-            if (position >= size) -1 else file.read(buffer, position, offset, length)
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException(e)
+        private val ahead = ReadAhead(fetch = ::fetch)
+
+        @Synchronized
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+            if (position >= size) -1 else ahead.read(position, buffer, offset, length, size - position)
+
+        private fun fetch(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            return try {
+                file.read(buffer, position, offset, length)
+            } catch (e: SMBApiException) {
+                throw IOException(e)
+            } catch (_: Exception) {
+                // The connection is lost, also after a menu waited for a while: the file is opened again, once
+                try {
+                    val again = SmbConnections.openFile(address)
+                    close()
+                    file = again
+                    again.read(buffer, position, offset, length)
+                } catch (e: IOException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IOException(e)
+                }
+            }
         }
 
+        @Synchronized
         override fun close() {
             try {
                 file.close()

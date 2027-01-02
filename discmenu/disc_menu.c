@@ -7,9 +7,6 @@
 // The process ends together with the menu: HotSpot cannot be started twice, so nothing is freed here.
 
 #include <android/bitmap.h>
-#include <android/log.h>
-#include <dirent.h>
-#include <dlfcn.h>
 #include <errno.h>
 #include <jni.h>
 #include <limits.h>
@@ -27,7 +24,7 @@
 #include <libbluray/log_control.h>
 #include <libbluray/overlay.h>
 
-#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "DiscMenu", __VA_ARGS__)
+#include "java_libs.h"
 
 // The same numbers are in DiscMenuEngine.kt
 enum { MSG_NONE, MSG_LIST, MSG_OPEN, MSG_READ, MSG_CLOSE, MSG_PICTURE, MSG_PART, MSG_STILL, MSG_FILM, MSG_DRAIN, MSG_FAILED, MSG_READY };
@@ -305,6 +302,7 @@ static void on_yuv(void *handle, const BD_OVERLAY *o) {
 // ==================== The video under the menu ====================
 
 // The stream is cut into parts: inside one the timestamps do not jump, each is a separate item of the player
+#define CUT_STEP 4
 static uint8_t ring[RING_SIZE];
 static int64_t ring_in, ring_out;
 static struct { int64_t start, end; } parts[MAX_PARTS];  // end < 0 while the part is being written
@@ -321,11 +319,16 @@ static void new_part(int cut) {
     pthread_mutex_lock(&lock);
     // A part without data yet is used again, unless the player has already been told that it is over
     int empty = part >= 0 && parts[part % MAX_PARTS].end < 0 && parts[part % MAX_PARTS].start == ring_in;
+    // A disc often jumps twice at once: there is nothing more to drop, and the player already reads this part
+    if (empty && part == first_part) cut = 0;
     end_part_locked();
-    if (!empty || cut) {
-        part++;
-        if (cut) { first_part = part; ring_out = ring_in; }
-    }
+    if (cut) {
+        // The player opens the next part ahead. The number of this one is another, or its beginning would go to the
+        // source that is about to be thrown away
+        part += CUT_STEP;
+        first_part = part;
+        ring_out = ring_in;
+    } else if (!empty) part++;
     parts[part % MAX_PARTS].start = ring_in;
     parts[part % MAX_PARTS].end = -1;
     post_locked(MSG_PART, part, cut, 0, 0);
@@ -349,30 +352,6 @@ static unsigned cmd_in, cmd_out;
 
 static char java_home[PATH_MAX], language[8], country[8];
 
-/** The linker looks for a dependency among the loaded libraries by name, so they only have to be loaded beforehand. */
-static void load_java(const char *home) {
-    char dirs[2][PATH_MAX];
-    snprintf(dirs[0], PATH_MAX, "%s/lib/server", home);
-    snprintf(dirs[1], PATH_MAX, "%s/lib", home);
-    for (int pass = 0, loaded = 1; loaded && pass < 8; pass++) {
-        loaded = 0;
-        for (int i = 0; i < 2; i++) {
-            DIR *dir = opendir(dirs[i]);
-            if (!dir) continue;
-            for (struct dirent *e; (e = readdir(dir));) {
-                size_t n = strlen(e->d_name);
-                if (n < 4 || strcmp(e->d_name + n - 3, ".so") || !strcmp(e->d_name, "libjsig.so")) continue;
-                char path[PATH_MAX + 256];
-                snprintf(path, sizeof path, "%s/%s", dirs[i], e->d_name);
-                if (dlopen(path, RTLD_NOW | RTLD_NOLOAD)) continue;
-                if (dlopen(path, RTLD_NOW)) loaded = 1;
-                else if (pass > 3) LOG("%s", dlerror());
-            }
-            closedir(dir);
-        }
-    }
-}
-
 static void on_log(const char *text) { __android_log_write(ANDROID_LOG_INFO, "DiscMenu", text); }
 
 typedef struct {
@@ -389,6 +368,7 @@ typedef struct {
     int audio, subtitle, subtitle_on, subtitle_off; // off is a choice of the viewer, not the state at the start
     int touched;                 // the viewer has pressed something
     int is_java;
+    int film_done;               // what the disc shows after a film before its menu, credits of the dub, is skipped
 } navigator;
 
 static int64_t unique_ticks(const BLURAY_TITLE_INFO *t) {
@@ -482,8 +462,40 @@ static int handle(navigator *n, const BD_EVENT *e) {
     }
 }
 
+/** The disc sees only the last second of the playlist, the player shows nothing of it. */
+static void go_to_end(navigator *n) {
+    n->skip = 1;
+    n->ended = 0;
+    n->waiting = -1;
+    new_part(1);
+    bd_seek_time(n->bd, n->info->duration > END_TICKS ? n->info->duration - END_TICKS : 0);
+}
+
+/** A logo or a warning: a short video without buttons. A video that repeats itself is the background of a menu. */
+static int is_intro(const navigator *n) {
+    if (!n->info || n->is_film || n->skip || n->ended || n->still_until || !bd_get_title_size(n->bd)) return 0;
+    if (unique_ticks(n->info) < (int64_t) n->info->duration / 2) return 0;
+    // Buttons inside the video are known only after it has been read
+    for (uint32_t i = 0; i < n->info->clip_count; i++) if (n->info->clips[i].ig_stream_count) return 0;
+    pthread_mutex_lock(&lock);
+    const plane *p = &planes[BD_OVERLAY_IG];
+    size_t i = 0, size = p->front ? (size_t) p->w * p->h : 0;
+    while (i < size && !p->front[i]) i++;
+    pthread_mutex_unlock(&lock);
+    return i == size;
+}
+
 static void run_command(navigator *n, int type, int a, int b) {
-    if (type != CMD_FILM_DONE) n->touched = 1;
+    if (type != CMD_FILM_DONE) {
+        n->touched = 1;
+        n->film_done = 0; // what comes next is the choice of the viewer
+    }
+    // Discs mostly forbid to skip these, or do not listen at all
+    if ((type == CMD_CLICK || (type == CMD_KEY && a == BD_VK_ENTER)) && is_intro(n)) {
+        LOG("playlist %u is skipped", n->playlist);
+        go_to_end(n);
+        return;
+    }
     switch (type) {
         case CMD_KEY: bd_user_input(n->bd, -1, (uint32_t) a); break;
         case CMD_MENU: bd_menu_call(n->bd, -1); break;
@@ -498,11 +510,9 @@ static void run_command(navigator *n, int type, int a, int b) {
         case CMD_FILM_DONE:
             n->hold = 0;
             if (!n->film_sent) break; // the disc has gone to another playlist by itself
-            n->skip = 1;
             n->is_film = 0;
-            n->ended = 0;
-            new_part(1);
-            bd_seek_time(n->bd, n->info->duration > END_TICKS ? n->info->duration - END_TICKS : 0);
+            go_to_end(n);
+            n->film_done = 1;
             break;
     }
 }
@@ -514,6 +524,9 @@ static void send_film(navigator *n) {
     LOG("film %u from %lld s, audio %x, subtitles %x", n->playlist, (long long) n->film_start / 90000, audio, subtitle);
     n->film_sent = 1;
     n->hold = 1;
+    pthread_mutex_lock(&lock);
+    end_part_locked(); // the player of the menu has left it, the menu begins with a new one
+    pthread_mutex_unlock(&lock);
     post(MSG_FILM, n->playlist, n->film_start / 90, audio, subtitle);
 }
 
@@ -523,6 +536,10 @@ static int step(navigator *n) {
     BD_EVENT e;
     while (bd_get_event(n->bd, &e)) handle(n, &e);
     if (n->hold) return 100;
+    if (n->film_done && !n->skip && !n->ended && n->info && bd_get_title_size(n->bd)) {
+        if (is_intro(n)) go_to_end(n);
+        else n->film_done = 0;
+    }
 
     if (n->waiting >= 0) {
         pthread_mutex_lock(&lock);
@@ -567,7 +584,10 @@ static int step(navigator *n) {
         return 0;
     }
     int left = 0;
-    while (bd_get_event(n->bd, &e)) left |= handle(n, &e);
+    while (bd_get_event(n->bd, &e)) {
+        left |= handle(n, &e);
+        idle |= e.event == BD_EVENT_IDLE; // it comes through the queue
+    }
     if (read > 0 && !left) {
         if (n->is_film) {
             if (n->film_start < 0) { n->film_start = time; n->film_at = now_ms(); }
@@ -577,6 +597,7 @@ static int step(navigator *n) {
         }
         if (!n->skip) append(unit, read);
     }
+    // Without a pause the lock of libbluray is almost never free for the Java program that starts at this time
     return idle || (read == 0 && n->ended) ? 20 : 0;
 }
 
@@ -728,6 +749,8 @@ JNI(jint, nativeRead)(JNIEnv *env, jobject self, jint number, jbyteArray buffer,
     jint result = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (number < first_part) { result = -1; break; }
+        // The player has left a part that it cannot play, and nobody else takes its bytes: without a place the next one never begins
+        if (number > part && drained >= part) ring_out = ring_in;
         if (number <= part) {
             if (number > reading) reading = number;
             int64_t start = parts[number % MAX_PARTS].start, end = parts[number % MAX_PARTS].end;

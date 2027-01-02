@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -16,6 +17,8 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
@@ -30,6 +33,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -47,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import top.rootu.dddplayer.R
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.disc.DiscFiles
 import top.rootu.dddplayer.disc.DiscJava
 import top.rootu.dddplayer.disc.DiscMenuEngine
@@ -54,11 +59,13 @@ import top.rootu.dddplayer.disc.DiscReader
 import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.player.BlurayTsExtractor
 import top.rootu.dddplayer.player.DiscMenuDataSource
+import top.rootu.dddplayer.player.SavedTables
 import top.rootu.dddplayer.player.SmbConnections
 import top.rootu.dddplayer.player.SmbRoutingDataSource
 import top.rootu.dddplayer.player.openDisc
 import top.rootu.dddplayer.utils.IntentUtils
 import top.rootu.dddplayer.utils.LegacyTls.withLegacyTrust
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -93,6 +100,8 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
     private var leaving = false
     private var ownsProcess = false
     private var drainJob: Job? = null
+    private var loadingJob: Job? = null
+    private var lastBackMs = -EXIT_CONFIRM_WINDOW_MS
     private var touchX = 0f
     private var touchY = 0f
 
@@ -119,6 +128,17 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
+        // The same as in the player: the first press only warns
+        onBackPressedDispatcher.addCallback(this) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastBackMs < EXIT_CONFIRM_WINDOW_MS || !SettingsRepository.getInstance(applicationContext).isConfirmExitEnabled()) {
+                finish()
+            } else {
+                lastBackMs = now
+                Toast.makeText(applicationContext, R.string.press_back_exit, Toast.LENGTH_SHORT).show()
+            }
+        }
+
         SmbConnections.init(this)
         createPlayer()
         lifecycleScope.launch {
@@ -132,7 +152,8 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
 
     /** Null if there is nothing to show a menu from: a DVD, or a disc saved without it. */
     private fun openWithMenu(): DiscFiles? {
-        val opened = openDisc(uri, SmbRoutingDataSource.Factory(DefaultDataSource.Factory(this)), getString(R.string.disc_no_ranges))
+        val http = OkHttpDataSource.Factory(OkHttpClient.Builder().withLegacyTrust().build())
+        val opened = openDisc(applicationContext, uri, SmbRoutingDataSource.Factory(DefaultDataSource.Factory(this, http)), getString(R.string.disc_no_ranges))
         val index = opened.open("BDMV/index.bdmv") ?: opened.open("index.bdmv")
         index?.close()
         if (index == null) opened.close()
@@ -145,8 +166,9 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         val country = locale.country.lowercase(Locale.ROOT).ifEmpty { "us" }
         // Dozens of libraries of the Java machine are loaded here
         withContext(Dispatchers.IO) {
+            val java = DiscJava.installed(filesDir)?.also { DiscJava.prepare(it, File(applicationInfo.nativeLibraryDir, "libdiscjava.so")) }
             engine.start(
-                DiscJava.installed(filesDir), filesDir.resolve("disc-menu").apply { mkdirs() },
+                java, filesDir.resolve("disc-menu").apply { mkdirs() },
                 cacheDir.resolve("disc-menu").apply { mkdirs() }, language, country
             )
         }
@@ -169,7 +191,7 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 hasVideo = true
-                loading.isVisible = false
+                hideLoading()
                 drawPicture()
             }
 
@@ -196,6 +218,8 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
     /** The part after [part] is always there too: a player that has come to the end of its list would stop. */
     private fun playFrom(part: Int) {
         lastPart = maxOf(lastPart, part + 1)
+        // An error of the old list may be on its way: without a stop it is told about the new one, and a good part is skipped
+        player.stop()
         player.setMediaSources((part..lastPart).map(::source))
         player.prepare()
         updatePlaying()
@@ -222,15 +246,32 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
             picture.setImageBitmap(target)
         }
         if (engine.draw(target, withBackground = !hasVideo)) picture.invalidate()
+        hideLoading()
+    }
+
+    private fun hideLoading() {
+        loadingJob?.cancel()
         loading.isVisible = false
     }
 
     override fun onPart(part: Int, cut: Boolean) = onMain {
+        // While the disc shows its logo: before that it would take the processor from the Java machine.
+        // TorBox limits the number of requests
+        if (lastPart < 0 && uri.scheme == "smb") (files as? SavedTables)?.saveAll()
         if (cut || lastPart < 0) {
             isStill = false
             hasVideo = false
             lastPart = part
             playFrom(part)
+            // The disc may think for ten seconds after a jump, and the old picture stands still
+            loadingJob?.cancel()
+            loadingJob = lifecycleScope.launch {
+                delay(1000)
+                loading.isVisible = true
+                // A menu may also stay without video and without a new picture on purpose
+                delay(20_000)
+                loading.isVisible = false
+            }
         } else while (lastPart <= part) {
             player.addMediaSource(source(++lastPart))
         }
@@ -369,7 +410,11 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
             DiscLogic.menuKey(key)?.let(engine::key)
             return true
         }
-        val (width, height) = engine.pictureSize() ?: return true
+        val (width, height) = engine.pictureSize() ?: run {
+            // No menu yet: a tap skips the intro
+            DiscLogic.menuKey(KeyEvent.KEYCODE_DPAD_CENTER)?.let(engine::key)
+            return true
+        }
         engine.click(
             (event.x / view.width * width).toInt().coerceIn(0, width - 1),
             (event.y / view.height * height).toInt().coerceIn(0, height - 1)
@@ -417,6 +462,7 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         private const val EXTRA_PLAYER_INTENT = "player_intent"
         private const val EXTRA_DISC = "disc"
         private const val BUFFER_MS = 1500
+        private const val EXIT_CONFIRM_WINDOW_MS = 2000L
         private const val TS_FLAGS = DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS or
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
             DefaultTsPayloadReaderFactory.FLAG_IGNORE_SPLICE_INFO_STREAM

@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -18,6 +20,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+@RunWith(RobolectricTestRunner::class)
 class DiscJavaTest {
 
     private val dir = Files.createTempDirectory("ddd-disc-java").toFile()
@@ -59,6 +62,7 @@ class DiscJavaTest {
     @Test
     fun theArchiveIsUnpackedInPlaceOfTheOldOne() {
         File(target, "old").apply { parentFile!!.mkdirs() }.writeText("old")
+        File(filesDir, "disc-java-0/jre").mkdirs()
         val progress = mutableListOf<Int>()
         install(zip("lib/server/libjvm.so" to "jvm", "release" to "17")) { progress += it }
         assertEquals("jvm", File(target, "lib/server/libjvm.so").readText())
@@ -84,5 +88,21 @@ class DiscJavaTest {
     fun aFileOutsideTheFolderIsRefused() {
         assertThrows(IOException::class.java) { install(zip("../evil" to "x")) }
         assertNothingLeft()
+    }
+
+    @Test
+    fun aFailedSnapshotIsNotMadeAgain() {
+        val server = File(target, "jre/lib/server").apply { mkdirs() }
+        DiscJava.prepare(target, File(dir, "no such program"))
+        // Java ignores an empty file
+        assertArrayEquals(arrayOf("classes.jsa"), server.list())
+        assertEquals(0L, File(server, "classes.jsa").length())
+    }
+
+    @Test
+    fun aReadySnapshotStays() {
+        val snapshot = File(target, "jre/lib/server/classes.jsa").apply { parentFile!!.mkdirs(); writeText("ready") }
+        DiscJava.prepare(target, File(dir, "no such program"))
+        assertEquals("ready", snapshot.readText())
     }
 }

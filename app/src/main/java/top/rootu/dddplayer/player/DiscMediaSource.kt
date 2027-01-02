@@ -1,5 +1,6 @@
 package top.rootu.dddplayer.player
 
+import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.util.Log
@@ -33,6 +34,7 @@ import java.util.concurrent.Executors
  */
 @UnstableApi
 class DiscMediaSource(
+    private val context: Context,
     private val item: MediaItem,
     private val dataSourceFactory: DataSource.Factory,
     private val extractorsFactory: (DiscTitle) -> ExtractorsFactory,
@@ -85,7 +87,7 @@ class DiscMediaSource(
     }
 
     private fun read(session: Session): Pair<DiscFiles, DiscTitle> {
-        val files = openDisc(uri, dataSourceFactory, messages.noRanges)
+        val files = openDisc(context, uri, dataSourceFactory, messages.noRanges)
         synchronized(session) {
             session.files = files
             if (session.released) files.close()

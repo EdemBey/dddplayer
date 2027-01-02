@@ -289,7 +289,12 @@ With `disc_menu` on, the file browser opens a Blu-ray in `DiscMenuActivity`: the
 - A playlist with at least 20 minutes of different clips is the film. It opens in `PlayerActivity` at the chosen scene, with the sound and the subtitles
   chosen in the menu (`EXTRA_DISC_CHOICE`, by PID). A film that is not the main one has its playlist number after `#` in the address.
   After the film the disc goes on from its last second and shows its menu again.
-- Touch: a swipe is an arrow key, a tap is OK.
+- `SavedTables` keeps the small files of a disc on a server in `cacheDir/disc-tables` (the last three discs). On SMB a menu fetches them all ahead, six at once.
+- libbluray is patched (`discmenu/libbluray.patch`): a file of the menu is copied when the menu opens it, not with its whole folder; big PNG pictures are copied
+  by lines; the program of the disc is restricted on Java 18+ too.
+- Java starts from a snapshot of its classes, `classes.jsa`. `DiscJava.prepare` makes it once on the device, in about 5 s on a TV box. Without it the menu works, only starts later.
+- OK (or a tap) during a logo or a warning, a short video without buttons, takes the disc to its end. With buttons on the screen OK goes to the disc.
+- Touch: a swipe is an arrow key, a tap is OK. Back leaves the disc on the second press (`confirm_exit`, as in the player).
 
 Menu limits: no button sounds, no choice of the sound track of the menu itself, the menu video is always shown in full size, DVD menus are not supported.
 

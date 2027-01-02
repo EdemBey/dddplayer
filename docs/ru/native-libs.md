@@ -258,10 +258,12 @@ meson --version
 `discmenu/disc_menu.c` со статическими libbluray 1.5.2 и FreeType 2.13.3, для `armeabi-v7a`, `arm64-v8a` и `x86_64`. В Linux:
 
 ```bash
-NDK=<android-ndk-r28c> JDK=<JDK 17, ant в PATH> discmenu/build.sh <рабочая папка> [<abi>=<папка с jre> ...]
+NDK=<android-ndk-r28c> JDK=<JDK 17, ant в PATH> discmenu/build.sh <рабочая папка> [<abi>=<папка с jre>,<JDK той же версии> ...]
 ```
 
-С `<abi>=<папка>` скрипт собирает и `disc-java-<abi>.zip`: OpenJDK для Android без частей, не нужных меню, и jar-файлы libbluray.
+С `<abi>=...` скрипт собирает и `disc-java-<abi>.zip`: OpenJDK для Android без частей, не нужных меню. Классы libbluray вложены в ее образ (`lib/modules`),
+иначе Java отказывается от снимка классов; `jlink` нужен из JDK той же версии, что и сама Java (17 для `armeabi-v7a`, 21 для остальных). `discmenu/classlist` - что попадает в снимок,
+`libdiscjava.so` (`java_snapshot.c`) - программа, которая его делает.
 Сборки Java взяты из [djnice/bdj-runtime-android](https://github.com/djnice/bdj-runtime-android) (`armeabi-v7a`) и AngelAuraMC (`arm64-v8a`, `x86_64`).
 В APK архивов нет: приложение скачивает их из релиза `disc-java-<VERSION>`. Его нужно пометить как pre-release, иначе обновление примет его
 за новую версию плеера. Тег ставьте на коммит вне истории `main`: версия приложения берется из `git describe --tags`. У каждой сборки архива своя SHA-256: меняйте `VERSION` и суммы в `DiscJava.kt` вместе с релизом.
