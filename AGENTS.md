@@ -63,7 +63,7 @@ app/src/main/java/top/rootu/dddplayer/
 ├── renderer/                   StereoGLSurfaceView, StereoRenderer, ShaderSource (GLSL ES 2.0/3.0)
 ├── viewmodel/                  PlayerViewModel (the center of everything), AnaglyphDelegate, SettingsViewModel,
 │                               GlobalSettingsViewModel, UpdateViewModel
-├── ui/                         PlayerActivity (Intent, PiP, result), PlayerFragment (player screen), DiscMenuActivity,
+├── ui/                         PlayerActivity (Intent, PiP, result), PlayerFragment (player screen), DiscMenuFragment (the menu of a disc above the player),
 │                               GlobalSettingsActivity, FileBrowserActivity (files), DeviceInfoActivity (diagnostics),
 │                               VrConfigActivity, CrashActivity
 │   ├── controller/             PlayerUiController (views), PlayerInputHandler (remote),

@@ -8,9 +8,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.provider.OpenableColumns
+import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
+import top.rootu.dddplayer.data.SettingsRepository
+import top.rootu.dddplayer.logic.DiscLogic
 import top.rootu.dddplayer.logic.SkipSegmentsLogic
 import top.rootu.dddplayer.model.EndingOverlay
 import top.rootu.dddplayer.R
@@ -46,6 +49,9 @@ object IntentUtils {
     // Сезон и серия, если файл по uri/имени не найден (int)
     const val EXTRA_START_SEASON = "top.rootu.dddplayer.start_season"
     const val EXTRA_START_EPISODE = "top.rootu.dddplayer.start_episode"
+    /** The disc whose own menu is shown first. */
+    const val EXTRA_DISC_MENU = "top.rootu.dddplayer.disc_menu"
+
     /** What was chosen in the menu of a disc for the only video: start in ms, PID of the sound, PID of the subtitles; 0 is no choice, -1 is no subtitles. */
     const val EXTRA_DISC_CHOICE = "top.rootu.dddplayer.disc_choice"
 
@@ -59,6 +65,10 @@ object IntentUtils {
     // Other apps open playlists as audio, and a content:// link has no .m3u at the end
     fun isForceM3u(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_FORCE_M3U, false) ||
         intent.type?.lowercase() in setOf("audio/x-mpegurl", "audio/mpegurl")
+
+    /** Null if the menus are turned off: another app may ask for one too. */
+    fun discMenu(context: Context, intent: Intent): Uri? = IntentCompat.getParcelableExtra(intent, EXTRA_DISC_MENU, Uri::class.java)
+        ?.takeIf { DiscLogic.isDisc(it.scheme, it.lastPathSegment) && SettingsRepository.getInstance(context.applicationContext).isDiscMenuEnabled() }
 
     fun startUri(intent: Intent): String? = intent.getStringExtra(EXTRA_START_URI)
 

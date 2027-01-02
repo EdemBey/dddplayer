@@ -755,7 +755,7 @@ class FileBrowserActivity : AppCompatActivity() {
 
     /** A Blu-ray may begin with its own menu, everything else goes to the player at once. */
     private fun startWithMenu(video: Uri, player: Intent) = startActivity(
-        if (repository.isDiscMenuEnabled() && DiscLogic.isDisc(video.scheme, video.lastPathSegment)) DiscMenuActivity.intent(this, video, player)
+        if (repository.isDiscMenuEnabled() && DiscLogic.isDisc(video.scheme, video.lastPathSegment)) player.putExtra(IntentUtils.EXTRA_DISC_MENU, video)
         else player
     )
 

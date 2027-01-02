@@ -1884,6 +1884,12 @@ class PlayerManager(
         }
     }
 
+    fun closeMedia() {
+        currentMediaItems = emptyList()
+        exoPlayer?.stop()
+        exoPlayer?.clearMediaItems()
+    }
+
     /**
      * Перезагружает плейлист в текущий плеер (восстановление после ошибки).
      * Источники собираются через [buildMediaSources], чтобы сохранить

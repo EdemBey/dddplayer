@@ -279,15 +279,15 @@ A disc folder in TorBox is one row of the list, `torbox://<torrent>/disc/<folder
 
 ### Blu-ray menus
 
-With `disc_menu` on, the file browser opens a Blu-ray in `DiscMenuActivity`: the disc runs its own menu, the film plays in the usual player.
+With `disc_menu` on, the file browser adds `EXTRA_DISC_MENU` to a Blu-ray, and `PlayerActivity` puts `DiscMenuFragment` above the player: the disc runs its own menu, and the film plays in the same window.
 
 - `DiscMenuEngine` drives libbluray (`discmenu/disc_menu.c`, see [native-libs.md](native-libs.md)). One native thread makes all the `bd_*` calls
   and reads the disc through the same `DiscFiles`, so folders, images and SMB work alike.
 - Most menus are written in Java (BD-J). `DiscJava` downloads the Java machine once (20–50 MB, the SHA-256 is pinned); without it the film starts at once.
-  Java cannot be started twice in a process, so the menu lives in its own one (`:disc`), which is ended with the screen.
+  Java cannot be started twice in a process, so the menu runs in its own one (`DiscMenuService`, `:disc`), which is ended with the menu. `DiscMenuClient` takes the video and the picture from there.
 - The stream is cut into parts, one for each clip and each jump of the disc. Every part is an item of an ExoPlayer playlist (`DiscMenuDataSource`),
   the picture of the menu is a bitmap above the video.
-- A playlist with at least 20 minutes of different clips is the film. It opens in `PlayerActivity` at the chosen scene, with the sound and the subtitles
+- A playlist with at least 20 minutes of different clips is the film. The menu hides, and the player below opens it at the chosen scene, with the sound and the subtitles
   chosen in the menu (`EXTRA_DISC_CHOICE`, by PID). A film that is not the main one has its playlist number after `#` in the address.
   After the film the disc goes on from its last second and shows its menu again.
 - `SavedTables` keeps the small files of a disc on a server in `cacheDir/disc-tables` (the last three discs). On SMB a menu fetches them all ahead, six at once.

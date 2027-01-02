@@ -2180,6 +2180,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** The film of a disc is closed, and the screen stays for the menu of the disc. */
+    fun closeMedia() {
+        saveCurrentSettings()
+        loadMediaJob?.cancel()
+        lazyResolveJob?.cancel()
+        _sessionPrompt.value = null
+        _showResumeDialogEvent.value = null
+        _currentPlaylist.value = emptyList()
+        historySource = null
+        resumePlayWhenReady = false
+        playerManager.closeMedia()
+        _playbackEnded.value = false
+        _fatalError.value = null
+        // Not applyPlaybackSpeed: it may ask about the sound of the film that is gone
+        val speed = repository.getDefaultPlaybackSpeed()
+        speedFromDefault = true
+        _playbackSpeed.value = speed
+        playerManager.requestedSpeed = speed
+        player?.setPlaybackSpeed(speed)
+    }
+
     private var lazyResolveJob: kotlinx.coroutines.Job? = null
 
     // Set only by a playlist of several magnets: a single magnet keeps the old expand-up-front path

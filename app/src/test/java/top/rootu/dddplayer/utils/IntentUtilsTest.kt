@@ -3,11 +3,13 @@ package top.rootu.dddplayer.utils
 import android.content.Intent
 import android.net.Uri
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import top.rootu.dddplayer.data.SettingsRepository
 import top.rootu.dddplayer.model.SkipSegment
 
 @RunWith(RobolectricTestRunner::class)
@@ -20,6 +22,22 @@ class IntentUtilsTest {
         Uri.parse("http://example.com/e2.mp4"),
         Uri.parse("http://example.com/e3.mp4")
     )
+
+    @Test
+    fun `another app gets the menu of a disc only if the menus are on`() {
+        val disc = Uri.parse("smb://host/share/Film.iso")
+        val intent = Intent().putExtra(IntentUtils.EXTRA_DISC_MENU, disc)
+        val repository = SettingsRepository.getInstance(context)
+        assertNull(IntentUtils.discMenu(context, intent))
+        repository.setDiscMenuEnabled(true)
+        try {
+            assertEquals(disc, IntentUtils.discMenu(context, intent))
+            assertNull(IntentUtils.discMenu(context, Intent().putExtra(IntentUtils.EXTRA_DISC_MENU, videos[0])))
+            assertNull(IntentUtils.discMenu(context, Intent()))
+        } finally {
+            repository.setDiscMenuEnabled(false)
+        }
+    }
 
     @Test
     fun `TMDB ids are read per item and not sent to the video server`() {

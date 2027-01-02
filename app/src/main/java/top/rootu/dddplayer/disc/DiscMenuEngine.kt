@@ -13,7 +13,7 @@ import java.io.IOException
  */
 class DiscMenuEngine(private val files: DiscFiles, private val listener: Listener) {
 
-    /** Called on a background thread. */
+    /** Called on a background thread of the engine. */
     interface Listener {
         fun onReady()
         fun onFailed(reason: Int)
@@ -23,8 +23,8 @@ class DiscMenuEngine(private val files: DiscFiles, private val listener: Listene
         /** The disc waits until everything up to this part has been shown, see [drained]. */
         fun onDrain(part: Int)
         fun onStill(paused: Boolean)
-        /** A whole film was chosen. The menu sleeps until [filmDone]. Without a chosen track its PID is 0, subtitles that were turned off are -1. */
-        fun onFilm(playlist: Int, startMs: Long, audioPid: Int, subtitlePid: Int)
+        /** A whole film was chosen, [isMain] if it is the one that plays without the menu. The menu sleeps until [filmDone]. Without a chosen track its PID is 0, subtitles that were turned off are -1. */
+        fun onFilm(playlist: Int, isMain: Boolean, startMs: Long, audioPid: Int, subtitlePid: Int)
     }
 
     private val opened = HashMap<Long, DiscBytes>()
@@ -34,6 +34,9 @@ class DiscMenuEngine(private val files: DiscFiles, private val listener: Listene
 
     /** In libbluray paths begin with "BDMV/", but that folder itself may be the root here. */
     private val isInsideBdmv by lazy { files.list("BDMV") == null }
+
+    /** The playlist of the main film. It takes a while: the tables are many. */
+    val mainPlaylist: Int? by lazy { DiscReader.readMainTitle(files)?.playlist }
 
     private fun local(path: String): String {
         val clean = path.replace('\\', '/').trim('/')
@@ -64,7 +67,7 @@ class DiscMenuEngine(private val files: DiscFiles, private val listener: Listene
                 MSG_PICTURE -> listener.onPicture()
                 MSG_PART -> listener.onPart(a.toInt(), b != 0L)
                 MSG_STILL -> listener.onStill(a != 0L)
-                MSG_FILM -> listener.onFilm(a.toInt(), b, c.toInt(), d.toInt())
+                MSG_FILM -> listener.onFilm(a.toInt(), a.toInt() == runCatching { mainPlaylist }.getOrNull(), b, c.toInt(), d.toInt())
                 MSG_DRAIN -> listener.onDrain(a.toInt())
                 MSG_FAILED -> listener.onFailed(a.toInt())
                 MSG_READY -> listener.onReady()

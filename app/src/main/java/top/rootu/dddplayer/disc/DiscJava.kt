@@ -40,6 +40,8 @@ object DiscJava {
     fun install(filesDir: File, cacheDir: File, client: OkHttpClient, onProgress: (Int) -> Unit) =
         install(folder(filesDir), cacheDir, URL.format(abi), archives.getValue(abi), client, onProgress)
 
+    /** One at a time: an abandoned one may still be at work on the same files. */
+    @Synchronized
     internal fun install(target: File, cacheDir: File, url: String, sha256: String, client: OkHttpClient, onProgress: (Int) -> Unit) {
         val archive = File(cacheDir, "disc-java.zip")
         val unpacked = File(cacheDir, "disc-java")
