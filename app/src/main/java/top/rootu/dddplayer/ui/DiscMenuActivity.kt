@@ -92,7 +92,10 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
     private lateinit var player: ExoPlayer
 
     private var bitmap: Bitmap? = null
+    /** The newest part of the disc, and the last one in the list of the player. */
+    private var newestPart = -1
     private var lastPart = -1
+    private var isPartShown = false
     private var hasVideo = false
     private var isStill = false
     private var isOnScreen = false
@@ -100,6 +103,8 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
     private var leaving = false
     private var ownsProcess = false
     private var drainJob: Job? = null
+    /** The playlist of the main film. It is found while the menu is on the screen: the tables are many. */
+    private val mainPlaylist by lazy { DiscReader.readMainTitle(files)?.playlist }
     private var loadingJob: Job? = null
     private var lastBackMs = -EXIT_CONFIRM_WINDOW_MS
     private var touchX = 0f
@@ -190,13 +195,23 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         player.setVideoSurfaceView(surface)
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
+                if (!hasVideo) lifecycleScope.launch(Dispatchers.IO) { runCatching { mainPlaylist } }
                 hasVideo = true
+                // A short part may have ended already, and a player that has ended does not go on to an added one
+                if (player.duration == C.TIME_UNSET || player.duration > 1000) {
+                    isPartShown = true
+                    addParts()
+                }
                 hideLoading()
                 drawPicture()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) = playNextAfterEnd()
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (player.currentMediaItemIndex > 0) player.removeMediaItems(0, player.currentMediaItemIndex)
+                // This part was added when the player had just ended: only a seek starts it again
+                if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
             }
 
             // A part that is empty or damaged: the next one
@@ -215,14 +230,28 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         arrayOf<Extractor>(BlurayTsExtractor(DefaultSubtitleParserFactory(), TS_FLAGS, TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES))
     }).createMediaSource(MediaItem.Builder().setUri("discmenu:$part").setMediaId("$part").build())
 
-    /** The part after [part] is always there too: a player that has come to the end of its list would stop. */
+    /**
+     * Only [part] at first: a decoder gives the last frame after the end of the list, and a warning or a menu may be
+     * one frame. The next parts are added when something has been shown.
+     */
     private fun playFrom(part: Int) {
-        lastPart = maxOf(lastPart, part + 1)
+        lastPart = part
+        isPartShown = false
         // An error of the old list may be on its way: without a stop it is told about the new one, and a good part is skipped
         player.stop()
-        player.setMediaSources((part..lastPart).map(::source))
+        player.setMediaSource(source(part))
         player.prepare()
         updatePlaying()
+    }
+
+    /** One more than the disc has come to, so that the player does not stop between them. */
+    private fun addParts() {
+        while (lastPart <= newestPart) player.addMediaSource(source(++lastPart))
+    }
+
+    private fun playNextAfterEnd() {
+        val ended = currentPart() ?: return
+        if (player.playbackState == Player.STATE_ENDED && newestPart > ended) playFrom(ended + 1)
     }
 
     private fun updatePlaying() {
@@ -258,10 +287,10 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         // While the disc shows its logo: before that it would take the processor from the Java machine.
         // TorBox limits the number of requests
         if (lastPart < 0 && uri.scheme == "smb") (files as? SavedTables)?.saveAll()
+        newestPart = part
         if (cut || lastPart < 0) {
             isStill = false
             hasVideo = false
-            lastPart = part
             playFrom(part)
             // The disc may think for ten seconds after a jump, and the old picture stands still
             loadingJob?.cancel()
@@ -272,8 +301,10 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
                 delay(20_000)
                 loading.isVisible = false
             }
-        } else while (lastPart <= part) {
-            player.addMediaSource(source(++lastPart))
+        } else if (isPartShown && player.playbackState != Player.STATE_ENDED) {
+            addParts()
+        } else {
+            playNextAfterEnd()
         }
     }
 
@@ -282,7 +313,20 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
         drainJob = lifecycleScope.launch {
             while (!isShown(part)) delay(40)
             engine.drained(part)
+            // A loop goes on at once, and the player must not stop in it
+            delay(300)
+            endWith(part)
         }
+    }
+
+    /** See [playFrom]: otherwise a part of one frame after a video is not shown either. */
+    private fun endWith(part: Int) {
+        if (newestPart != part || currentPart() != part) return
+        // The player is already leaving this part: without the next one it would play this one again, from nothing
+        if (player.currentPosition >= player.duration) return
+        val next = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == "${part + 1}" } ?: return
+        player.removeMediaItems(next, player.mediaItemCount)
+        lastPart = part
     }
 
     private fun isShown(part: Int): Boolean {
@@ -297,8 +341,7 @@ class DiscMenuActivity : AppCompatActivity(), DiscMenuEngine.Listener {
     }
 
     override fun onFilm(playlist: Int, startMs: Long, audioPid: Int, subtitlePid: Int) {
-        // Here the disc may be read: this is the thread that reads it
-        val main = runCatching { DiscReader.readMainTitle(files)?.playlist }.getOrNull()
+        val main = runCatching { mainPlaylist }.getOrNull()
         onMain {
             filmOpened = true
             // The decoder is for the film

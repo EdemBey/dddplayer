@@ -37,6 +37,7 @@ enum { FAIL_OPEN = 1, FAIL_NO_MENU, FAIL_JAVA, FAIL_PLAY, FAIL_ENCRYPTED };
 #define FILM_TICKS (20LL * 60 * 90000)   // anything longer is a film and goes to the ordinary player
 #define END_TICKS 90000                  // where the film is left so that the disc sees its end
 #define DRAIN_TIMEOUT_MS 15000
+#define FILM_QUIET_MS 200                // the disc's program sets the place, sound and subtitles one after another
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed;           // broadcast on every change, waited with CLOCK_MONOTONIC
@@ -359,7 +360,8 @@ typedef struct {
     uint32_t playlist;
     BLURAY_TITLE_INFO *info;     // of the current playlist
     int is_film, film_sent;      // the ordinary player takes this playlist
-    int64_t film_start, film_at; // -1 until the disc has chosen the place to start from
+    int64_t film_start;          // -1 until the disc has chosen the place to start from
+    int64_t film_at;             // when it last changed the place, sound or subtitles
     int hold;                    // the ordinary player is at work
     int skip;                    // the rest of a film is read only for the disc to see its end
     int ended;                   // the last playlist has ended by itself: the next one does not cut it
@@ -433,6 +435,7 @@ static int handle(navigator *n, const BD_EVENT *e) {
             if (!n->still_until) {
                 pthread_mutex_lock(&lock);
                 end_part_locked(); // otherwise the player waits for more and never shows the last frame
+                if (part >= 0) post_locked(MSG_DRAIN, part, 0, 0, 0);
                 pthread_cond_broadcast(&changed);
                 pthread_mutex_unlock(&lock);
                 n->still_until = e->param ? now_ms() + e->param * 1000LL : INT64_MAX;
@@ -445,9 +448,16 @@ static int handle(navigator *n, const BD_EVENT *e) {
             n->is_java = title && title->bdj;
             return 0;
         }
-        case BD_EVENT_AUDIO_STREAM: n->audio = (int) e->param; return 0;
-        case BD_EVENT_PG_TEXTST_STREAM: n->subtitle = (int) e->param; return 0;
+        case BD_EVENT_AUDIO_STREAM:
+            n->audio = (int) e->param;
+            n->film_at = now_ms();
+            return 0;
+        case BD_EVENT_PG_TEXTST_STREAM:
+            n->subtitle = (int) e->param;
+            n->film_at = now_ms();
+            return 0;
         case BD_EVENT_PG_TEXTST:
+            n->film_at = now_ms();
             // Discs also set this on their own at the start, that says nothing about the wish of the viewer
             n->subtitle_off = !e->param && (n->subtitle_off || (n->subtitle_on && n->touched));
             n->subtitle_on = (int) e->param;
@@ -591,8 +601,7 @@ static int step(navigator *n) {
     if (read > 0 && !left) {
         if (n->is_film) {
             if (n->film_start < 0) { n->film_start = time; n->film_at = now_ms(); }
-            // The disc's program sets the place, sound and subtitles one after another
-            if (now_ms() - n->film_at > 500) send_film(n);
+            if (now_ms() - n->film_at > FILM_QUIET_MS) send_film(n);
             return 20;
         }
         if (!n->skip) append(unit, read);
@@ -747,6 +756,7 @@ JNI(void, nativeDrained)(JNIEnv *env, jobject self, jint number) {
 JNI(jint, nativeRead)(JNIEnv *env, jobject self, jint number, jbyteArray buffer, jint offset, jint length) {
     pthread_mutex_lock(&lock);
     jint result = 0;
+    int newest = part;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (number < first_part) { result = -1; break; }
         // The player has left a part that it cannot play, and nobody else takes its bytes: without a place the next one never begins
@@ -769,6 +779,8 @@ JNI(jint, nativeRead)(JNIEnv *env, jobject self, jint number, jbyteArray buffer,
             if (end >= 0) { result = -1; break; }
         }
         if (attempt == 0) wait_ms(100);
+        // The player may have left this part while it waited, and the bytes would be lost for the one who asks again
+        if (number > newest) break;
     }
     pthread_mutex_unlock(&lock);
     return result;
