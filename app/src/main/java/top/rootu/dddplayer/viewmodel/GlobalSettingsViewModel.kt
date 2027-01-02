@@ -186,6 +186,9 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     private val _externalPositionMode = MutableLiveData(repository.getExternalPositionMode())
     val externalPositionMode: LiveData<Int> = _externalPositionMode
 
+    private val _isDiscMenuEnabled = MutableLiveData(repository.isDiscMenuEnabled())
+    val isDiscMenuEnabled: LiveData<Boolean> = _isDiscMenuEnabled
+
     private val _isSeekPreviewEnabled = MutableLiveData(repository.isSeekPreviewEnabled())
     val isSeekPreviewEnabled: LiveData<Boolean> = _isSeekPreviewEnabled
     private val _previewStyle = MutableLiveData(repository.getPreviewStyle())
@@ -571,6 +574,11 @@ class GlobalSettingsViewModel(application: Application) : AndroidViewModel(appli
     fun setAutoSkipDelaySeconds(seconds: Int) {
         repository.setAutoSkipDelaySeconds(seconds)
         _autoSkipDelaySeconds.value = seconds
+    }
+
+    fun toggleDiscMenu(enabled: Boolean) {
+        repository.setDiscMenuEnabled(enabled)
+        _isDiscMenuEnabled.value = enabled
     }
 
     fun toggleSeekPreview(enabled: Boolean) {

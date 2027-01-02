@@ -17,6 +17,7 @@ Room records older than 30 days are deleted when a playlist is loaded (`cleanupO
 | Key | Default | Values / meaning |
 |:---|:---|:---|
 | `resume_mode` | `RESUME_ASK` (0) | 0 ask, 1 always, 2 never |
+| `disc_menu` | false | Open the menu of a Blu-ray before the film, see "Blu-ray menus" in playback.md |
 | `external_position_mode` | `EXTERNAL_POSITION_APPLY` (0) | Position from an Intent: 0 apply immediately, 1 ask |
 | `up_button_action` | `UP_ACTION_INFO` (3) | 0 nothing, 1 OSD settings, 2 side menu, 3 info panel, pressing again — side menu (before 1.6 the default was 2) |
 | `ok_button_action` | `OK_ACTION_PAUSE_PANEL` (1) | 0 pause, 1 pause + panel, 2 panel |

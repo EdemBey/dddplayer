@@ -982,6 +982,9 @@ class GlobalSettingsActivity : AppCompatActivity() {
                 settingsViewModel.setExternalPositionMode(it)
             }
         }
+        val switchDiscMenu = findViewById<SwitchCompat>(R.id.switch_disc_menu)
+        findViewById<View>(R.id.item_disc_menu).setOnClickListener { settingsViewModel.toggleDiscMenu(!switchDiscMenu.isChecked) }
+        settingsViewModel.isDiscMenuEnabled.observe(this) { switchDiscMenu.isChecked = it }
         itemSeekPreview.setOnClickListener {
             settingsViewModel.toggleSeekPreview(!switchSeekPreview.isChecked)
         }

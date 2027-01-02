@@ -32,6 +32,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import top.rootu.dddplayer.logic.FileBrowserLogic
@@ -46,7 +47,7 @@ import java.lang.ref.WeakReference
 private const val ACTION_PIP_PLAY_PAUSE = "top.rootu.dddplayer.action.PIP_PLAY_PAUSE"
 
 @UnstableApi
-class PlayerActivity : AppCompatActivity() {
+class PlayerActivity : AppCompatActivity(), DiscMenuFragment.Host {
 
     companion object {
         // Лог PiP (adb logcat -s PlayerPip): разворачивание и закрытие окна
@@ -125,6 +126,7 @@ class PlayerActivity : AppCompatActivity() {
     private var playerFragment: PlayerFragment? = null
     private val viewModel: PlayerViewModel by viewModels()
     private var shouldReturnResult = false
+    private val discMenu get() = supportFragmentManager.findFragmentById(R.id.disc_menu) as? DiscMenuFragment
     // Служебный запуск (иконка лаунчера, разворачивание PiP): сразу закрывается, плеер не создается
     private var isTrampoline = false
     private var isCompleted = false
@@ -351,7 +353,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         viewModel.playbackEnded.observe(this) { ended ->
-            if (ended && shouldReturnResult) {
+            if (ended && (shouldReturnResult || discMenu?.isFilmOpened == true)) {
                 isCompleted = true
                 finish() // Закрываем активити
             }
@@ -368,6 +370,8 @@ class PlayerActivity : AppCompatActivity() {
         } else {
             playerFragment =
                 supportFragmentManager.findFragmentById(R.id.container) as? PlayerFragment
+            // The menu of a disc begins anew, and its film must not go on under it
+            if (discMenu != null) viewModel.closeMedia()
         }
         viewModel.playerRecreatedEvent.observe(this) { player ->
             pipPlayer?.removeListener(pipListener)
@@ -433,6 +437,7 @@ class PlayerActivity : AppCompatActivity() {
         // Разворачивание окна PiP: видео то же, интент не меняем
         if (intent.getBooleanExtra(EXTRA_RESTORE_PIP, false) || intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) return
         setIntent(intent)
+        removeDiscMenu()
         // Также проверяем разрешения при новом интенте
         checkPermissionsAndHandleIntent(intent)
     }
@@ -470,6 +475,17 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    override fun openDiscFilm(film: Intent) = handleIntent(film)
+
+    override fun openWithoutDiscMenu(film: Intent) {
+        removeDiscMenu()
+        handleIntent(film)
+    }
+
+    private fun removeDiscMenu() {
+        discMenu?.let { supportFragmentManager.beginTransaction().remove(it).commitNowAllowingStateLoss() }
+    }
+
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
@@ -483,6 +499,16 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         shouldReturnResult = intent.getBooleanExtra("return_result", false)
+
+        // The menu of a disc first, it opens the film later
+        IntentUtils.discMenu(this, intent)?.let { disc ->
+            activePipPlayer()?.takeIf { it !== this }?.closeFromPictureInPicture(taskId)
+            viewModel.closeMedia()
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.disc_menu, DiscMenuFragment.newInstance(disc, Intent(intent).apply { removeExtra(IntentUtils.EXTRA_DISC_MENU) }))
+                .commitNowAllowingStateLoss()
+            return
+        }
 
         val (playlist, startIndex) = IntentUtils.parseIntent(this, intent)
 
@@ -540,6 +566,11 @@ class PlayerActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) {
             return super.dispatchKeyEvent(event)
         }
+        discMenu?.let { menu ->
+            if (menu.handleKeyEvent(event)) return true
+            // The player under the menu has no keys
+            if (!menu.isFilmOpened) return super.dispatchKeyEvent(event)
+        }
         // Передаем событие во фрагмент для обработки.
         // Если фрагмент его обработал (вернул true), то мы прекращаем дальнейшее распространение.
         if (playerFragment?.handleKeyEvent(event) == true) {
@@ -550,9 +581,21 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun finish() {
+        if (returnToDiscMenu()) return
         // У служебного запуска нет плеера: не создаем ViewModel ради сохранения
         if (!isTrampoline) prepareFinish()
         super.finish()
+    }
+
+    /** A film opened from the menu of a disc goes back to it. A small window and a player behind another app are closed. */
+    private fun returnToDiscMenu(): Boolean {
+        val menu = discMenu?.takeIf { it.isFilmOpened } ?: return false
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (inPip || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || !menu.showAgain()) return false
+        playerFragment?.onFilmClosed()
+        viewModel.closeMedia()
+        isCompleted = false
+        return true
     }
 
     /**

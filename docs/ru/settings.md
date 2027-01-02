@@ -17,6 +17,7 @@
 | Ключ | По умолчанию | Значения / смысл |
 |:---|:---|:---|
 | `resume_mode` | `RESUME_ASK` (0) | 0 спрашивать, 1 всегда, 2 никогда |
+| `disc_menu` | false | Открывать меню Blu-ray перед фильмом, см. «Меню Blu-ray» в playback.md |
 | `external_position_mode` | `EXTERNAL_POSITION_APPLY` (0) | Позиция из Intent: 0 применять сразу, 1 спрашивать |
 | `up_button_action` | `UP_ACTION_INFO` (3) | 0 ничего, 1 OSD-настройки, 2 боковое меню, 3 инфопанель, повторное нажатие — боковое меню (до 1.6 по умолчанию было 2) |
 | `ok_button_action` | `OK_ACTION_PAUSE_PANEL` (1) | 0 пауза, 1 пауза + панель, 2 панель |

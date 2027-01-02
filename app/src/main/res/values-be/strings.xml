@@ -768,6 +768,15 @@
     <string name="disc_no_film">На дыску не знойдзены фільм</string>
     <string name="disc_no_ranges">Сервер не дае чытаць вобраз з сярэдзіны, таму дыск не прайграць</string>
     <string name="disc_no_external_subtitles">Знешнія субтытры для гэтага дыска не падтрымліваюцца</string>
+    <string name="disc_menu_loading">Загрузка меню дыска…</string>
+    <string name="pref_disc_menu">Меню Blu-ray</string>
+    <string name="pref_disc_menu_desc">Спачатку адкрываць уласнае меню дыска. Дыскі без меню адразу пачынаюць фільм</string>
+    <string name="disc_java_title">Для меню патрэбна Java</string>
+    <string name="disc_java_message">Меню гэтага дыска напісана на Java. Спампаваць асяроддзе Java (каля 20–50 МБ)? Гэта патрэбна адзін раз</string>
+    <string name="disc_java_download">Спампаваць</string>
+    <string name="disc_java_skip">Глядзець без меню</string>
+    <string name="disc_java_progress">Загрузка Java: %1$d%%</string>
+    <string name="disc_java_failed">Не ўдалося спампаваць Java, фільм адкрыты без меню</string>
     <string name="download_this">Спампаваць гэта відэа</string>
     <string name="download_cancel">Спыніць і выдаліць спампаванае</string>
     <string name="download_remove">Прыбраць са спіса, файл пакінуць</string>

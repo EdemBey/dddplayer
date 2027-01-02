@@ -795,6 +795,10 @@ class SettingsRepository private constructor(context: Context) {
         .takeIf { it in 500..60000 } ?: SeekStepLogic.DEFAULT_STEP_MS
     fun setSeekStepMs(ms: Int) = prefs.edit { putInt("seek_step_ms", ms) }
 
+    /** The disc's own menu before the film of a Blu-ray. */
+    fun isDiscMenuEnabled(): Boolean = prefs.getBoolean("disc_menu", false)
+    fun setDiscMenuEnabled(enabled: Boolean) = prefs.edit { putBoolean("disc_menu", enabled) }
+
     // Film strip of frames around the seek target. Off by default: opens a second connection and decodes next to the playing video
     fun isSeekPreviewEnabled(): Boolean = prefs.getBoolean("seek_preview", false)
     fun setSeekPreviewEnabled(enabled: Boolean) = prefs.edit { putBoolean("seek_preview", enabled) }

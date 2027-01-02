@@ -2796,6 +2796,8 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
                 } else {
                     isEnabled = false
                     requireActivity().onBackPressedDispatcher.onBackPressed()
+                    // The screen stays if it goes back to the menu of a disc
+                    isEnabled = true
                 }
             }
         })
@@ -2929,6 +2931,20 @@ class PlayerFragment : Fragment(), OnSurfaceReadyListener {
         viewModel.saveCurrentSettings()
         ui.glSurfaceView.onPause()
         super.onStop()
+    }
+
+    /** The film is closed, the screen stays under the menu of its disc. */
+    fun onFilmClosed() {
+        if (_ui == null) return
+        inputHandler.cancelPendingSeek()
+        afrPausedPlayback = false
+        afrResumeHandler.removeCallbacks(afrResumeRunnable)
+        settingsViewModel.closePanel()
+        sideMenuDialog?.dismiss()
+        zoomDialog?.dismiss()
+        sessionPromptDialog?.dismiss()
+        ui.hideError()
+        ui.hideControls()
     }
 
     fun setPictureInPictureMode(enabled: Boolean) {

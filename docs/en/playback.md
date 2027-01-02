@@ -259,6 +259,7 @@ only if the server has announced ranges. Live streams and the rest cannot be see
 ## Discs: Blu-ray and DVD
 
 `DiscLogic.isDisc` recognizes a disc by its name: an `.iso` from any address, a `BDMV` or `VIDEO_TS` folder on the device or SMB.
+A disc folder in TorBox is one row of the list, `torbox://<torrent>/disc/<folder>/BDMV` (`TorBoxLogic`, `TorBoxFiles`), with its menu too.
 `DiscMediaSource` opens it in the background (`openDisc`), finds the film (`DiscReader`) and plays its pieces as one video.
 
 - `IsoFiles` reads UDF 1.02–2.60 and ISO 9660, `LocalFiles` and `SmbFiles` read folders. An image over HTTP needs a server with ranges.
@@ -274,6 +275,30 @@ only if the server has announced ranges. Live streams and the rest cannot be see
   are scattered, so `DataSourceBytes` keeps blocks and reads through short gaps instead of opening a connection for each.
 - External subtitles work only with a film in one piece (`MergingMediaSource` needs the same periods), otherwise a message is shown.
 - The file browser plays a disc folder only if it has its tables (`PLAYLIST`, `VIDEO_TS.IFO`), without them it is a usual folder.
+  A folder around a disc (`Film/BDMV`) is shown as the film itself, unless it has other folders, videos or music (`DiscLogic.discInside`).
 
-Limits: no menus and no choice of another title, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
+### Blu-ray menus
+
+With `disc_menu` on, the file browser adds `EXTRA_DISC_MENU` to a Blu-ray, and `PlayerActivity` puts `DiscMenuFragment` above the player: the disc runs its own menu, and the film plays in the same window.
+
+- `DiscMenuEngine` drives libbluray (`discmenu/disc_menu.c`, see [native-libs.md](native-libs.md)). One native thread makes all the `bd_*` calls
+  and reads the disc through the same `DiscFiles`, so folders, images and SMB work alike.
+- Most menus are written in Java (BD-J). `DiscJava` downloads the Java machine once (20–50 MB, the SHA-256 is pinned); without it the film starts at once.
+  Java cannot be started twice in a process, so the menu runs in its own one (`DiscMenuService`, `:disc`), which is ended with the menu. `DiscMenuClient` takes the video and the picture from there.
+- The stream is cut into parts, one for each clip and each jump of the disc. Every part is an item of an ExoPlayer playlist (`DiscMenuDataSource`),
+  the picture of the menu is a bitmap above the video.
+- A playlist with at least 20 minutes of different clips is the film. The menu hides, and the player below opens it at the chosen scene, with the sound and the subtitles
+  chosen in the menu (`EXTRA_DISC_CHOICE`, by PID). A film that is not the main one has its playlist number after `#` in the address.
+  After the film the disc goes on from its last second and shows its menu again.
+- `SavedTables` keeps the small files of a disc on a server in `cacheDir/disc-tables` (the last three discs). On SMB a menu fetches them all ahead, six at once.
+  TorBox allows 300 requests a minute, so there only the folders that the menu reads are fetched: 215 files of 790 on the disc it was measured on.
+- libbluray is patched (`discmenu/libbluray.patch`): a file of the menu is copied when the menu opens it, not with its whole folder; big PNG pictures are copied
+  by lines; the program of the disc is restricted on Java 18+ too.
+- Java starts from a snapshot of its classes, `classes.jsa`. `DiscJava.prepare` makes it once on the device, in about 5 s on a TV box. Without it the menu works, only starts later.
+- OK (or a tap) during a logo or a warning, a short video without buttons, takes the disc to its end. With buttons on the screen OK goes to the disc.
+- Touch: a swipe is an arrow key, a tap is OK. Back leaves the disc on the second press (`confirm_exit`, as in the player).
+
+Menu limits: no button sounds, no choice of the sound track of the menu itself, the menu video is always shown in full size, DVD menus are not supported.
+
+Limits: no choice of another title without the menu, interlaced video is not deinterlaced, the clips of a Blu-ray are played whole
 (IN/OUT cuts of a playlist are not applied), a DVD with several camera angles may break up where the angles are, no seek previews.

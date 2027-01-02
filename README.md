@@ -34,7 +34,7 @@ To experience the 3D effect, you will need **anaglyph glasses** (e.g., Red-Cyan)
     *   Multi-file torrents become a playlist of episodes; the next episode starts by itself.
     *   Fast start: the file header and the container index are fetched first, a preload is waited for only when the connection is slower than the video (playback speed included).
     *   "Torrents" screen with every opened torrent; the torrent being watched is in "Continue watching" and resumes from the same episode.
-*   **Blu-ray and DVD**: opens a disc image (`.iso`) or a disc folder (`BDMV`, `VIDEO_TS`) as one film, with the names of the tracks, chapters and picture subtitles, plus separate `.m2ts` and `.vob` files. Disc menus and copy-protected discs are not supported.
+*   **Blu-ray and DVD**: opens a disc image (`.iso`) or a disc folder (`BDMV`, `VIDEO_TS`) as one film, with the names of the tracks, chapters and picture subtitles, plus separate `.m2ts` and `.vob` files. Blu-ray menus can be turned on in the settings (most of them need a one-time download of Java). DVD menus and copy-protected discs are not supported.
 *   **Chapters**: container chapters in the menu and on the seek bar, next/previous chapter buttons and hotkeys.
 *   **Opening / ending / recap skipping**: segments from the launching app (`X-DDD-Segments`), AniSkip, TheIntroDB / IntroDB; skip button, marks on the seek bar, optional auto-skip with a delay, per-type colours and settings.
 *   **Voiceovers and audio overlays** as separate audio streams (`X-DDD-Voiceover-Path`, `X-DDD-Audio-Overlay`).

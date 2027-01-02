@@ -67,6 +67,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        aidl = true
         viewBinding = false
     }
 

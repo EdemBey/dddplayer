@@ -787,6 +787,15 @@
     <string name="disc_no_film">No film was found on the disc</string>
     <string name="disc_no_ranges">The server does not allow reading the image from the middle, so the disc cannot be played</string>
     <string name="disc_no_external_subtitles">External subtitles are not supported for this disc</string>
+    <string name="disc_menu_loading">Loading the disc menu…</string>
+    <string name="pref_disc_menu">Blu-ray menus</string>
+    <string name="pref_disc_menu_desc">Open the disc’s own menu first. Discs without one start with the film</string>
+    <string name="disc_java_title">Java is needed for this menu</string>
+    <string name="disc_java_message">The menu of this disc is a Java program. Download the Java runtime (about 20–50 MB)? It is needed once</string>
+    <string name="disc_java_download">Download</string>
+    <string name="disc_java_skip">Play without the menu</string>
+    <string name="disc_java_progress">Downloading Java: %1$d%%</string>
+    <string name="disc_java_failed">Could not download Java, playing without the menu</string>
     <string name="download_this">Download this video</string>
     <string name="download_cancel">Stop and delete the downloaded part</string>
     <string name="download_remove">Remove from the list, keep the file</string>

@@ -24,6 +24,7 @@ import kotlin.math.min
 class SmbDataSource : BaseDataSource(/* isNetwork= */ true) {
 
     private var file: File? = null
+    private var ahead: ReadAhead? = null
     private var uri: Uri? = null
     private var position = 0L
     private var bytesRemaining = 0L
@@ -47,6 +48,7 @@ class SmbDataSource : BaseDataSource(/* isNetwork= */ true) {
             throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
         }
         file = opened
+        ahead = ReadAhead { from, buffer, offset, length -> opened.read(buffer, from, offset, length) }
         val size = opened.getFileInformation(FileStandardInformation::class.java).endOfFile
         if (dataSpec.position > size) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         position = dataSpec.position
@@ -60,10 +62,10 @@ class SmbDataSource : BaseDataSource(/* isNetwork= */ true) {
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
-        val current = file ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+        val current = ahead ?: throw DataSourceException(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
         val toRead = min(length.toLong(), bytesRemaining).toInt()
         val read = try {
-            current.read(buffer, position, offset, toRead)
+            current.read(position, buffer, offset, toRead, bytesRemaining)
         } catch (e: Exception) {
             throw DataSourceException(e as? IOException ?: IOException(e), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
         }
@@ -84,6 +86,7 @@ class SmbDataSource : BaseDataSource(/* isNetwork= */ true) {
             // Файл на сервере закроется вместе с сессией
         } finally {
             file = null
+            ahead = null
             if (opened) {
                 opened = false
                 transferEnded()

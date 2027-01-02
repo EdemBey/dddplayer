@@ -229,4 +229,16 @@ class TrackLogicTest {
         assertEquals(listOf(0, 1), options[1].trackIndices)
         assertEquals(listOf(2, 3), options[2].trackIndices)
     }
+
+    @Test
+    fun `a track of a transport stream is found by its PID`() {
+        val wanted = TrackLogic.pidId(4352)
+        assertTrue(TrackLogic.isTrack("1/4352", wanted))
+        assertTrue(TrackLogic.isTrack("0:1/4352", wanted))
+        assertFalse(TrackLogic.isTrack("1/14352", wanted))
+        assertFalse(TrackLogic.isTrack(null, wanted))
+        // A usual id is compared whole
+        assertTrue(TrackLogic.isTrack("2", "2"))
+        assertFalse(TrackLogic.isTrack("1/2", "2"))
+    }
 }

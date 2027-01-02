@@ -1277,7 +1277,7 @@ class PlayerManager(
     }
 
     private fun discSource(item: Media3MediaItem, dataSourceFactory: DataSource.Factory, subtitles: List<MediaSource>) = DiscMediaSource(
-        item, dataSourceFactory,
+        appContext, item, dataSourceFactory,
         { title ->
             ExtractorsFactory {
                 val subtitles = DefaultSubtitleParserFactory()
@@ -1626,7 +1626,7 @@ class PlayerManager(
                     )
                 }
                 MediaItem(
-                    uri = TorBoxLogic.buildUri(resolved.id, file.id, file.displayName),
+                    uri = TorBoxLogic.buildUri(resolved.id, file),
                     title = titles[i],
                     filename = file.displayName,
                     posterUri = item.posterUri,
@@ -1839,6 +1839,12 @@ class PlayerManager(
             exoPlayer?.playWhenReady = true
             exoPlayer?.prepare()
         }
+    }
+
+    fun closeMedia() {
+        currentMediaItems = emptyList()
+        exoPlayer?.stop()
+        exoPlayer?.clearMediaItems()
     }
 
     /**

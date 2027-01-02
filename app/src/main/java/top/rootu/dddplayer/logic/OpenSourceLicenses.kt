@@ -45,6 +45,9 @@ object OpenSourceLicenses {
         Component("dav1d", "BSD-2-Clause", "https://code.videolan.org/videolan/dav1d", "AV1 decoder (8/10-bit)"),
         Component("cpu_features", "Apache-2.0", "https://github.com/google/cpu_features", "CPU detection in the AV1 decoder"),
         Component("libdovi (dovi_tool)", "MIT", "https://github.com/quietvoid/dovi_tool", "Dolby Vision RPU conversion (Profile 7 → 8.1)"),
+        Component("libbluray", "LGPL-2.1-or-later", "https://code.videolan.org/videolan/libbluray", "Blu-ray menus, with libudfread"),
+        Component("FreeType", "FTL", "https://freetype.org", "fonts of Blu-ray menus"),
+        Component("OpenJDK", "GPL-2.0 with Classpath Exception", "https://openjdk.org", "Java for Blu-ray menus, downloaded on demand (builds of AngelAuraMC and djnice/bdj-runtime-android)"),
         // Перенесенный код
         Component(
             "Plezy", "GPL-3.0", "https://github.com/edde746/plezy",
